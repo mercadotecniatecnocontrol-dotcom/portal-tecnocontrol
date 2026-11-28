@@ -14775,12 +14775,25 @@
     // Envíos de Connecteam con el mismo número de folio.
     function opsCtsDeFolio(f) { const k = opsCtsLlaveFolio(f); return k ? (opsCtsIdx.get(k) || []) : []; }
     // Sugerencias cuando no hay número: misma estación (por palabras del nombre), enviados después de la solicitud.
+    // 28-nov-2026 (Glen): la propuesta por estación ignoraba la fecha cuando el folio no traía fecha de solicitud
+    // (ej. Ocampo: SLA sep-2026 y le proponía envíos de enero). Ahora el "desde" sale de la solicitud, o de la
+    // fecha programada, o del vencimiento (SLA) menos 3 días. Si el folio no tiene ninguna fecha, no se propone nada.
+    function opsCtsDesde(f) {
+        const sol = String(f.fechaSolicitud || "").slice(0, 10);
+        if (/^\d{4}-\d{2}-\d{2}$/.test(sol)) return sol;
+        const prog = String(f.fechaProgramada || "").slice(0, 10);
+        if (/^\d{4}-\d{2}-\d{2}$/.test(prog)) return prog;
+        const ven = String(f.vencimiento || "").slice(0, 10);
+        if (/^\d{4}-\d{2}-\d{2}$/.test(ven)) return opsDiaISOmas(ven, -3);
+        return null;
+    }
     function opsCtsSugerencias(f) {
         const pal = opsAsNorm(f.estacion).replace(/\bestacion\b|\bes\b|\beds\b/g, " ").split(/[^a-z0-9]+/).filter(p => p.length > 3);
         if (!pal.length) return [];
-        const desde = String(f.fechaSolicitud || "").slice(0, 10);
+        const desde = opsCtsDesde(f);
+        if (!desde) return [];
         return cacheCts.filter(x => { const t = opsAsNorm([x.razon_social, x.ubicacion].join(" ")); return pal.every(p => t.includes(p)); })
-            .filter(x => !desde || String(x.fecha_servicio || x.enviado_en || "").slice(0, 10) >= desde)
+            .filter(x => String(x.fecha_servicio || x.enviado_en || "").slice(0, 10) >= desde)
             .filter(x => !x.folio_id || x.folio_id === f.id)
             .sort((a, b) => String(a.fecha_servicio || "").localeCompare(String(b.fecha_servicio || ""))).slice(0, 8);
     }
@@ -15106,10 +15119,12 @@
         folios.forEach(f => { const l = opsCtsDeFolio(f); if (l.length) { filas.push({ f, x: l[0], n: l.length, porEstacion: false }); usados.add(l[0].id); } });
         folios.forEach(f => {
             if (opsCtsDeFolio(f).length) return;
-            const sol = String(f.fechaSolicitud || "").slice(0, 10);
-            const hasta = sol ? opsDiaISOmas(sol, OPS_CTS_DIAS_PROPUESTA) : null;
+            const sol = opsCtsDesde(f);
+            if (!sol) return; // sin ninguna fecha en el folio no se puede proponer con seguridad
+            const hasta = opsDiaISOmas(sol, OPS_CTS_DIAS_PROPUESTA);
             const cands = opsCtsSugerencias(f).filter(c => !usados.has(c.id) && !(c.folios || []).length
-                && (!hasta || String(c.fecha_servicio || c.enviado_en || "").slice(0, 10) <= hasta));
+                && String(c.fecha_servicio || c.enviado_en || "").slice(0, 10) >= sol
+                && String(c.fecha_servicio || c.enviado_en || "").slice(0, 10) <= hasta);
             // Primero los que coinciden por el nombre (razón social) y no solo por la dirección.
             const pal = opsAsNorm(f.estacion).replace(/\bestacion\b|\bes\b|\beds\b/g, " ").split(/[^a-z0-9]+/).filter(p => p.length > 3);
             const x = cands.find(c => pal.every(p => opsAsNorm(c.razon_social).includes(p))) || cands[0];
@@ -15135,6 +15150,16 @@
             return { f, x, tec, fecha, avisos, porEstacion, ok: !porEstacion && tec.ids.length > 0 && !(x.folio_id && x.folio_id !== f.id) && !(f.fechaSolicitud && fecha && fecha.slice(0, 10) < String(f.fechaSolicitud).slice(0, 10)) };
         }).filter(Boolean).sort((a, b) => (a.porEstacion - b.porEstacion) || (b.ok - a.ok) || opsFpOrden(a.f, b.f));
     }
+    // 28-nov-2026 (Glen): folios que el técnico INICIÓ en la app de Flotilla pero nunca cerró ahí. No tienen fecha
+    // de fin, así que no se cierran solos: se listan para que Operaciones los abra y capture la ejecución real.
+    function opsLgFlotFilas(excluir) {
+        if (!opsCtsLote || opsCtsLote.modo !== "abiertos") return [];
+        return cacheFolios.filter(f => opsLgAbierto(f) && !excluir.has(f.id)
+                && (f.iniciadoEn || (f.atenciones || []).length || f.iniciadoDesde === "app_flotilla"))
+            .map(f => { const at = (f.atenciones || []); return { f, ult: at[at.length - 1] || null }; })
+            .sort((a, b) => opsFpOrden(a.f, b.f));
+    }
+    window.opsLgFlotAbrir = function (id) { window.opsCtsLoteCerrar(); try { opsAbrirPanelFolio(id); } catch (e) { console.error(e); } };
     window.opsCtsLoteMarca = function (id, v) { if (opsCtsLote) { opsCtsLote.marcados[id] = v; opsCtsLotePintar(); } };
     window.opsCtsLoteCerrar = function () { document.getElementById("opsct-lote")?.remove(); opsCtsLote = null; };
     function opsCtsLotePintar() {
@@ -15144,6 +15169,16 @@
         if (!ov) { ov = document.createElement("div"); ov.id = "opsct-lote"; ov.className = "opsfp-ov"; ov.onclick = e => { if (e.target === ov && !L.guardando) window.opsCtsLoteCerrar(); }; document.body.appendChild(ov); }
         const filas = L.cargando ? [] : opsCtsLoteFilas();
         const dups = L.cargando ? [] : opsLgDupFilas();
+        const flot = L.cargando ? [] : opsLgFlotFilas(new Set([...filas.map(r => r.f.id), ...dups.map(r => r.f.id)]));
+        const flotHtml = !flot.length ? "" : `<div style="font-size:11px;font-weight:800;color:#b45309;letter-spacing:.5px;text-transform:uppercase;margin:14px 0 4px;">Iniciados en la app de Flotilla sin cierre · ${flot.length}</div>
+            <div style="font-size:11.5px;color:#64748b;margin:0 0 8px;">El técnico inició el servicio en la app pero no lo terminó ahí. No hay fecha de fin, así que no se cierran solos: ábrelos y captura la ejecución real (o pide al técnico que lo cierre en la app).</div>`
+            + flot.map(r => `<div class="opsfp-opt" style="align-items:flex-start;cursor:default;">
+                <div style="flex:1;min-width:0;">
+                    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">${opsFpBadgePrio(r.f.prioridad)}<b style="font-size:12.5px;color:#0f172a;">${opsEsc(r.f.estacion || "")}</b><span style="font-size:11.5px;color:#64748b;">${opsEsc(opsFpCliTxt(r.f))} · ${opsEsc(opsFpFolioTxt(r.f))}</span></div>
+                    <div style="font-size:11.5px;color:#334155;margin-top:3px;">${r.f.iniciadoEn ? "Iniciado el <b>" + opsEsc(opsCtsFechaTxt(r.f.iniciadoEn)) + "</b>" : "Sin inicio registrado"}${r.f.iniciadoPor ? " por <b>" + opsEsc(r.f.iniciadoPor) + "</b>" : ""}${r.ult ? " · última visita: " + opsEsc(r.ult.resultado === "no_finalizado" ? "sin terminar" : r.ult.resultado === "no_realizado" ? "no se realizó" : r.ult.resultado === "avance_dia" ? "avance del día" : (r.ult.resultado || "—")) + (r.ult.fin ? " (" + opsEsc(opsCtsFechaTxt(r.ult.fin)) + ")" : "") : ""}</div>
+                </div>
+                <button class="opsfp-ghost" style="padding:5px 9px;font-size:11px;" ${L.guardando ? "disabled" : ""} onclick="opsLgFlotAbrir('${r.f.id}')">Abrir folio</button>
+            </div>`).join("");
         const n = filas.filter(r => L.marcados[r.f.id] && r.tec.ids.length).length + dups.filter(r => L.marcados["dup:" + r.f.id]).length;
         const dupHtml = !dups.length ? "" : `<div style="font-size:11px;font-weight:800;color:#7c3aed;letter-spacing:.5px;text-transform:uppercase;margin:4px 0 8px;">Ya cerrados en otro registro del portal (mismo ID de folio) · ${dups.length}</div>`
             + dups.map(r => `<div class="opsfp-opt${L.marcados["dup:" + r.f.id] ? " on" : ""}" style="align-items:flex-start;cursor:default;">
@@ -15157,7 +15192,7 @@
             + (filas.length ? `<div style="font-size:11px;font-weight:800;color:#15803d;letter-spacing:.5px;text-transform:uppercase;margin:14px 0 8px;">Con envío en Connecteam · ${filas.length}</div>` : "");
         const cuerpo = L.cargando ? `<div style="padding:30px;text-align:center;color:#94a3b8;">Leyendo Connecteam…</div>`
             : L.error ? `<div style="background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;border-radius:10px;padding:12px;font-size:12.5px;">${opsEsc(L.error)}</div>`
-            : !filas.length && !dups.length ? `<div style="padding:30px;text-align:center;color:#94a3b8;">${L.modo === "abiertos" ? "Ningún folio abierto tiene un servicio cerrado con su mismo ID ni envío en Connecteam (ni por número ni por estación y fecha). Esos se cierran a mano o se revisan con Operaciones." : "Ningún folio de la bandeja tiene envío en Connecteam (ni por número ni por estación y fecha)."}</div>`
+            : !filas.length && !dups.length && !flot.length ? `<div style="padding:30px;text-align:center;color:#94a3b8;">${L.modo === "abiertos" ? "Ningún folio abierto tiene un servicio cerrado con su mismo ID ni envío en Connecteam (ni por número ni por estación y fecha). Esos se cierran a mano o se revisan con Operaciones." : "Ningún folio de la bandeja tiene envío en Connecteam (ni por número ni por estación y fecha)."}</div>`
             : dupHtml + filas.map(r => `<div class="opsfp-opt${L.marcados[r.f.id] ? " on" : ""}" style="align-items:flex-start;cursor:default;">
                 <input type="checkbox" ${L.marcados[r.f.id] ? "checked" : ""} ${r.tec.ids.length && !L.guardando ? "" : "disabled"} onchange="opsCtsLoteMarca('${r.f.id}',this.checked)" style="margin-top:3px;">
                 <div style="flex:1;min-width:0;">
@@ -15168,7 +15203,7 @@
                     ${r.avisos.length ? `<div style="font-size:11px;color:#b45309;font-weight:700;margin-top:3px;">${r.avisos.map(opsEsc).join(" · ")}</div>` : ""}
                 </div>
                 <button class="opsfp-ghost" style="padding:5px 9px;font-size:11px;" ${L.guardando ? "disabled" : ""} onclick="opsCtsLoteCerrar();opsYrAbrir('${r.f.id}')">Revisar</button>
-            </div>`).join("");
+            </div>`).join("") + flotHtml;
         ov.innerHTML = `<div class="opsfp-card" style="width:820px;">
             <div style="padding:18px 22px 12px;border-bottom:1px solid #eef1f6;display:flex;gap:12px;align-items:flex-start;">
                 <div style="flex:1;"><div style="font-size:17px;font-weight:800;color:#0f172a;">${L.modo === "abiertos" ? "Ligar folios abiertos con servicios ejecutados" : "Folios que ya están en Connecteam"}</div>${L.modo === "abiertos" ? `<div style="font-size:12px;color:#64748b;margin-top:4px;line-height:1.45;">Folios sin fecha de solución (por eso salen vencidos) que ya se atendieron: arriba los que ya se cerraron en <b>otro registro del portal con el mismo ID de folio</b> y abajo los que tienen <b>envío en Connecteam</b>. Ya van palomeados los seguros; los propuestos por estación y fecha revísalos antes.</div>` : ""}
