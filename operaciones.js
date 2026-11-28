@@ -3932,6 +3932,7 @@
                 ${gestion && h.estado !== "baja" ? `
                 <div style="margin-top:16px;display:flex;gap:8px;flex-wrap:wrap;">
                     <button onclick="opsAbrirModalPieza('${id}')" class="mkt-add-btn" style="background:#475569;">${ICON.pencil} Editar datos</button>
+                    <button onclick="opsAbrirModalPieza(null,'${id}')" class="mkt-add-btn" style="background:#15803D;" title="Da de alta otra pieza igual con los mismos datos; solo eliges su folio y a qué almacén o técnico va">${ICON.plus} Dar de alta otra igual</button>
                     <button onclick="opsAbrirModalMovimiento('${id}')" class="mkt-add-btn" style="background:#1D2E73;">${opsTraspasoPendientePara(id) ? `${ICON.lock} Ver traspaso pendiente` : "Registrar movimiento"}</button>
                     ${h.estado === "asignada" ? `<button onclick="opsGenerarResponsivaPDF('${id}')" class="mkt-add-btn" style="background:#334155;">Regenerar responsiva PDF</button>` : ""}
                     <button onclick="opsExpedienteHerrPDF('${id}')" class="mkt-add-btn" style="background:#0f766e;" title="Datos, compra, asignación y todo su historial">Expediente PDF (historial)</button>
@@ -4077,9 +4078,10 @@
     };
     function opsFolioManualLimpio(v) { return String(v || "").toUpperCase().trim().replace(/\s+/g, "-").replace(/[^A-Z0-9\-]/g, "").slice(0, 30); }
     function opsFolioOcupado(v) { const u = String(v).toUpperCase(); return cacheHerr.some(h => String(h.id).toUpperCase() === u || String(h.folio || "").toUpperCase() === u); }
-    window.opsAbrirModalPieza = function (id) {
+    window.opsAbrirModalPieza = function (id, copiarDe) {
         const h = id ? cacheHerr.find(x => x.id === id) : null;
         opsRequisicionSeleccionada = null;
+        window.__opsAltaCopiaDe = null; // 28-nov-2026: pieza de la que se copian los datos (alta de otra igual)
         window.__opsFotoPiezaTmp = null; // se resetea cada vez que se abre el modal — no arrastra foto de una apertura anterior
         window.__opsFotosExtraTmp = [];
         const tecnicosActivos = opsPersonalHerramienta();
@@ -4088,6 +4090,12 @@
         <div style="position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:99999;display:flex;align-items:center;justify-content:center;">
             <div style="background:#fff;border-radius:14px;width:400px;max-width:92vw;max-height:90vh;overflow-y:auto;padding:22px;">
                 <div style="font-weight:700;font-size:15px;color:#1e293b;margin-bottom:14px;">${h ? "Editar pieza de herramienta" : "Nueva pieza de herramienta"}</div>
+                ${id ? "" : `<div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:10px 12px;margin:0 0 12px;">
+                    <label style="font-size:11.5px;color:#166534;font-weight:700;">¿Es igual a una que ya existe? (opcional)</label>
+                    <input id="ops-in-copiar-de" list="ops-dl-copiar-de" onchange="opsAltaCopiarDeTexto(this.value)" placeholder="Escribe el folio o el nombre y elígela" style="width:100%;border:1px solid #bbf7d0;border-radius:8px;padding:8px 10px;font-size:13px;margin:4px 0 4px;box-sizing:border-box;">
+                    <datalist id="ops-dl-copiar-de">${cacheHerr.filter(x => x.estado !== "baja").slice().sort((a, b) => String(a.descripcion || "").localeCompare(String(b.descripcion || ""), "es")).map(x => `<option value="${opsEsc((x.folio || x.id) + " — " + (x.descripcion || ""))}"></option>`).join("")}</datalist>
+                    <div id="ops-copiar-de-estado" style="font-size:10.5px;color:#166534;">Se copian todos sus datos, foto, manual y factura. Tú solo eliges el folio y a qué almacén o técnico va.</div>
+                </div>`}
 
                 <label style="font-size:11.5px;color:#64748b;font-weight:600;">Foto (opcional)</label>
                 <div style="display:flex;align-items:center;gap:10px;margin:4px 0 12px;">
@@ -4208,6 +4216,37 @@
                 </div>
             </div>
         </div>`;
+        if (!id && copiarDe) window.opsAltaCopiarDe(copiarDe);
+    };
+
+    // 28-nov-2026 (Paloma): alta de otra pieza igual — se llenan todos los datos de la existente y solo se elige folio y destino.
+    window.opsAltaCopiarDeTexto = function (txt) {
+        const cod = String(txt || "").split(" — ")[0].trim().toUpperCase();
+        if (!cod) return;
+        const src = cacheHerr.find(x => String(x.folio || x.id).toUpperCase() === cod || String(x.id).toUpperCase() === cod);
+        const est = document.getElementById("ops-copiar-de-estado");
+        if (!src) { if (est) { est.style.color = "#b91c1c"; est.textContent = "No encontré esa pieza. Elígela de la lista que aparece al escribir."; } return; }
+        window.opsAltaCopiarDe(src.id);
+    };
+    window.opsAltaCopiarDe = function (srcId) {
+        const s = cacheHerr.find(x => x.id === srcId);
+        if (!s) return;
+        window.__opsAltaCopiaDe = s.id;
+        const setV = (elId, v) => { const el = document.getElementById(elId); if (el) el.value = v == null ? "" : v; };
+        setV("ops-in-desc", s.descripcion); setV("ops-in-marca", s.marca); setV("ops-in-modelo", s.modelo);
+        setV("ops-in-cat", s.categoria); setV("ops-in-serie", ""); // el n.° de serie es único de cada pieza: se deja vacío
+        setV("ops-in-depto", s.departamento || ""); setV("ops-in-plaza", s.plaza || "Chihuahua");
+        if (s.condicion) setV("ops-in-cond", s.condicion);
+        setV("ops-in-uso", s.uso); setV("ops-in-peso", s.peso ?? ""); if (s.pesoUnidad) setV("ops-in-peso-unidad", s.pesoUnidad);
+        setV("ops-in-medida", s.medida); setV("ops-in-tutorial", s.tutorialUrl);
+        const ra = document.getElementById("ops-in-requiere-autorizacion"); if (ra) ra.checked = !!s.requiereAutorizacion;
+        const almSel = document.getElementById("ops-in-almacen-alta");
+        if (almSel && s.almacenId && [...almSel.options].some(o => o.value === s.almacenId)) { almSel.value = s.almacenId; almSel.dataset.antes = s.almacenId; }
+        if (s.fotoBase64) { window.__opsFotoPiezaTmp = s.fotoBase64; const img = document.getElementById("ops-in-foto-preview"); if (img) { img.src = s.fotoBase64; img.style.display = ""; } }
+        setV("ops-in-copiar-de", (s.folio || s.id) + " — " + (s.descripcion || ""));
+        const est = document.getElementById("ops-copiar-de-estado");
+        if (est) { est.style.color = "#166534"; est.innerHTML = `Datos copiados de <b>${opsEsc(s.folio || s.id)}</b>${s.manual ? ", con su manual" : ""}${(s.facturas || []).length ? " y su factura" : ""}. Revisa el folio y elige a qué almacén o técnico va. El n.° de serie se deja vacío porque cada pieza tiene el suyo.`; }
+        window.opsAltaFolioPrev();
     };
 
     // Busca la requisición por folio en Compras. Si tu módulo de Compras no
@@ -4359,6 +4398,15 @@
             try {
                 const folio = await opsCrearPiezaNueva(pieza);
                 try { await subirDocsPieza(folio, null); } catch (e) { alert("La pieza " + folio + " se guardó, pero no se pudieron subir sus documentos: " + (e.message || e) + ". Súbelos desde su ficha."); }
+                // 28-nov-2026: alta de otra igual — hereda manual y factura de la original si no se subieron nuevos.
+                const srcCopia = window.__opsAltaCopiaDe ? cacheHerr.find(x => x.id === window.__opsAltaCopiaDe) : null;
+                if (srcCopia) {
+                    const herencia = {};
+                    if (!manualFile && srcCopia.manual) herencia.manual = srcCopia.manual;
+                    if (!factNum && !factFile && (srcCopia.facturas || []).length) herencia.facturas = srcCopia.facturas.map(f => ({ ...f, copiadaDe: srcCopia.folio || srcCopia.id }));
+                    if (Object.keys(herencia).length) { try { await opsSbHerrActualizar(folio, herencia); const hN = cacheHerr.find(x => x.id === folio); if (hN) Object.assign(hN, herencia); } catch (e) { console.warn("[operaciones.js] no se copiaron manual/factura a " + folio + ":", e); } }
+                    window.__opsAltaOtraIgual = { srcId: srcCopia.id, folio };
+                }
                 if ((window.__opsFotosExtraTmp || []).length) { try { await opsSubirFotosExtra(folio, window.__opsFotosExtraTmp); } catch (e) { alert("La pieza " + folio + " se guardó, pero no se pudieron subir las fotos extra: " + (e.message || e) + ". Súbelas desde su ficha."); } }
                 if (tecnicoDestinoId) {
                     const tdn2 = cacheTec.find(t => t.id === tecnicoDestinoId);
@@ -4378,6 +4426,8 @@
             }
             opsRequisicionSeleccionada = null;
             document.getElementById("ops-modal-wrap").innerHTML = "";
+            const otra = window.__opsAltaOtraIgual; window.__opsAltaOtraIgual = null;
+            if (otra && confirm(`Pieza ${otra.folio} guardada.\n\n¿Dar de alta otra igual?`)) window.opsAbrirModalPieza(null, otra.srcId);
         } catch (err) {
             if (err && err.message === "__cancel") { if (btnGuardar) { btnGuardar.disabled = false; btnGuardar.textContent = "Guardar"; } return; }
             console.error("[operaciones.js] error al guardar la pieza:", err);
