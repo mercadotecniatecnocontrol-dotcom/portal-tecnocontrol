@@ -105,91 +105,200 @@
   function buscarCadena(sb, folio) {
     return buscarLigados(sb, folio).then(function (lista) {
       return Promise.all(lista.map(function (x) { return cargarDoc(sb, x.tip, x.cve); }))
-        .then(function (docs) { return docs.filter(Boolean); });
+        .then(function (docs) {
+          docs = docs.filter(Boolean);
+          // Aspel no siempre sincroniza partidas de remisiones/facturas: se toman del documento anterior de la cadena.
+          function porClave(t, c) { return docs.filter(function (x) { return limpio(x.doc.tip_doc) === limpio(t) && limpio(x.doc.cve_doc) === limpio(c); })[0]; }
+          docs.forEach(function (it) {
+            if (it.partidas.length) return;
+            var cur = it, saltos = 0;
+            while (cur && saltos < 4 && cur.doc.doc_ant) {
+              cur = porClave(cur.doc.tip_doc_ant, cur.doc.doc_ant); saltos++;
+              if (cur && cur.partidas.length) { it.partidas = cur.partidas; it.partidasDe = (TIPOS[cur.doc.tip_doc] || cur.doc.tip_doc) + ' ' + cur.doc.cve_doc; break; }
+            }
+          });
+          return docs;
+        });
     });
   }
 
-  function dibujar(docu, item, primera) {
+  // Paleta por tipo de documento (se distingue a simple vista cada uno).
+  var COLOR = {
+    C: [71, 85, 105],    // Cotización · pizarra
+    P: [29, 46, 115],    // Pedido · azul Tecnocontrol
+    R: [14, 116, 144],   // Remisión · azul petróleo
+    F: [21, 128, 61],    // Factura · verde
+    V: [109, 40, 217],   // Nota de venta · morado
+    D: [185, 28, 28]     // Devolución · rojo
+  };
+  function tinte(c, f) { return [Math.round(c[0] + (255 - c[0]) * f), Math.round(c[1] + (255 - c[1]) * f), Math.round(c[2] + (255 - c[2]) * f)]; }
+  var NOMBRE = { C: 'Cotización', P: 'Pedido', R: 'Remisión', F: 'Factura', V: 'Nota de venta', D: 'Devolución' };
+
+  function dibujar(docu, item, primera, cadenaDocs) {
     var d = item.doc, cli = item.cliente || {};
-    var PW = 215.9, PH = 279.4, ML = 12, MR = 12, AW = PW - ML - MR;
-    var azul = [29, 46, 115];
+    var tip = limpio(d.tip_doc);
+    var PW = 215.9, PH = 279.4, ML = 14, MR = 14, AW = PW - ML - MR;
+    var col = COLOR[tip] || COLOR.P, claro = tinte(col, 0.92), medio = tinte(col, 0.75);
+    var tinta = [30, 41, 59], gris = [100, 116, 139];
+    function fill(c) { docu.setFillColor(c[0], c[1], c[2]); }
+    function txt(c) { docu.setTextColor(c[0], c[1], c[2]); }
+    function draw(c) { docu.setDrawColor(c[0], c[1], c[2]); }
     if (!primera) docu.addPage();
-    var y = 14;
 
-    docu.setFillColor(azul[0], azul[1], azul[2]); docu.rect(0, 0, PW, 26, 'F');
-    docu.setTextColor(255, 255, 255); docu.setFont('helvetica', 'bold'); docu.setFontSize(15);
-    docu.text((TIPOS[d.tip_doc] || d.tip_doc) + '  ' + d.cve_doc, ML, y);
-    docu.setFontSize(9); docu.setFont('helvetica', 'normal');
-    docu.text('HEDMA TECNOCONTROL SA DE CV · Documento de Aspel SAE', ML, y + 7);
-    docu.text('Estatus: ' + (STATUS[d.status] || d.status || '—'), PW - MR, y, { align: 'right' });
-    docu.text('Fecha: ' + fecha(d.fecha_doc), PW - MR, y + 7, { align: 'right' });
+    // ── Encabezado: logo a la izquierda, tipo de documento a la derecha ──
+    var y = 12;
+    if (window.LOGO_TECNOCONTROL_B64) {
+      try { docu.addImage('data:image/png;base64,' + window.LOGO_TECNOCONTROL_B64, 'PNG', ML, y, 44, 44 * 125 / 420, 'logoTC', 'FAST'); }
+      catch (e) { txt(COLOR.P); docu.setFont('helvetica', 'bold'); docu.setFontSize(16); docu.text('TECNOCONTROL', ML, y + 9); }
+    } else { txt(COLOR.P); docu.setFont('helvetica', 'bold'); docu.setFontSize(16); docu.text('TECNOCONTROL', ML, y + 9); }
+    txt(gris); docu.setFont('helvetica', 'normal'); docu.setFontSize(7.5);
+    docu.text('HEDMA TECNOCONTROL SA DE CV', ML, y + 18.5);
 
-    y = 34; docu.setTextColor(30, 41, 59);
-    docu.setFont('helvetica', 'bold'); docu.setFontSize(10);
-    docu.text('Cliente ' + (d.cve_clpv || '') + ': ' + (cli.nombre || '—'), ML, y);
-    docu.setFont('helvetica', 'normal'); docu.setFontSize(9);
-    y += 5; docu.text('RFC: ' + (cli.rfc || '—') + '    ' + [cli.municipio, cli.estado].filter(Boolean).join(', '), ML, y);
-    y += 5;
-    var extra = [];
-    if (d.fecha_venc) extra.push('Vence: ' + fecha(d.fecha_venc));
-    if (d.metodo_pago) extra.push('Método: ' + d.metodo_pago);
-    if (d.forma_pago_sat) extra.push('Forma: ' + d.forma_pago_sat);
-    if (d.uso_cfdi) extra.push('Uso CFDI: ' + d.uso_cfdi);
-    if (d.cve_pedi) extra.push('Ref. cliente: ' + d.cve_pedi);
-    if (extra.length) { docu.text(extra.join('    '), ML, y); y += 5; }
-    var cadena = [];
-    if (d.doc_ant) cadena.push('Viene de ' + (TIPOS[d.tip_doc_ant] || d.tip_doc_ant || '') + ' ' + d.doc_ant);
-    if (d.doc_sig) cadena.push('Pasó a ' + (TIPOS[d.tip_doc_sig] || d.tip_doc_sig || '') + ' ' + d.doc_sig);
-    if (d.uuid_cfdi) cadena.push('UUID: ' + d.uuid_cfdi);
-    if (cadena.length) { docu.text(cadena.join('    '), ML, y); y += 5; }
+    txt(col); docu.setFont('helvetica', 'bold'); docu.setFontSize(22);
+    docu.text((NOMBRE[tip] || tip).toUpperCase(), PW - MR, y + 7, { align: 'right' });
+    txt(tinta); docu.setFont('helvetica', 'normal'); docu.setFontSize(11);
+    docu.text('Folio  ' + d.cve_doc, PW - MR, y + 13.5, { align: 'right' });
+    var st = STATUS[d.status] || d.status || '—';
+    docu.setFontSize(7.5); docu.setFont('helvetica', 'bold');
+    var wst = docu.getTextWidth(st.toUpperCase()) + 6;
+    var cancel = limpio(d.status) === 'C';
+    fill(cancel ? [254, 226, 226] : claro); docu.roundedRect(PW - MR - wst, y + 16, wst, 5, 2.5, 2.5, 'F');
+    txt(cancel ? [185, 28, 28] : col); docu.text(st.toUpperCase(), PW - MR - wst / 2, y + 19.5, { align: 'center' });
 
+    y = 37;
+    fill(col); docu.rect(ML, y, AW, 1.1, 'F');
+    y += 6;
+
+    // ── Cadena del documento (Cotización → Pedido → Remisión → Factura) ──
+    if (cadenaDocs && cadenaDocs.length > 1) {
+      docu.setFontSize(7.5);
+      var x = ML;
+      txt(gris); docu.setFont('helvetica', 'normal'); docu.text('Cadena en Aspel:', x, y + 3.4); x += docu.getTextWidth('Cadena en Aspel:') + 3;
+      cadenaDocs.forEach(function (c, i) {
+        var t = limpio(c.doc.tip_doc), actual = t === tip && limpio(c.doc.cve_doc) === limpio(d.cve_doc);
+        var etiqueta = (NOMBRE[t] || t) + ' ' + c.doc.cve_doc;
+        docu.setFont('helvetica', actual ? 'bold' : 'normal');
+        var w = docu.getTextWidth(etiqueta) + 5;
+        if (x + w > PW - MR) { x = ML; y += 6.5; }
+        var cc = COLOR[t] || COLOR.P;
+        fill(actual ? cc : tinte(cc, 0.9)); docu.roundedRect(x, y, w, 5, 2.5, 2.5, 'F');
+        txt(actual ? [255, 255, 255] : cc); docu.text(etiqueta, x + w / 2, y + 3.4, { align: 'center' });
+        x += w;
+        if (i < cadenaDocs.length - 1) { txt(gris); docu.setFont('helvetica', 'normal'); docu.text('›', x + 1.6, y + 3.6); x += 5; }
+      });
+      y += 10;
+    }
+
+    // ── Tarjetas: cliente y datos del documento ──
+    var gap = 5, wL = AW * 0.56, wR = AW - wL - gap, hC = 31;
+    fill(claro); docu.roundedRect(ML, y, wL, hC, 2, 2, 'F');
+    docu.roundedRect(ML + wL + gap, y, wR, hC, 2, 2, 'F');
+    txt(col); docu.setFont('helvetica', 'bold'); docu.setFontSize(7);
+    docu.text('CLIENTE', ML + 4, y + 5.5);
+    docu.text('DATOS DEL DOCUMENTO', ML + wL + gap + 4, y + 5.5);
+    txt(tinta); docu.setFontSize(10);
+    var nom = docu.splitTextToSize(cli.nombre || '—', wL - 8).slice(0, 2);
+    docu.text(nom, ML + 4, y + 11);
+    docu.setFont('helvetica', 'normal'); docu.setFontSize(8); txt(gris);
+    var yl = y + 11 + nom.length * 4.3;
+    docu.text('Clave ' + (d.cve_clpv || '—') + '   ·   RFC ' + (cli.rfc || '—'), ML + 4, yl);
+    var ub = [cli.municipio, cli.estado].filter(Boolean).join(', ');
+    if (ub) docu.text(ub, ML + 4, yl + 4.2);
+
+    var datos = [['Fecha', fecha(d.fecha_doc)]];
+    if (d.fecha_venc) datos.push(['Vence', fecha(d.fecha_venc)]);
+    if (d.metodo_pago) datos.push(['Método de pago', d.metodo_pago]);
+    if (d.forma_pago_sat) datos.push(['Forma de pago', d.forma_pago_sat]);
+    if (d.uso_cfdi) datos.push(['Uso CFDI', d.uso_cfdi]);
+    if (d.cve_pedi) datos.push(['Ref. cliente', d.cve_pedi]);
+    var xr = ML + wL + gap + 4, yr = y + 10.5;
+    datos.slice(0, 5).forEach(function (r) {
+      txt(gris); docu.setFont('helvetica', 'normal'); docu.text(r[0], xr, yr);
+      txt(tinta); docu.setFont('helvetica', 'bold'); docu.text(String(r[1]), ML + AW - 4, yr, { align: 'right' });
+      yr += 4.3;
+    });
+    y += hC + 5;
+
+    // ── Folio fiscal (solo facturas timbradas) ──
+    if (d.uuid_cfdi) {
+      draw(medio); docu.setLineWidth(0.3); docu.roundedRect(ML, y, AW, 8, 2, 2, 'S');
+      txt(col); docu.setFont('helvetica', 'bold'); docu.setFontSize(7); docu.text('FOLIO FISCAL (UUID)', ML + 4, y + 5.2);
+      txt(tinta); docu.setFont('courier', 'bold'); docu.setFontSize(9); docu.text(String(d.uuid_cfdi), ML + 38, y + 5.3);
+      if (d.fecha_timbrado) { txt(gris); docu.setFont('helvetica', 'normal'); docu.setFontSize(7.5); docu.text('Timbrado ' + fecha(d.fecha_timbrado), PW - MR - 4, y + 5.2, { align: 'right' }); }
+      y += 13;
+    }
+
+    // ── Partidas ──
+    if (item.partidasDe) {
+      txt(gris); docu.setFont('helvetica', 'italic'); docu.setFontSize(7.5);
+      docu.text('Partidas tomadas del ' + item.partidasDe + ' (Aspel no sincroniza el detalle de este documento).', ML, y);
+      y += 3;
+    }
     var cols = [
-      { t: 'Cant.', w: 15, a: 'right' }, { t: 'Unidad', w: 18, a: 'left' }, { t: 'Clave', w: 26, a: 'left' },
-      { t: 'Descripción', w: AW - 15 - 18 - 26 - 26 - 14 - 28, a: 'left' },
-      { t: 'P. unitario', w: 26, a: 'right' }, { t: 'Desc.%', w: 14, a: 'right' }, { t: 'Importe', w: 28, a: 'right' }
+      { t: 'CANT.', w: 15, a: 'right' }, { t: 'UNIDAD', w: 18, a: 'left' }, { t: 'CLAVE', w: 24, a: 'left' },
+      { t: 'DESCRIPCIÓN', w: AW - 15 - 18 - 24 - 26 - 13 - 28, a: 'left' },
+      { t: 'P. UNITARIO', w: 26, a: 'right' }, { t: 'DESC.%', w: 13, a: 'right' }, { t: 'IMPORTE', w: 28, a: 'right' }
     ];
     function encabezado() {
-      docu.setFillColor(azul[0], azul[1], azul[2]); docu.rect(ML, y, AW, 7, 'F');
-      docu.setTextColor(255, 255, 255); docu.setFont('helvetica', 'bold'); docu.setFontSize(8);
+      fill(col); docu.roundedRect(ML, y, AW, 7.5, 1.5, 1.5, 'F');
+      txt([255, 255, 255]); docu.setFont('helvetica', 'bold'); docu.setFontSize(7);
       var x = ML;
-      cols.forEach(function (c) { docu.text(c.t, c.a === 'right' ? x + c.w - 1.5 : x + 1.5, y + 4.8, { align: c.a }); x += c.w; });
-      y += 7; docu.setTextColor(30, 41, 59); docu.setFont('helvetica', 'normal');
+      cols.forEach(function (c) { docu.text(c.t, c.a === 'right' ? x + c.w - 2 : x + 2, y + 4.9, { align: c.a }); x += c.w; });
+      y += 7.5; txt(tinta); docu.setFont('helvetica', 'normal');
     }
-    y += 2; encabezado();
+    encabezado();
 
     var subtotal = 0, impuestos = 0;
     item.partidas.forEach(function (p, i) {
       var desc = [p.descripcion, p.descripcion_extra].filter(Boolean).join(' — ');
-      var lineas = docu.splitTextToSize(desc || '—', cols[3].w - 3);
-      var alto = Math.max(6, lineas.length * 3.8 + 2.4);
-      if (y + alto > PH - 40) { docu.addPage(); y = 14; encabezado(); }
-      if (i % 2) { docu.setFillColor(241, 245, 249); docu.rect(ML, y, AW, alto, 'F'); }
+      docu.setFontSize(8);
+      var lineas = docu.splitTextToSize(desc || '—', cols[3].w - 4);
+      var alto = Math.max(7, lineas.length * 3.8 + 3.2);
+      if (y + alto > PH - 48) { docu.addPage(); y = 18; encabezado(); }
+      if (i % 2) { fill(tinte(col, 0.96)); docu.rect(ML, y, AW, alto, 'F'); }
       var vals = [fnum(p.cant), p.uni_venta || '', p.cve_art || '', lineas, money(p.precio), fnum(p.descuento), money(p.importe)];
-      var x = ML; docu.setFontSize(8);
-      cols.forEach(function (c, k) { docu.text(vals[k], c.a === 'right' ? x + c.w - 1.5 : x + 1.5, y + 4, { align: c.a }); x += c.w; });
+      var x = ML;
+      cols.forEach(function (c, k) {
+        docu.setFont('helvetica', k === 6 ? 'bold' : 'normal'); txt(k === 2 ? gris : tinta);
+        docu.text(vals[k], c.a === 'right' ? x + c.w - 2 : x + 2, y + 4.6, { align: c.a }); x += c.w;
+      });
       y += alto;
+      draw([226, 232, 240]); docu.setLineWidth(0.15); docu.line(ML, y, ML + AW, y);
       subtotal += Number(p.importe) || 0; impuestos += Number(p.impuesto) || 0;
     });
-    if (!item.partidas.length) { docu.setFontSize(9); docu.text('Sin partidas sincronizadas para este documento.', ML + 2, y + 5); y += 8; }
+    if (!item.partidas.length) { txt(gris); docu.setFontSize(8.5); docu.setFont('helvetica', 'italic'); docu.text('Sin partidas sincronizadas para este documento.', ML + 2, y + 6); y += 10; }
 
-    if (y > PH - 45) { docu.addPage(); y = 14; }
-    y += 4;
+    // ── Totales ──
+    if (y > PH - 50) { docu.addPage(); y = 18; }
+    y += 6;
     var filas = [
       ['Subtotal', d.subtotal != null ? d.subtotal : subtotal],
       ['Descuento', d.descuento || 0],
-      ['IVA', d.iva != null ? d.iva : impuestos],
-      ['TOTAL', d.total != null ? d.total : subtotal + impuestos]
+      ['IVA', d.iva != null ? d.iva : impuestos]
     ];
-    filas.forEach(function (f, k) {
-      var ult = k === filas.length - 1;
-      docu.setFont('helvetica', ult ? 'bold' : 'normal'); docu.setFontSize(ult ? 11 : 9);
-      docu.text(f[0], PW - MR - 40, y, { align: 'right' });
-      docu.text(money(f[1]), PW - MR, y, { align: 'right' });
-      y += ult ? 7 : 5;
+    var wT = 70, xT = PW - MR - wT;
+    filas.forEach(function (f) {
+      txt(gris); docu.setFont('helvetica', 'normal'); docu.setFontSize(8.5); docu.text(f[0], xT + 4, y);
+      txt(tinta); docu.text(money(f[1]), PW - MR - 4, y, { align: 'right' });
+      y += 5;
     });
+    y += 1;
+    fill(col); docu.roundedRect(xT, y - 4.5, wT, 9, 2, 2, 'F');
+    txt([255, 255, 255]); docu.setFont('helvetica', 'bold'); docu.setFontSize(10);
+    docu.text('TOTAL', xT + 4, y + 1.3);
+    docu.setFontSize(12); docu.text(money(d.total != null ? d.total : subtotal + impuestos), PW - MR - 4, y + 1.5, { align: 'right' });
+  }
 
-    docu.setFont('helvetica', 'italic'); docu.setFontSize(7); docu.setTextColor(100, 116, 139);
-    docu.text('Reproducción con datos de Aspel SAE sincronizados al portal' + (d.sincronizado_en ? ' (' + fecha(d.sincronizado_en) + ')' : '') + '. No es CFDI.', ML, PH - 8);
+  // Pie de página en todas las hojas (después de dibujar todo, para numerar).
+  function pies(docu, sinc) {
+    var PW = 215.9, PH = 279.4, ML = 14, MR = 14, n = docu.getNumberOfPages();
+    for (var i = 1; i <= n; i++) {
+      docu.setPage(i);
+      docu.setDrawColor(226, 232, 240); docu.setLineWidth(0.3); docu.line(ML, PH - 14, PW - MR, PH - 14);
+      docu.setFont('helvetica', 'normal'); docu.setFontSize(7); docu.setTextColor(148, 163, 184);
+      docu.text('HEDMA TECNOCONTROL SA DE CV  ·  Reproducción con datos de Aspel SAE' + (sinc ? ' (sinc. ' + fecha(sinc) + ')' : '') + '  ·  No es un CFDI', ML, PH - 9.5);
+      docu.text('Página ' + i + ' de ' + n, PW - MR, PH - 9.5, { align: 'right' });
+    }
   }
 
   window.tcVerDocAspel = function (folio) {
@@ -205,7 +314,8 @@
         return;
       }
       var docu = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'letter' });
-      lista.forEach(function (it, i) { dibujar(docu, it, i === 0); });
+      lista.forEach(function (it, i) { dibujar(docu, it, i === 0, lista); });
+      pies(docu, lista[0].doc.sincronizado_en);
       var url = URL.createObjectURL(docu.output('blob'));
       if (ventana) ventana.location.href = url; else window.open(url, '_blank');
     }).catch(function (e) {
