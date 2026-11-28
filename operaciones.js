@@ -14925,7 +14925,7 @@
     };
 
     // ── Ventana "Ya realizado" (un folio) ──
-    window.opsYrAbrir = async function (id) {
+    window.opsYrAbrir = async function (id, pre) {
         if (!opsPuedeGestionar()) return;
         const f = cacheFolios.find(x => x.id === id); if (!f) return;
         opsFpCss();
@@ -14937,6 +14937,12 @@
         const exactos = opsCtsDeFolio(f);
         if (exactos.length) opsYrElegir(exactos[0].id, true);
         else { opsYr.tecs = opsFpTecsSugeridos(f); opsYr.fecha = opsHoyLocal() + "T09:00"; }
+        // 28-nov-2026: desde "Iniciados en Flotilla sin cierre" llega con la fecha y técnico de la app ya puestos.
+        if (pre && !exactos.length) {
+            opsYr.modo = "realizado";
+            if (pre.fecha) opsYr.fecha = pre.fecha;
+            if (pre.tecs && pre.tecs.length) opsYr.tecs = pre.tecs.slice();
+        }
         opsYrPintar();
     };
     function opsYrElegir(xId, sinPintar) {
@@ -15159,7 +15165,18 @@
             .map(f => { const at = (f.atenciones || []); return { f, ult: at[at.length - 1] || null }; })
             .sort((a, b) => opsFpOrden(a.f, b.f));
     }
-    window.opsLgFlotAbrir = function (id) { window.opsCtsLoteCerrar(); try { opsAbrirPanelFolio(id); } catch (e) { console.error(e); } };
+    // 28-nov-2026: "Cerrar folio" abre la ventana "Ya realizado" con la fecha (fin de la última visita o inicio en la
+    // app) y el técnico que lo inició ya puestos; se ajusta si hace falta y se guarda como realizado.
+    window.opsLgFlotAbrir = function (id) {
+        const f = cacheFolios.find(x => x.id === id); if (!f) return;
+        const at = (f.atenciones || []).filter(v => v && v.fin), ult = at[at.length - 1];
+        const fecha = opsCtsFechaLocal((ult && ult.fin) || f.iniciadoEn || null);
+        let tecs = (f.tecnicosAsignadosIds || []).filter(t => opsTecPorId(t));
+        if (!tecs.length && f.iniciadoPor) { try { const t = opsComImpTecnico(f.iniciadoPor); if (t) tecs = [t.id]; } catch (e) {} }
+        if (!tecs.length && f.tecnicoResponsableId && opsTecPorId(f.tecnicoResponsableId)) tecs = [f.tecnicoResponsableId];
+        window.opsCtsLoteCerrar();
+        window.opsYrAbrir(id, { fecha, tecs });
+    };
     window.opsCtsLoteMarca = function (id, v) { if (opsCtsLote) { opsCtsLote.marcados[id] = v; opsCtsLotePintar(); } };
     window.opsCtsLoteCerrar = function () { document.getElementById("opsct-lote")?.remove(); opsCtsLote = null; };
     function opsCtsLotePintar() {
@@ -15171,13 +15188,13 @@
         const dups = L.cargando ? [] : opsLgDupFilas();
         const flot = L.cargando ? [] : opsLgFlotFilas(new Set([...filas.map(r => r.f.id), ...dups.map(r => r.f.id)]));
         const flotHtml = !flot.length ? "" : `<div style="font-size:11px;font-weight:800;color:#b45309;letter-spacing:.5px;text-transform:uppercase;margin:14px 0 4px;">Iniciados en la app de Flotilla sin cierre · ${flot.length}</div>
-            <div style="font-size:11.5px;color:#64748b;margin:0 0 8px;">El técnico inició el servicio en la app pero no lo terminó ahí. No hay fecha de fin, así que no se cierran solos: ábrelos y captura la ejecución real (o pide al técnico que lo cierre en la app).</div>`
+            <div style="font-size:11.5px;color:#64748b;margin:0 0 8px;">El técnico inició el servicio en la app pero no lo terminó ahí. Con "Cerrar folio" se abre ya con la fecha y el técnico de la app: revisa la fecha real de término y guarda como realizado.</div>`
             + flot.map(r => `<div class="opsfp-opt" style="align-items:flex-start;cursor:default;">
                 <div style="flex:1;min-width:0;">
                     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">${opsFpBadgePrio(r.f.prioridad)}<b style="font-size:12.5px;color:#0f172a;">${opsEsc(r.f.estacion || "")}</b><span style="font-size:11.5px;color:#64748b;">${opsEsc(opsFpCliTxt(r.f))} · ${opsEsc(opsFpFolioTxt(r.f))}</span></div>
                     <div style="font-size:11.5px;color:#334155;margin-top:3px;">${r.f.iniciadoEn ? "Iniciado el <b>" + opsEsc(opsCtsFechaTxt(r.f.iniciadoEn)) + "</b>" : "Sin inicio registrado"}${r.f.iniciadoPor ? " por <b>" + opsEsc(r.f.iniciadoPor) + "</b>" : ""}${r.ult ? " · última visita: " + opsEsc(r.ult.resultado === "no_finalizado" ? "sin terminar" : r.ult.resultado === "no_realizado" ? "no se realizó" : r.ult.resultado === "avance_dia" ? "avance del día" : (r.ult.resultado || "—")) + (r.ult.fin ? " (" + opsEsc(opsCtsFechaTxt(r.ult.fin)) + ")" : "") : ""}</div>
                 </div>
-                <button class="opsfp-ghost" style="padding:5px 9px;font-size:11px;" ${L.guardando ? "disabled" : ""} onclick="opsLgFlotAbrir('${r.f.id}')">Abrir folio</button>
+                <button class="opsfp-ghost" style="padding:5px 9px;font-size:11px;" ${L.guardando ? "disabled" : ""} onclick="opsLgFlotAbrir('${r.f.id}')">Cerrar folio</button>
             </div>`).join("");
         const n = filas.filter(r => L.marcados[r.f.id] && r.tec.ids.length).length + dups.filter(r => L.marcados["dup:" + r.f.id]).length;
         const dupHtml = !dups.length ? "" : `<div style="font-size:11px;font-weight:800;color:#7c3aed;letter-spacing:.5px;text-transform:uppercase;margin:4px 0 8px;">Ya cerrados en otro registro del portal (mismo ID de folio) · ${dups.length}</div>`
