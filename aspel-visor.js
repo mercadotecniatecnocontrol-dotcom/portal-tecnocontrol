@@ -114,7 +114,7 @@
             var cur = it, saltos = 0;
             while (cur && saltos < 4 && cur.doc.doc_ant) {
               cur = porClave(cur.doc.tip_doc_ant, cur.doc.doc_ant); saltos++;
-              if (cur && cur.partidas.length) { it.partidas = cur.partidas; it.partidasDe = (TIPOS[cur.doc.tip_doc] || cur.doc.tip_doc) + ' ' + cur.doc.cve_doc; break; }
+              if (cur && cur.partidas.length) { it.partidas = cur.partidas; it.partidasDe = ({ P: 'del pedido', R: 'de la remisión', C: 'de la cotización', F: 'de la factura' }[limpio(cur.doc.tip_doc)] || 'del documento') + ' ' + cur.doc.cve_doc; break; }
             }
           });
           return docs;
@@ -231,7 +231,7 @@
     // ── Partidas ──
     if (item.partidasDe) {
       txt(gris); docu.setFont('helvetica', 'italic'); docu.setFontSize(7.5);
-      docu.text('Partidas tomadas del ' + item.partidasDe + ' (Aspel no sincroniza el detalle de este documento).', ML, y);
+      docu.text('Partidas tomadas ' + item.partidasDe + ' (Aspel no sincroniza el detalle de este documento).', ML, y);
       y += 3;
     }
     var cols = [
