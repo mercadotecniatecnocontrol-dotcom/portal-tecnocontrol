@@ -1,5 +1,5 @@
-/* aspel-visor.js — Ver la REMISIÓN y la FACTURA de Aspel SAE ligadas al pedido
-   ligado al folio de servicio de una solicitud de viático. Funciona en cualquier pantalla
+/* aspel-visor.js — Ver toda la cadena de Aspel SAE (cotización, pedido, remisión y factura)
+   ligada al folio de servicio de una solicitud de viático, desde cualquier punto de la cadena. Funciona en cualquier pantalla
    (Pagos, Contabilidad, Operaciones) donde aparezca el texto "VIA-xxxxx · servicio CHH0000000000".
    Lee de Supabase: aspel_documentos, aspel_partidas, aspel_clientes (solo lectura). */
 (function () {
@@ -38,33 +38,67 @@
   // Remisiones y facturas ligadas al PEDIDO del folio (no se toma el pedido mismo).
   // Liga: P.doc_sig, R/F con doc_ant = pedido, y F con doc_ant = alguna de esas remisiones.
   // Ojo: puede existir una factura con el mismo número de folio que NO es de este pedido; por eso se liga solo por doc_ant/doc_sig.
+  // Recorre TODA la cadena de Aspel (Cotización → Pedido → Remisión → Factura) desde cualquier punto:
+  // hacia atrás por doc_ant y hacia adelante por doc_sig y por los documentos cuyo doc_ant apunta a él
+  // (así salen remisiones/facturas parciales). Arranca del folio como Pedido, Cotización o Remisión;
+  // si el número existe en varios tipos, arranca de uno solo (ver abajo).
   var _cache = {};
+  var CAMPOS = 'tip_doc,cve_doc,tip_doc_ant,doc_ant,tip_doc_sig,doc_sig,fecha_doc';
+  var RANGO = { C: 1, P: 2, R: 3, F: 4, V: 5, D: 6 };
+  function limpio(v) { return String(v == null ? '' : v).trim(); }
+
   function buscarLigados(sb, folio) {
     if (_cache[folio] && Date.now() - _cache[folio].ts < 60000) return Promise.resolve(_cache[folio].lista);
-    var campos = 'tip_doc,cve_doc,tip_doc_ant,doc_ant,tip_doc_sig,doc_sig,fecha_doc';
-    return Promise.all([
-      sb.from('aspel_documentos').select(campos).eq('cve_doc', folio).eq('tip_doc', 'P').limit(1),
-      sb.from('aspel_documentos').select(campos).eq('doc_ant', folio).in('tip_doc', ['R', 'F'])
-    ]).then(function (r) {
-      if (r[0].error) throw r[0].error;
-      if (r[1].error) throw r[1].error;
-      var ped = r[0].data && r[0].data[0];
-      var mapa = {};
-      function add(t, c) { t = String(t || '').trim(); c = String(c || '').trim(); if ((t === 'R' || t === 'F') && c) mapa[t + '|' + c] = { tip: t, cve: c }; }
-      if (ped) add(ped.tip_doc_sig, ped.doc_sig);
-      (r[1].data || []).forEach(function (d) { if (String(d.tip_doc_ant || '').trim() === 'P') add(d.tip_doc, d.cve_doc); });
-      var rems = Object.keys(mapa).filter(function (k) { return mapa[k].tip === 'R'; }).map(function (k) { return mapa[k].cve; });
-      var paso = rems.length
-        ? sb.from('aspel_documentos').select(campos).in('doc_ant', rems).eq('tip_doc', 'F').then(function (x) {
-            (x.data || []).forEach(function (d) { add('F', d.cve_doc); });
-          })
-        : Promise.resolve();
-      return paso.then(function () {
-        var lista = Object.keys(mapa).map(function (k) { return mapa[k]; })
-          .sort(function (a, b) { return a.tip === b.tip ? (a.cve < b.cve ? -1 : 1) : (a.tip === 'R' ? -1 : 1); });
-        _cache[folio] = { ts: Date.now(), lista: lista, hayPedido: !!ped };
-        return lista;
+    var vistos = {};   // 'T|CVE' -> fila
+    var pedidos = {};  // ya consultados hacia adelante
+
+    function q(r) { if (r.error) throw r.error; return r.data || []; }
+
+    function expandir(filas, nivel) {
+      var nuevos = [];
+      filas.forEach(function (d) {
+        var k = limpio(d.tip_doc) + '|' + limpio(d.cve_doc);
+        if (!vistos[k]) { vistos[k] = d; nuevos.push(d); }
       });
+      if (!nuevos.length || nivel > 6) return Promise.resolve();
+      var tareas = [];
+      nuevos.forEach(function (d) {
+        var t = limpio(d.tip_doc), c = limpio(d.cve_doc);
+        // hacia atrás
+        if (limpio(d.doc_ant) && limpio(d.tip_doc_ant) && !vistos[limpio(d.tip_doc_ant) + '|' + limpio(d.doc_ant)]) {
+          tareas.push(sb.from('aspel_documentos').select(CAMPOS).eq('tip_doc', limpio(d.tip_doc_ant)).eq('cve_doc', limpio(d.doc_ant)).then(q));
+        }
+        // hacia adelante (doc_sig)
+        if (limpio(d.doc_sig) && limpio(d.tip_doc_sig) && !vistos[limpio(d.tip_doc_sig) + '|' + limpio(d.doc_sig)]) {
+          tareas.push(sb.from('aspel_documentos').select(CAMPOS).eq('tip_doc', limpio(d.tip_doc_sig)).eq('cve_doc', limpio(d.doc_sig)).then(q));
+        }
+        // hacia adelante (los que dicen venir de este documento)
+        if (!pedidos[t + '|' + c]) {
+          pedidos[t + '|' + c] = 1;
+          tareas.push(sb.from('aspel_documentos').select(CAMPOS).eq('doc_ant', c).eq('tip_doc_ant', t).then(q));
+        }
+      });
+      return Promise.all(tareas).then(function (res) {
+        var todas = [];
+        res.forEach(function (x) { todas = todas.concat(x); });
+        return expandir(todas, nivel + 1);
+      });
+    }
+
+    return sb.from('aspel_documentos').select(CAMPOS).eq('cve_doc', folio).then(q).then(function (semillas) {
+      // En Aspel el mismo número puede existir como pedido, remisión y factura de cadenas DISTINTAS.
+      // Se arranca de un solo tipo: Pedido > Remisión > Cotización > Factura.
+      var pref = ['P', 'R', 'C', 'F', 'V'];
+      for (var i = 0; i < pref.length; i++) {
+        var sel = semillas.filter(function (d) { return limpio(d.tip_doc) === pref[i]; });
+        if (sel.length) return expandir(sel, 0);
+      }
+      return expandir(semillas, 0);
+    }).then(function () {
+      var lista = Object.keys(vistos).map(function (k) { var d = vistos[k]; return { tip: limpio(d.tip_doc), cve: limpio(d.cve_doc) }; })
+        .sort(function (a, b) { return (RANGO[a.tip] || 9) - (RANGO[b.tip] || 9) || (a.cve < b.cve ? -1 : 1); });
+      _cache[folio] = { ts: Date.now(), lista: lista };
+      return lista;
     });
   }
 
@@ -166,7 +200,7 @@
     if (ventana) ventana.document.write('<p style="font-family:sans-serif;padding:20px;color:#475569;">Buscando ' + esc(folio) + ' en Aspel…</p>');
     obtenerSb().then(function (sb) { return buscarCadena(sb, folio); }).then(function (lista) {
       if (!lista.length) {
-        var msg = 'El pedido ' + folio + ' todavía no tiene remisión ni factura en Aspel.';
+        var msg = 'El folio ' + folio + ' no está en los documentos de Aspel sincronizados.';
         if (ventana) ventana.document.body.innerHTML = '<p style="font-family:sans-serif;padding:20px;color:#b91c1c;">' + esc(msg) + '</p>'; else alert(msg);
         return;
       }
@@ -204,13 +238,17 @@
       b.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); if (!b.disabled) window.tcVerDocAspel(folio); });
       el.appendChild(b);
       obtenerSb().then(function (sb) { return buscarLigados(sb, folio); }).then(function (lista) {
-        if (!lista.length) { b.textContent = '🧾 Aspel: sin remisión ni factura aún'; b.title = 'El pedido ' + folio + ' todavía no tiene remisión ni factura en Aspel'; return; }
-        var r = lista.filter(function (x) { return x.tip === 'R'; }).map(function (x) { return x.cve; });
-        var f = lista.filter(function (x) { return x.tip === 'F'; }).map(function (x) { return x.cve; });
-        var partes = [];
-        if (r.length) partes.push('Remisión ' + r.join(', '));
-        if (f.length) partes.push('Factura ' + f.join(', '));
-        b.textContent = '🧾 Ver ' + partes.join(' · ');
+        if (!lista.length) { b.textContent = '🧾 Aspel: folio no encontrado'; b.title = 'El folio ' + folio + ' no está en los documentos de Aspel sincronizados'; return; }
+        var NOM = { C: 'Cotización', P: 'Pedido', R: 'Remisión', F: 'Factura', V: 'Nota de venta', D: 'Devolución' };
+        var grupos = {};
+        lista.forEach(function (x) { (grupos[x.tip] = grupos[x.tip] || []).push(x.cve); });
+        var partes = Object.keys(grupos).sort(function (a, b) { return (RANGO[a] || 9) - (RANGO[b] || 9); })
+          .map(function (t) { return (NOM[t] || t) + (grupos[t].length > 1 ? ' (' + grupos[t].length + ')' : ''); });
+        var faltan = [];
+        if (!grupos.R) faltan.push('remisión');
+        if (!grupos.F) faltan.push('factura');
+        b.textContent = '🧾 Aspel: ' + partes.join(' → ') + (faltan.length ? '  · sin ' + faltan.join(' ni ') + ' aún' : '');
+        b.title = lista.map(function (x) { return (NOM[x.tip] || x.tip) + ' ' + x.cve; }).join('\n');
         b.disabled = false; b.style.cssText = ok;
       }).catch(function () { b.textContent = '🧾 Aspel: error al consultar'; });
     });
