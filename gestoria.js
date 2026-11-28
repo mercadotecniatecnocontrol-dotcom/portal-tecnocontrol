@@ -40,7 +40,8 @@
 
     async function fsFns() {
         if (_fsFns) return _fsFns;
-        _fsFns = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js');
+        // 28-nov-2026: Gestoría ya vive en Supabase (ops_docs) — mismo puente que Ventas/Pagos/etc.
+        _fsFns = await (window.tcFSPuente ? window.tcFSPuente() : import('https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js'));
         return _fsFns;
     }
 
