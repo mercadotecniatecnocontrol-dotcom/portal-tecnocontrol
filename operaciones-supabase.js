@@ -58,6 +58,8 @@
   ['catalogo', 'config'].forEach(function (c) { RUTEADAS[c] = 1; });
   // 3-nov-2026: perfiles de colaboradores (+ documentos), organigrama y empresas que facturan requisiciones.
   ['colaboradores', 'config_organigrama', 'empresas_requisicion'].forEach(function (c) { RUTEADAS[c] = 1; });
+  // 28-nov-2026: Gestoría — SASISOPA, SGM, Bitácoras y Manuales (18 documentos copiados, conteos iguales).
+  ['sasisopa_clientes', 'sgm_clientes', 'bitacoras_clientes', 'manuales_procedimientos_clientes'].forEach(function (c) { RUTEADAS[c] = 1; });
   window.tcFSRuteadas = function () { return Object.keys(RUTEADAS); };
   function esOps(ruta) { var b = String(ruta || '').split('/')[0]; return /^ops_/.test(b) || !!RUTEADAS[b]; }
   function autoId() {
