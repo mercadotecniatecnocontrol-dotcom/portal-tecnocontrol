@@ -12643,6 +12643,14 @@
     }
     function opsRevCliente(f) { return opsClienteCanon(f.clienteNombre || f.facturarA || f.estacionRazonSocial || "Sin cliente") || "Sin cliente"; }
     function opsRevOS(f) { return String(f.osTecnico || f.folioOS || "").trim(); }
+    // 30-nov-2026 (Paloma): lo que el técnico escribió en «¿Qué se fue a hacer?» (app → Servicio no programado).
+    // Folios viejos: se toma de los comentarios ("Servicio no programado (tipo): …"). Programados: la tarea del folio.
+    function opsRevQueSeFue(f) {
+        if (f.queSeFueAHacer) return String(f.queSeFueAHacer).trim();
+        const m = /Servicio no programado \([^)]*\):\s*([^\n]+)/.exec(String(f.comentarios || ""));
+        if (m) return m[1].trim();
+        return String(f.tareaFolio || "").trim();
+    }
     // Pólizas capturadas en la app de Pólizas (j2tecno-app, mismo Supabase): entran a la bandeja
     // cuando no están ligadas a un servicio de Operaciones. Su seguimiento va en ops_revision_polizas.
     let opsRevPolizas = [], opsRevPolRev = new Map(), opsRevPolClave = "", opsRevPolCargando = false;
@@ -12854,6 +12862,7 @@
             </div>
             <div style="display:grid;grid-template-columns:1.25fr 1fr;gap:18px;padding:14px 20px;overflow-y:auto;flex:1;">
               <div>
+                ${opsRevQueSeFue(f) ? `<div style="background:#eef2ff;border:1px solid #c7d2fe;border-radius:10px;padding:9px 12px;margin-bottom:10px;"><div style="font-size:11px;font-weight:800;color:#1D2E73;text-transform:uppercase;letter-spacing:.3px;">¿Qué se fue a hacer?</div><div style="font-size:13px;color:#0f172a;font-weight:600;margin-top:3px;white-space:pre-line;">${opsEsc(opsRevQueSeFue(f))}</div></div>` : ""}
                 ${fila("Cliente", opsRevCliente(f))}${fila("Fecha del servicio", opsFmtFechaCorta(v.inicio || f.fechaProgramada))}${fila("Razón social", f.estacionRazonSocial)}
                 ${fila("No. folio / O.S.", opsRevOS(f))}${fila("Estación de servicio", [f.estacion, f.estacionPermiso].filter(Boolean).join(" · "))}
                 ${fila("Técnico", v.nombre || f.completadoPor)}${fila("Técnico auxiliar", v.tecnicoAuxiliar || f.tecnicoAuxiliar)}
@@ -13156,6 +13165,7 @@
             });
             y += h;
         }
+        kv("¿Qué se fue a hacer?", opsRevQueSeFue(f));
         kv("Descripción", v.detalle);
         if (r.observaciones) kv("Observaciones", r.observaciones);
         {

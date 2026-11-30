@@ -8530,7 +8530,7 @@ window.fmNPCrear=async function(){
       estacionDireccion:e?([e.direccion_normalizada,e.municipio].filter(Boolean).join(', ')||null):(libreMun||null),
       estacionLat:e&&e.lat?e.lat:null, estacionLng:e&&e.lng?e.lng:null,
       clienteNombre:cliente||(e?(e.razon_social||null):null), tipoFolio:'servicio', categoriaServicio:n.tipo,
-      comentarios:'Servicio no programado ('+n.tipo+'): '+motivo,
+      comentarios:'Servicio no programado ('+n.tipo+'): '+motivo, queSeFueAHacer:motivo,
       fechaSolicitud:ahora.toISOString(), fechaProgramada:loc, fechaSolucion:null, iniciadoEn:ahora.toISOString(), primerArriboEn:ahora.toISOString(),
       tecnicoResponsableId:_opsServTecId, tecnicoResponsableNombre:quien, tecnicoResponsableCorreo:correo, responsable:quien,
       tecnicosAsignadosIds:[_opsServTecId], tecnicosAsignadosNombres:[quien],
