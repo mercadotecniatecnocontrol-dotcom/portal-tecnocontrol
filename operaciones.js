@@ -8103,10 +8103,12 @@
         if (!d) return { si: false, motivo: "El folio no tiene hora en que se levantó" };
         return opsGdDeshora(d) ? { si: true, motivo: "Se levantó fuera de horario" } : { si: false, motivo: "Se levantó en horario de oficina" };
     }
-    function opsGdDiaFolio(f) { const d = opsGdRefFolio(f); return d ? opsGdISO(opsGdNoche(d)) : null; }
+    // 30-nov-2026: si Operaciones palomeó el folio en un día de guardia, ese día manda.
+    function opsGdDiaFolio(f) { if (f && f.guardiaManual === true && f.guardiaDiaManual) return f.guardiaDiaManual; const d = opsGdRefFolio(f); return d ? opsGdISO(opsGdNoche(d)) : null; }
     // ¿A qué plaza le toca un folio de guardia? A la plaza cuya guardia técnica de ese día lo atendió;
     // si no lo atendió ninguna, a la plaza de la estación (o del técnico).
     function opsGdPlazaFolioGuardia(f) {
+        if (f && f.guardiaManual === true && f.guardiaPlaza) return f.guardiaPlaza;
         const dia = opsGdDiaFolio(f);
         if (dia) {
             const sem = opsGdSemDeDia(dia);
@@ -8395,6 +8397,83 @@
             : `<div style="padding:16px;text-align:center;color:#94a3b8;font-size:12.5px;">No hubo folios de guardia esta semana.</div>`}
         </div>`;
     }
+    // ── Folios de un día de guardia (30-nov-2026, Glen) ──
+    // Al entrar a un día se ven TODOS sus folios: los que se juntaron solos y los que atendió quien estaba
+    // de guardia aunque se hayan levantado en horario de oficina. Operaciones palomea cuáles aplican.
+    // Palomear = queda fijo en el folio (guardiaManual + día + plaza + pago validado). Quitar = sale de la guardia.
+    function opsGdNocheDe(v) { const d = opsAFechaObj(v); return d && String(v || "").length > 10 ? opsGdISO(opsGdNoche(d)) : null; }
+    function opsGdDiaCandidatos(sem, dia, x) {
+        const tecs = [x.tec, (opsGdApoyo(opsGdProg(sem, "tecnica")) || {}).tecnicoId].filter(Boolean);
+        const ids = new Set((x.folios || []).map(f => f.id));
+        return cacheFolios.filter(f => {
+            if (!f || f.cancelado) return false;
+            if (ids.has(f.id)) return true;
+            if (f.guardiaManual === true && f.guardiaDiaManual) return false; // ya está palomeado en otro día/plaza
+            const delDia = opsGdDiaFolio(f) === dia || (f.atenciones || []).some(a => a && opsGdNocheDe(a.inicio || a.fin) === dia);
+            return delDia && tecs.some(t => opsGdFolioAtendioTec(f, t));
+        }).sort((a, b) => String(a.fechaSolicitud || "").localeCompare(String(b.fechaSolicitud || "")));
+    }
+    function opsGdDiaFilaHTML(f, on, motivo, bloq) {
+        const h = opsAFechaObj(f.fechaSolicitud), hTxt = h && String(f.fechaSolicitud).length > 10 ? h.toLocaleString("es-MX", { weekday: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "Sin hora";
+        return `<label data-gdfol="${opsEsc(f.id)}" style="display:flex;gap:9px;align-items:flex-start;padding:8px;border-top:1px solid #f1f5f9;cursor:${bloq ? "default" : "pointer"};">
+            <input type="checkbox" class="gd-dia-fol" value="${opsEsc(f.id)}" data-antes="${on ? 1 : 0}" ${on ? "checked" : ""} ${bloq ? "disabled" : ""} onchange="opsGdDiaContar()" style="margin-top:3px;width:16px;height:16px;">
+            <div style="flex:1;min-width:0;"><div style="font-size:12.5px;color:#0f172a;"><b>${opsEsc(f.folioClienteId || f.folioOS || "S/F")}</b>${f.folioOS && f.folioClienteId ? " · O.S. " + opsEsc(f.folioOS) : ""} · ${opsEsc(f.estacion || "")}</div>
+            <div style="font-size:10.5px;color:#64748b;">Se levantó: ${opsEsc(hTxt)} · Atendió: ${opsEsc((f.tecnicosAsignadosNombres || []).join(", ") || opsGdQuienAtendio(f) || "sin técnico")} · ${f.fechaSolucion ? "Cerrado" : "Abierto"} · ${opsGdFolioEvid(f)} evidencia(s)</div>
+            <div style="font-size:10.5px;font-weight:700;color:${on ? "#15803d" : "#b45309"};">${opsEsc(motivo || "")}</div></div></label>`;
+    }
+    function opsGdDiaFoliosHTML(sem, dia, x, bloq) {
+        const lista = opsGdDiaCandidatos(sem, dia, x), ids = new Set((x.folios || []).map(f => f.id));
+        const calc = opsGdCalculo(sem, "tecnica").dias.filter(d => d.dia === dia), est = {};
+        calc.forEach(d => d.folios.forEach(y => { est[y.f.id] = { on: !!(y.ok || y.incluido), motivo: y.ok ? "Aplica · " + opsViaDinero(opsGdTarifas().folio) : y.incluido ? "Aplica · " + y.motivo : y.motivo }; }));
+        const filas = lista.map(f => { const e = est[f.id] || { on: false, motivo: ids.has(f.id) ? (x.pagar ? "No aplica" : "Este día no se paga: " + (x.motivo || "")) : opsGdFolioGuardia(f).motivo + " · no se juntó solo" }; return opsGdDiaFilaHTML(f, e.on, e.motivo, bloq); });
+        const n = lista.filter(f => (est[f.id] || {}).on).length;
+        const bS = "border:1px solid #cbd5e1;background:#fff;border-radius:7px;padding:4px 9px;font-size:11px;font-weight:700;cursor:pointer;";
+        return `<div style="border-top:1px solid #e2e8f0;margin-top:6px;padding-top:12px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                <div style="font-size:13px;font-weight:800;color:#1e293b;">Folios de este día (${lista.length}) · aplican <span id="gd-dia-n">${n}</span></div>
+                ${bloq ? "" : `<div style="display:flex;gap:5px;"><button type="button" onclick="opsGdDiaTodos(true)" style="${bS}">Todos</button><button type="button" onclick="opsGdDiaTodos(false)" style="${bS}">Ninguno</button></div>`}
+            </div>
+            <div style="font-size:11px;color:#64748b;margin:3px 0 6px;">${bloq ? "Esta guardia ya se aprobó; los folios ya no se pueden cambiar." : "Palomea los folios que <b>sí</b> aplican para la guardia y quita la palomita a los que no. Se guarda al dar clic en Guardar."}</div>
+            <div id="gd-dia-lista" style="border:1px solid #e2e8f0;border-radius:10px;max-height:300px;overflow-y:auto;">${filas.join("") || '<div id="gd-dia-vacio" style="padding:12px;text-align:center;color:#94a3b8;font-size:12px;">No hay folios de este día.</div>'}</div>
+            ${bloq ? "" : `<div style="display:flex;gap:6px;margin-top:8px;"><input id="gd-dia-buscar" placeholder="¿Falta un folio? Escribe su número" onkeydown="if(event.key==='Enter'){event.preventDefault();opsGdDiaAgregar();}" style="flex:1;border:1px solid #cbd5e1;border-radius:8px;padding:8px;font-size:12.5px;">
+                <button type="button" onclick="opsGdDiaAgregar()" style="border:none;background:#1D2E73;color:#fff;border-radius:8px;padding:8px 12px;font-size:12px;font-weight:700;cursor:pointer;">Agregar</button></div>
+                <div id="gd-dia-buscar-msg" style="font-size:11px;color:#b91c1c;min-height:13px;margin-top:3px;"></div>`}
+        </div>`;
+    }
+    window.opsGdDiaContar = function () { const el = document.getElementById("gd-dia-n"); if (el) el.textContent = document.querySelectorAll(".gd-dia-fol:checked").length; }
+    window.opsGdDiaTodos = function (v) { document.querySelectorAll(".gd-dia-fol:not(:disabled)").forEach(c => { c.checked = v; }); opsGdDiaContar(); };
+    window.opsGdDiaAgregar = function () {
+        const inp = document.getElementById("gd-dia-buscar"), msg = document.getElementById("gd-dia-buscar-msg"); if (!inp) return;
+        const q = opsNormalizaTexto(inp.value); msg.textContent = ""; if (!q) return;
+        // Busca por folio del cliente o por O.S. Si escriben solo el número (ej. 4353 de la libreta), también lo encuentra.
+        const vivos = cacheFolios.filter(y => y && !y.cancelado), campos = y => [y.folioClienteId, y.folioOS, y.id].filter(Boolean);
+        let hall = vivos.filter(y => campos(y).some(v => opsNormalizaTexto(v) === q));
+        const num = q.replace(/\D/g, "").replace(/^0+/, "");
+        if (!hall.length && num) hall = vivos.filter(y => campos(y).some(v => String(v).replace(/\D/g, "").replace(/^0+/, "") === num));
+        if (!hall.length) { msg.textContent = "No encontré ese folio ni esa O.S."; return; }
+        if (hall.length > 1) { msg.textContent = "Hay " + hall.length + " folios con ese número: " + hall.slice(0, 6).map(y => (y.folioClienteId || y.folioOS) + " (" + (y.estacion || "") + ")").join(", ") + ". Escribe el folio completo."; return; }
+        const f = hall[0];
+        const ya = document.querySelector(`.gd-dia-fol[value="${CSS.escape(f.id)}"]`);
+        if (ya) { ya.checked = true; ya.closest("label").scrollIntoView({ block: "nearest" }); }
+        else {
+            const v = document.getElementById("gd-dia-vacio"); if (v) v.remove();
+            const otro = f.guardiaManual === true && f.guardiaDiaManual ? "Estaba en la guardia del " + opsFechaCorta(f.guardiaDiaManual) + "; se pasa a este día" : "Agregado a mano";
+            document.getElementById("gd-dia-lista").insertAdjacentHTML("beforeend", opsGdDiaFilaHTML(f, false, otro, false));
+            const c = document.querySelector(`.gd-dia-fol[value="${CSS.escape(f.id)}"]`); c.checked = true; c.dataset.antes = "0";
+            c.closest("label").scrollIntoView({ block: "nearest" });
+        }
+        inp.value = ""; opsGdDiaContar();
+    };
+    async function opsGdDiaGuardarFolios(dia, cambios) {
+        if (!cambios.length) return;
+        const { db, fs } = await opsGetFB(), por = opsNombreActual(), en = opsFechaHora();
+        for (const { id, on } of cambios) {
+            const f = cacheFolios.find(y => y.id === id); if (!f) continue;
+            const ch = on ? { guardiaManual: true, guardiaDiaManual: dia, guardiaPlaza: opsGdPlaza, guardiaPagoManual: true, guardiaPagoMotivo: null, guardiaPagoPor: por, guardiaPagoEn: en }
+                : { guardiaManual: false, guardiaDiaManual: null, guardiaPlaza: null, guardiaPagoManual: null, guardiaPagoMotivo: null, guardiaPagoPor: por, guardiaPagoEn: en };
+            await fs.updateDoc(fs.doc(db, COL_FOLIOS, id), ch); Object.assign(f, ch);
+        }
+    }
     // ── Un día: quién cubrió y si cumplió ──
     window.opsGdDia = function (sem, tipo, dia) {
         const g = opsGdProg(sem, tipo); if (!g) { alert("Primero asigna quién tiene la guardia esa semana."); return; }
@@ -8416,7 +8495,9 @@
             <div id="gd-dia-mot-w" style="display:${rev.estado === "no_cumplio" ? "block" : "none"};">
                 <label style="font-size:12px;font-weight:700;color:#334155;">¿Por qué? (se le avisa a la persona y ese día no se paga)</label>
                 <textarea id="gd-dia-mot" rows="3" style="width:100%;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:8px;padding:8px;font-size:13px;margin-top:5px;font-family:inherit;">${opsEsc(rev.motivo || "")}</textarea>
-            </div>`, async err => {
+            </div>
+            ${tipo === "tecnica" ? opsGdDiaFoliosHTML(sem, dia, x, !!(g.pago || {}).estado) : ""}`, async err => {
+            const cambiosFol = [...document.querySelectorAll(".gd-dia-fol:not(:disabled)")].filter(c => (c.checked ? "1" : "0") !== c.dataset.antes).map(c => ({ id: c.value, on: c.checked }));
             const tec = document.getElementById("gd-dia-tec").value || null;
             const est = (document.querySelector('input[name="gd-dia-ok"]:checked') || {}).value || "cumplio";
             const mot = (document.getElementById("gd-dia-mot").value || "").trim();
@@ -8428,6 +8509,7 @@
             revs[dia] = { estado: est, motivo: est === "no_cumplio" ? mot : null, por: opsNombreActual(), en: opsFechaHora(),
                 cubrioAus: chkAus && chkAus.checked && est === "cumplio" ? (tec || g.tecnicoId) : null };
             await opsGdGuardarProg(g, { coberturas: cob, revision: revs });
+            await opsGdDiaGuardarFolios(dia, cambiosFol);
             const quien = tec || g.tecnicoId, fTxt = opsFechaCorta(dia);
             if (tec && tec !== (x.cubre ? x.tec : null)) opsGdAvisar([opsGdCorreoDe(tec)], `Quedaste registrado como guardia del ${fTxt} (${OPS_GUARDIA_TIPOS[tipo].n.toLowerCase()}).`);
             if (est === "no_cumplio" && antes !== "no_cumplio") opsGdAvisar([opsGdCorreoDe(quien)], `Tu guardia del ${fTxt} no cumplió con los estándares de guardia: ${mot}. Ese día no se paga. Si tienes dudas, habla con Operaciones.`, "Tu guardia no cumplió con los estándares. Revisa tus avisos.");
