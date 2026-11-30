@@ -12682,7 +12682,7 @@
             .filter(f => { if (q) return true; const d = opsRevFechaCierre(f).slice(0, 10); return d >= s.desde && d <= s.hasta; })
             .map(f => ({ k: "f", id: f.id, f, cierre: opsRevFechaCierre(f), os: opsRevOS(f), estacion: f.estacion || "", cliente: opsRevCliente(f),
                 poliza: opsRevEsPoliza(f), estatus: (f.revisionCierre && f.revisionCierre.estatus) || "por_revisar",
-                buscar: [opsRevOS(f), f.osTecnico, f.folioOS, f.folioClienteId, f.folioNumero, f.estacion, f.estacionNombreComercial, f.estacionPermiso, f.estacionRazonSocial, opsRevCliente(f), (f.revisionCierre || {}).cotizacion,
+                buscar: [opsRevQueSeFue(f), opsRevOS(f), f.osTecnico, f.folioOS, f.folioClienteId, f.folioNumero, f.estacion, f.estacionNombreComercial, f.estacionPermiso, f.estacionRazonSocial, opsRevCliente(f), (f.revisionCierre || {}).cotizacion,
                     (opsRevUltimaVisita(f) || {}).nombre, f.completadoPor, f.tecnicoResponsableNombre, (f.tecnicosAsignadosNombres || []).join(" ")].join(" ") }));
         const ligadas = new Set(cacheFolios.map(f => f.polizaApp && f.polizaApp.id).filter(Boolean));
         const pols = opsRevPolizas.filter(p => !ligadas.has(p.id)).map(p => {
@@ -12732,7 +12732,7 @@
             <div style="overflow-x:auto;">
             <table style="width:100%;border-collapse:collapse;font-size:12.3px;">
                 <thead><tr style="background:#1f2937;color:#fff;text-align:left;">
-                    <th style="padding:8px 10px;">Cerrado</th><th style="padding:8px 10px;">O.S. / folio</th><th style="padding:8px 10px;">Estación</th><th style="padding:8px 10px;">Cliente</th>
+                    <th style="padding:8px 10px;">Cerrado</th><th style="padding:8px 10px;">O.S. / folio</th><th style="padding:8px 10px;">Estación</th><th style="padding:8px 10px;min-width:220px;">¿Qué se fue a hacer?</th><th style="padding:8px 10px;">Cliente</th>
                     <th style="padding:8px 10px;">Técnico</th><th style="padding:8px 10px;">Tipo</th><th style="padding:8px 10px;">Resultado</th><th style="padding:8px 10px;">Estatus</th></tr></thead>
                 <tbody>${items.length ? items.map(x => {
                     const est = OPS_REV_ESTATUS[x.estatus] || OPS_REV_ESTATUS.por_revisar;
@@ -12751,12 +12751,13 @@
                         <td style="padding:8px 10px;white-space:nowrap;">${opsEsc(opsFmtFechaCorta(x.cierre))}</td>
                         <td style="padding:8px 10px;font-weight:800;color:#1D2E73;">${opsEsc(x.os || "—")}</td>
                         <td style="padding:8px 10px;">${opsEsc(x.estacion)}</td>
+                        <td style="padding:8px 10px;white-space:pre-line;word-break:break-word;color:#0f172a;">${opsEsc((x.k === "f" ? opsRevQueSeFue(x.f) : "") || "—")}</td>
                         <td style="padding:8px 10px;">${opsEsc(x.cliente)}</td>
                         <td style="padding:8px 10px;">${opsEsc(tec)}</td>
                         <td style="padding:8px 10px;">${tipo}</td>
                         <td style="padding:8px 10px;color:${res[1]};font-weight:700;">${opsEsc(res[0] || "—")}</td>
                         <td style="padding:8px 10px;"><span style="font-size:10.5px;font-weight:800;color:${est[1]};background:${est[2]};border-radius:6px;padding:3px 8px;">${est[0]}</span></td></tr>`;
-                }).join("") : `<tr><td colspan="8" style="padding:24px;text-align:center;color:#94a3b8;">No hay cierres con esos filtros.</td></tr>`}</tbody>
+                }).join("") : `<tr><td colspan="9" style="padding:24px;text-align:center;color:#94a3b8;">No hay cierres con esos filtros.</td></tr>`}</tbody>
             </table></div>
             ${opsRevPolCargando ? '<div style="font-size:11px;color:#94a3b8;margin-top:8px;">Cargando pólizas de la app de Pólizas…</div>' : ""}
         </div>`;
