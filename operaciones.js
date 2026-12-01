@@ -25471,7 +25471,7 @@
     window.opsReemAgregar = function () { const u = opsReemPartidas[opsReemPartidas.length - 1] || {}; opsReemPartidas.push({ fecha: u.fecha || "", concepto: u.concepto || "Uber", detalle: "", monto: 0 }); opsReemPintar(); };
     window.opsViaReembolsoAbrir = function (id) {
         const s = opsViaLista.find(x => x.id === id); if (!s) return;
-        const persona = s.responsable_nombre || String(s.integrantes || "").split(/[,;\n]+/)[0].trim();
+        const persona = String(s.integrantes || "").split(/[,;\n]+/)[0].trim() || s.responsable_nombre || "";
         opsReemPartidas = [{ fecha: s.fecha_salida || "", concepto: "Uber", detalle: "", monto: 0 }];
         const autoriza = opsViaPuedeAutorizar();
         document.getElementById("ops-modal-wrap").innerHTML = `<div style="position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;">
