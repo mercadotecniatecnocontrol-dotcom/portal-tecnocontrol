@@ -25395,7 +25395,7 @@
                 <div style="font-size:12.5px;font-weight:800;color:#1e293b;">${opsEsc(x.tecnico_nombre || "")} pide <span style="color:#c2410c;">${opsViaDinero(x.monto)}</span> · ${opsEsc(x.concepto || "")}</div>
                 <div style="font-size:11.5px;color:#475569;">${opsEsc(x.viatico_folio || "")}${x.servicio_txt ? " · " + opsEsc(x.servicio_txt) : ""} · ${opsEsc(new Date(x.creado_en).toLocaleString("es-MX", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</div>
                 <div style="font-size:11.5px;color:#334155;margin-top:2px;white-space:pre-line;"><b>${x.tipo === "reembolso" ? "Reembolso" : "Motivo"}:</b> ${opsEsc(x.motivo || "")}</div>
-                ${(x.evidencias || []).length ? `<div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:4px;">${x.evidencias.map((_, i) => `<button onclick="opsViaExtraVerComp(${x.id},${i})" style="background:#E9ECF5;border:none;color:#1D2E73;padding:3px 8px;border-radius:6px;cursor:pointer;font-size:11px;font-weight:700;">Comprobante ${i + 1}</button>`).join("")}</div>` : ""}
+                <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:4px;">${opsReemEvidenciasDe(x).map((_, i) => `<button onclick="opsViaExtraVerComp(${x.id},${i})" style="background:#E9ECF5;border:none;color:#1D2E73;padding:3px 8px;border-radius:6px;cursor:pointer;font-size:11px;font-weight:700;">Comprobante ${i + 1}</button>`).join("")}<button onclick="opsViaReembolsoPDF(${x.id})" title="Descargar o imprimir el PDF con desglose y comprobantes" style="background:#fff;border:1px solid #cbd5e1;color:#334155;padding:3px 8px;border-radius:6px;cursor:pointer;font-size:11px;font-weight:700;">PDF</button></div>
                 ${x.autorizo ? `<div style="font-size:11px;color:#64748b;margin-top:2px;">${x.estatus === "Rechazada" ? "Rechazó" : "Autorizó"} ${opsEsc(x.autorizo)}${x.respuesta ? " · " + opsEsc(x.respuesta) : ""}${x.pagado_por ? ` · Pagó ${opsEsc(x.pagado_por)}${x.referencia_pago ? " (ref. " + opsEsc(x.referencia_pago) + ")" : ""}` : ""}</div>` : ""}
             </div>
             <span style="font-size:10.5px;font-weight:800;border-radius:999px;padding:3px 9px;background:${x.estatus === "Pendiente" ? "#ffedd5" : x.estatus === "Autorizada" ? "#e0e7ff" : x.estatus === "Pagada" ? "#dcfce7" : "#f1f5f9"};color:${x.estatus === "Pendiente" ? "#c2410c" : x.estatus === "Autorizada" ? "#1D2E73" : x.estatus === "Pagada" ? "#15803d" : "#64748b"};">${x.estatus === "Pendiente" ? "Por autorizar" : x.estatus === "Autorizada" ? "Por depositar" : opsEsc(x.estatus)}</span>
@@ -25536,10 +25536,122 @@
         } catch (e) { msg.textContent = "No se pudo enviar: " + (e.message || e); btn.disabled = false; btn.textContent = "Enviar a Pagos (urgente)"; }
     };
     window.opsViaExtraVerComp = async function (id, i) {
-        const x = opsViaExtra.find(v => v.id === id); const ruta = x && (x.evidencias || [])[i]; if (!ruta) return;
+        const x = opsViaExtra.find(v => v.id === id); const ruta = x && opsReemEvidenciasDe(x)[i]; if (!ruta) return;
         const w = window.open("", "_blank");
         try { const sb = await opsSb(); const r = await sb.storage.from("viaticos-comprobantes").createSignedUrl(ruta, 600); if (r.error) throw r.error; if (w) w.location.href = r.data.signedUrl; }
         catch (e) { if (w) w.close(); alert("No se pudo abrir: " + (e.message || e)); }
+    };
+
+    // PDF de un reembolso / viático extra (1-dic-2026). Lo usan Operaciones, Pagos y Contabilidad
+    // (pagos.js llama a window.opsViaReembolsoPDF; el dueño del formato es este módulo).
+    function opsReemPartidasDe(x) {
+        if (Array.isArray(x.partidas) && x.partidas.length) return x.partidas;
+        const bloque = (String(x.motivo || "").split("Desglose:")[1] || "").split("\n\n")[0];
+        return bloque.split("\n").map(l => l.trim()).filter(Boolean).map(l => {
+            const m = l.match(/^(\S+)\s·\s([^·]+)\s·\s(.*):\s\$([\d,.]+)$/);
+            return m ? { fecha: m[1], concepto: m[2].trim(), detalle: m[3].trim(), monto: Number(m[4].replace(/,/g, "")) } : null;
+        }).filter(Boolean);
+    }
+    function opsReemEvidenciasDe(x) {
+        if (Array.isArray(x.evidencias) && x.evidencias.length) return x.evidencias;
+        return (String(x.motivo || "").match(/reembolsos\/\S+/g) || []);
+    }
+    function opsReemMotivoLimpio(x) { return String(x.motivo || "").split("\n\nDesglose:")[0].split("\n\nComprobantes")[0].trim(); }
+    async function opsReemImagen(sb, ruta) {
+        const r = await sb.storage.from("viaticos-comprobantes").createSignedUrl(ruta, 600); if (r.error) throw r.error;
+        const blob = await (await fetch(r.data.signedUrl)).blob();
+        if (!/^image\//.test(blob.type)) return { pdf: true };
+        const url = URL.createObjectURL(blob);
+        try {
+            const img = await new Promise((ok, mal) => { const i = new Image(); i.onload = () => ok(i); i.onerror = mal; i.src = url; });
+            const esc = Math.min(1, 1400 / Math.max(img.width, img.height)), cv = document.createElement("canvas");
+            cv.width = Math.round(img.width * esc); cv.height = Math.round(img.height * esc);
+            const cx = cv.getContext("2d"); cx.fillStyle = "#fff"; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(img, 0, 0, cv.width, cv.height);
+            return { dataUrl: cv.toDataURL("image/jpeg", 0.82), w: cv.width, h: cv.height };
+        } finally { URL.revokeObjectURL(url); }
+    }
+    async function opsViaReembolsoGenerarPDF(id) {
+        if (!window.jspdf || !window.jspdf.jsPDF) throw new Error("La librería de PDF no está cargada. Recarga la página.");
+        const sb = await opsSb();
+        let x = opsViaExtra.find(v => v.id === id);
+        if (!x) { const r = await sb.from("ops_viaticos_extra").select("*").eq("id", id).single(); if (r.error) throw r.error; x = r.data; }
+        let s = x.viatico_id ? opsViaLista.find(v => v.id === x.viatico_id) : null;
+        if (!s && x.viatico_id) { const r = await sb.from("ops_solicitudes_viaticos").select("*").eq("id", x.viatico_id).maybeSingle(); s = r.data || null; }
+        s = s || {};
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF({ unit: "pt", format: "letter" });
+        const W = 612, H = 792, M = 40, AN = W - 2 * M, LINEA = [226, 232, 240], TINTA = [30, 41, 59], GRIS = [100, 116, 139];
+        const din = n => "$" + (Number(n) || 0).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        const fecha = v => { if (!v) return "—"; const d = new Date(String(v).length <= 10 ? v + "T12:00" : v); return isNaN(d) ? String(v) : d.toLocaleString("es-MX", { day: "2-digit", month: "short", year: "numeric", ...(String(v).length > 10 ? { hour: "2-digit", minute: "2-digit" } : {}) }); };
+        const foServ = opsViaFolioServicio(s.folio_servicio);
+        const EMP = opsEmpresaDoc(opsViaEmpresaEfectiva(s, foServ));
+        const esReem = x.tipo === "reembolso" || /^Reembolso/.test(x.concepto || "");
+        const estado = x.estatus === "Pagada" ? "Depositado" : x.estatus === "Autorizada" ? "Autorizado · por depositar" : x.estatus === "Pendiente" ? "Esperando autorización" : (x.estatus || "");
+        const encabezado = () => opsPdfEncabezadoEmpresa(doc, EMP, { W, M, tipo: esReem ? "REEMBOLSO DE GASTOS" : "VIÁTICO EXTRA",
+            linea: "Ligado a " + (x.viatico_folio || "—") + "  ·  " + fecha(x.creado_en), estatus: estado });
+        let y = encabezado() + 10;
+        const salto = alto => { if (y + alto > H - 50) { doc.addPage(); y = encabezado() + 14; } };
+        const titulo = t => { salto(34); y += 6; doc.setTextColor(...EMP.color); doc.setFont("helvetica", "bold"); doc.setFontSize(10.5); doc.text(t.toUpperCase(), M, y);
+            doc.setDrawColor(...EMP.acento); doc.setLineWidth(1.5); doc.line(M, y + 5, M + 34, y + 5); doc.setDrawColor(...LINEA); doc.setLineWidth(0.5); doc.line(M + 36, y + 5, W - M, y + 5); y += 18; };
+        y = opsPdfBloqueServicio(doc, EMP, { W, M, y,
+            servicio: (s.tarifas && s.tarifas.servicioTexto) || opsViaServicioTexto(s.folio_servicio) || x.servicio_txt || "Servicio sin especificar",
+            folio: [x.viatico_folio ? "Viáticos " + x.viatico_folio : "", s.folio_servicio ? "Servicio " + opsViaFolioLegible(s.folio_servicio) : ""].filter(Boolean).join("   ·   ") || "Sin folio",
+            estacion: (foServ && foServ.estacion) || s.destino || x.servicio_txt || "",
+            plaza: (foServ && foServ.plaza) || opsPlazaDeTexto(s.destino || x.servicio_txt || "", false) || "Chihuahua", aviso: "" });
+        // Datos generales
+        titulo("Datos del reembolso");
+        const par = (k, v, xx, ww) => { doc.setFont("helvetica", "bold"); doc.setFontSize(8); doc.setTextColor(...GRIS); doc.text(k.toUpperCase(), xx, y);
+            doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(...TINTA); const l = doc.splitTextToSize(String(v || "—"), ww); doc.text(l, xx, y + 12); return l.length; };
+        const c2 = M + AN / 2;
+        let n = Math.max(par("Se reembolsa a", x.tecnico_nombre, M, AN / 2 - 10), par("Viaje", [s.destino, s.fecha_salida ? fecha(s.fecha_salida) + (s.fecha_regreso && s.fecha_regreso !== s.fecha_salida ? " al " + fecha(s.fecha_regreso) : "") : ""].filter(Boolean).join(" · "), c2, AN / 2)); y += 16 + n * 12;
+        n = Math.max(par("Autorizó", x.autorizo ? x.autorizo + (x.autorizo_en ? " · " + fecha(x.autorizo_en) : "") : "Pendiente", M, AN / 2 - 10), par("Pago", x.estatus === "Pagada" ? "Depositado por " + (x.pagado_por || "") + " · " + fecha(x.pagado_en) + (x.referencia_pago ? " · ref. " + x.referencia_pago : "") : estado, c2, AN / 2)); y += 16 + n * 12;
+        // Desglose
+        const partidas = opsReemPartidasDe(x);
+        titulo("Desglose de gastos");
+        const cols = [[M, 70, "Fecha"], [M + 72, 90, "Concepto"], [M + 164, AN - 164 - 80, "Trayecto o detalle"], [W - M - 78, 78, "Monto"]];
+        doc.setFillColor(...EMP.color); doc.rect(M, y - 10, AN, 16, "F"); doc.setFont("helvetica", "bold"); doc.setFontSize(8.5); doc.setTextColor(255, 255, 255);
+        cols.forEach(([cx, cw, t], i) => doc.text(t, i === 3 ? cx + cw - 4 : cx + 4, y + 1, i === 3 ? { align: "right" } : undefined)); y += 14;
+        doc.setFont("helvetica", "normal"); doc.setFontSize(9.5); doc.setTextColor(...TINTA);
+        if (!partidas.length) { doc.text(x.concepto || "", M + 4, y + 6); doc.text(din(x.monto), W - M - 4, y + 6, { align: "right" }); y += 18; }
+        partidas.forEach((p, i) => {
+            const l = doc.splitTextToSize(String(p.detalle || ""), cols[2][1] - 8), alto = Math.max(16, l.length * 11 + 5); salto(alto);
+            if (i % 2) { doc.setFillColor(248, 250, 252); doc.rect(M, y - 4, AN, alto, "F"); }
+            doc.text(fecha(p.fecha), M + 4, y + 7); doc.text(String(p.concepto || ""), M + 76, y + 7); doc.text(l, M + 168, y + 7); doc.text(din(p.monto), W - M - 4, y + 7, { align: "right" });
+            y += alto;
+        });
+        doc.setDrawColor(...LINEA); doc.line(M, y, W - M, y); y += 18;
+        doc.setFont("helvetica", "bold"); doc.setFontSize(12); doc.setTextColor(21, 128, 61); doc.text("Total a reembolsar: " + din(x.monto), W - M, y, { align: "right" }); y += 10;
+        // Motivo
+        const mot = opsReemMotivoLimpio(x);
+        if (mot) { titulo("Motivo"); doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(...TINTA); const l = doc.splitTextToSize(mot, AN); salto(l.length * 12); doc.text(l, M, y); y += l.length * 12 + 6; }
+        if (x.respuesta) { doc.setFontSize(9); doc.setTextColor(...GRIS); const l = doc.splitTextToSize("Nota: " + x.respuesta, AN); salto(l.length * 11); doc.text(l, M, y); y += l.length * 11 + 4; }
+        // Firmas
+        salto(80); y += 50; doc.setDrawColor(...TINTA); doc.setLineWidth(0.6);
+        [[M, "Recibe: " + (x.tecnico_nombre || "")], [M + AN / 2 + 10, "Autoriza: " + (x.autorizo || "")]].forEach(([fx, t]) => { doc.line(fx, y, fx + AN / 2 - 10, y); doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(...TINTA); doc.text(t, fx + (AN / 2 - 10) / 2, y + 12, { align: "center" }); });
+        // Comprobantes anexos
+        const evid = opsReemEvidenciasDe(x);
+        const otros = [];
+        for (let i = 0; i < evid.length; i++) {
+            let im; try { im = await opsReemImagen(sb, evid[i]); } catch (e) { otros.push((i + 1) + " (no se pudo cargar)"); continue; }
+            if (im.pdf) { otros.push((i + 1) + " (archivo PDF, ábrelo desde el portal)"); continue; }
+            doc.addPage(); y = encabezado() + 14; titulo("Comprobante " + (i + 1) + " de " + evid.length);
+            const maxW = AN, maxH = H - y - 40, k = Math.min(maxW / im.w, maxH / im.h), w = im.w * k, h = im.h * k;
+            doc.addImage(im.dataUrl, "JPEG", M + (AN - w) / 2, y, w, h, undefined, "FAST");
+        }
+        if (!evid.length || otros.length) { doc.addPage(); y = encabezado() + 14; titulo("Comprobantes"); doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(...TINTA);
+            doc.text(doc.splitTextToSize(!evid.length ? "Este reembolso no tiene comprobantes adjuntos." : "Comprobantes no incluidos como imagen: " + otros.join(", ") + ".", AN), M, y); }
+        const pags = doc.getNumberOfPages();
+        for (let p = 1; p <= pags; p++) { doc.setPage(p); doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(...GRIS); doc.text("Página " + p + " de " + pags + "  ·  Generado " + fecha(new Date().toISOString()), W - M, H - 20, { align: "right" }); }
+        return { doc, nombre: (esReem ? "Reembolso_" : "Viatico_extra_") + (x.viatico_folio || id) + "_" + String(x.tecnico_nombre || "").split(" ")[0] + ".pdf" };
+    }
+    window.opsViaReembolsoPDF = async function (id) {
+        const w = window.open("", "_blank");
+        if (w) w.document.write('<p style="font-family:system-ui;padding:24px;color:#475569">Generando PDF del reembolso…</p>');
+        try {
+            const { doc, nombre } = await opsViaReembolsoGenerarPDF(Number(id));
+            const blob = doc.output("blob"), url = URL.createObjectURL(new File([blob], nombre, { type: "application/pdf" }));
+            if (w) w.location.href = url; else doc.save(nombre);
+        } catch (e) { if (w) w.close(); alert("No se pudo generar el PDF: " + (e.message || e)); }
     };
 
     // ── Pestaña ──
