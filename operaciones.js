@@ -25394,7 +25394,8 @@
             <div style="flex:1;min-width:240px;">
                 <div style="font-size:12.5px;font-weight:800;color:#1e293b;">${opsEsc(x.tecnico_nombre || "")} pide <span style="color:#c2410c;">${opsViaDinero(x.monto)}</span> · ${opsEsc(x.concepto || "")}</div>
                 <div style="font-size:11.5px;color:#475569;">${opsEsc(x.viatico_folio || "")}${x.servicio_txt ? " · " + opsEsc(x.servicio_txt) : ""} · ${opsEsc(new Date(x.creado_en).toLocaleString("es-MX", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</div>
-                <div style="font-size:11.5px;color:#334155;margin-top:2px;"><b>Motivo:</b> ${opsEsc(x.motivo || "")}</div>
+                <div style="font-size:11.5px;color:#334155;margin-top:2px;white-space:pre-line;"><b>${x.tipo === "reembolso" ? "Reembolso" : "Motivo"}:</b> ${opsEsc(x.motivo || "")}</div>
+                ${(x.evidencias || []).length ? `<div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:4px;">${x.evidencias.map((_, i) => `<button onclick="opsViaExtraVerComp(${x.id},${i})" style="background:#E9ECF5;border:none;color:#1D2E73;padding:3px 8px;border-radius:6px;cursor:pointer;font-size:11px;font-weight:700;">Comprobante ${i + 1}</button>`).join("")}</div>` : ""}
                 ${x.autorizo ? `<div style="font-size:11px;color:#64748b;margin-top:2px;">${x.estatus === "Rechazada" ? "Rechazó" : "Autorizó"} ${opsEsc(x.autorizo)}${x.respuesta ? " · " + opsEsc(x.respuesta) : ""}${x.pagado_por ? ` · Pagó ${opsEsc(x.pagado_por)}${x.referencia_pago ? " (ref. " + opsEsc(x.referencia_pago) + ")" : ""}` : ""}</div>` : ""}
             </div>
             <span style="font-size:10.5px;font-weight:800;border-radius:999px;padding:3px 9px;background:${x.estatus === "Pendiente" ? "#ffedd5" : x.estatus === "Autorizada" ? "#e0e7ff" : x.estatus === "Pagada" ? "#dcfce7" : "#f1f5f9"};color:${x.estatus === "Pendiente" ? "#c2410c" : x.estatus === "Autorizada" ? "#1D2E73" : x.estatus === "Pagada" ? "#15803d" : "#64748b"};">${x.estatus === "Pendiente" ? "Por autorizar" : x.estatus === "Autorizada" ? "Por depositar" : opsEsc(x.estatus)}</span>
@@ -25443,6 +25444,104 @@
         } catch (e) { alert("No se pudo guardar: " + (e.message || e)); }
     };
 
+    // ═══ Reembolso de gastos no contemplados (1-dic-2026) ═══
+    // La oficina captura taxis/Uber u otros gastos que el técnico pagó y que no venían en su
+    // requisición. Se guarda en ops_viaticos_extra ligado al viático original (tipo "reembolso"),
+    // con comprobantes obligatorios en viaticos-comprobantes/reembolsos/. Si quien lo captura
+    // puede autorizar, sale ya autorizado directo a Pagos; si no, espera a la gerencia.
+    const OPS_REEM_CONCEPTOS = ["Uber", "Taxi", "Camión o autobús", "Estacionamiento", "Otro transporte", "Otro gasto"];
+    let opsReemPartidas = [];
+    function opsReemFila(p, i) {
+        const inp = "border:1px solid #cbd5e1;border-radius:8px;padding:7px 8px;font-size:12.5px;box-sizing:border-box;width:100%;";
+        return `<div style="display:grid;grid-template-columns:120px 130px 1fr 100px 30px;gap:6px;align-items:center;margin-bottom:6px;">
+            <input type="date" value="${opsEsc(p.fecha)}" onchange="opsReemSet(${i},'fecha',this.value)" style="${inp}">
+            <select onchange="opsReemSet(${i},'concepto',this.value)" style="${inp}">${OPS_REEM_CONCEPTOS.map(c => `<option ${c === p.concepto ? "selected" : ""}>${c}</option>`).join("")}</select>
+            <input value="${opsEsc(p.detalle)}" oninput="opsReemSet(${i},'detalle',this.value)" placeholder="Ej. Hotel → ARCA Continental" style="${inp}">
+            <input type="number" min="0" step="0.01" value="${p.monto || ""}" oninput="opsReemSet(${i},'monto',this.value)" placeholder="$" style="${inp}text-align:right;">
+            <button type="button" title="Quitar renglón" onclick="opsReemQuitar(${i})" style="background:#fee2e2;border:none;border-radius:7px;height:30px;cursor:pointer;display:flex;align-items:center;justify-content:center;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#b91c1c" stroke-width="2.5" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+        </div>`;
+    }
+    function opsReemTotal() { return Math.round(opsReemPartidas.reduce((a, p) => a + (Number(p.monto) || 0), 0) * 100) / 100; }
+    function opsReemPintar() {
+        const box = document.getElementById("ops-reem-filas"); if (box) box.innerHTML = opsReemPartidas.map(opsReemFila).join("");
+        const t = document.getElementById("ops-reem-total"); if (t) t.textContent = opsViaDinero(opsReemTotal());
+    }
+    window.opsReemSet = function (i, k, v) { if (!opsReemPartidas[i]) return; opsReemPartidas[i][k] = k === "monto" ? Number(v) || 0 : v; const t = document.getElementById("ops-reem-total"); if (t) t.textContent = opsViaDinero(opsReemTotal()); };
+    window.opsReemQuitar = function (i) { opsReemPartidas.splice(i, 1); if (!opsReemPartidas.length) opsReemPartidas.push({ fecha: "", concepto: "Uber", detalle: "", monto: 0 }); opsReemPintar(); };
+    window.opsReemAgregar = function () { const u = opsReemPartidas[opsReemPartidas.length - 1] || {}; opsReemPartidas.push({ fecha: u.fecha || "", concepto: u.concepto || "Uber", detalle: "", monto: 0 }); opsReemPintar(); };
+    window.opsViaReembolsoAbrir = function (id) {
+        const s = opsViaLista.find(x => x.id === id); if (!s) return;
+        const persona = s.responsable_nombre || String(s.integrantes || "").split(/[,;\n]+/)[0].trim();
+        opsReemPartidas = [{ fecha: s.fecha_salida || "", concepto: "Uber", detalle: "", monto: 0 }];
+        const autoriza = opsViaPuedeAutorizar();
+        document.getElementById("ops-modal-wrap").innerHTML = `<div style="position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;">
+            <div style="background:#fff;border-radius:14px;width:680px;max-width:96vw;max-height:92vh;overflow-y:auto;padding:22px;">
+                <div style="font-size:16px;font-weight:800;color:#1D2E73;">Reembolso de gastos no contemplados</div>
+                <div style="font-size:12px;color:#475569;line-height:1.5;margin:4px 0 12px;">Úsalo cuando el técnico pagó de su bolsa algo que <b>no venía</b> en su solicitud de viáticos (por ejemplo taxis o Uber). Queda ligado a <b>${opsEsc(s.folio || "")}</b> · ${opsEsc(s.destino || "")} y ${autoriza ? "le llega directo a Pagos para depositar" : "lo autoriza la gerencia de Operaciones y luego Pagos deposita"}. No modifica la solicitud original.</div>
+                <label style="font-size:12px;font-weight:700;color:#334155;">¿A quién se le reembolsa? *<input id="ops-reem-persona" value="${opsEsc(persona)}" style="width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:8px 10px;font-size:13px;margin:3px 0 10px;box-sizing:border-box;"></label>
+                <div style="display:grid;grid-template-columns:120px 130px 1fr 100px 30px;gap:6px;font-size:10.5px;font-weight:800;color:#64748b;text-transform:uppercase;margin-bottom:4px;"><span>Fecha</span><span>Concepto</span><span>Trayecto o detalle</span><span style="text-align:right;">Monto</span><span></span></div>
+                <div id="ops-reem-filas"></div>
+                <button type="button" onclick="opsReemAgregar()" style="background:#E9ECF5;border:none;color:#1D2E73;padding:6px 12px;border-radius:8px;cursor:pointer;font-size:12px;font-weight:700;">+ Agregar renglón</button>
+                <div style="text-align:right;font-size:14px;font-weight:800;color:#15803d;margin:8px 0 10px;">Total a reembolsar: <span id="ops-reem-total">$0.00</span></div>
+                <label style="font-size:12px;font-weight:700;color:#334155;display:block;">¿Por qué no venía en los viáticos? *<textarea id="ops-reem-motivo" rows="2" placeholder="Ej. Traslados hotel ↔ cliente que no se contemplaron en la requisición" style="width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:8px 10px;font-size:13px;margin:3px 0 10px;box-sizing:border-box;"></textarea></label>
+                <label style="font-size:12px;font-weight:700;color:#334155;display:block;">Comprobantes (capturas de Uber, tickets o facturas) *<input id="ops-reem-files" type="file" multiple accept="image/*,application/pdf" style="display:block;margin:4px 0 4px;font-size:12px;"></label>
+                <div style="font-size:11px;color:#64748b;margin-bottom:12px;">Si un gasto no tiene comprobante (por ejemplo un taxi), anótalo en el detalle; Pagos puede pedirlo.</div>
+                <div id="ops-reem-msg" style="font-size:12px;color:#b91c1c;font-weight:700;min-height:16px;margin-bottom:6px;"></div>
+                <div style="display:flex;gap:8px;justify-content:flex-end;"><button onclick="document.getElementById('ops-modal-wrap').innerHTML=''" style="background:#f1f5f9;border:none;color:#475569;padding:9px 14px;border-radius:8px;cursor:pointer;font-size:12.5px;font-weight:600;">Cancelar</button>
+                <button id="ops-reem-btn" onclick="opsViaReembolsoEnviar(${id})" style="background:#E7402B;border:none;color:#fff;padding:9px 14px;border-radius:8px;cursor:pointer;font-size:12.5px;font-weight:700;">Enviar a Pagos (urgente)</button></div>
+            </div></div>`;
+        opsReemPintar();
+    };
+    window.opsViaReembolsoEnviar = async function (id) {
+        const s = opsViaLista.find(x => x.id === id); if (!s) return;
+        const msg = document.getElementById("ops-reem-msg"), btn = document.getElementById("ops-reem-btn");
+        const persona = (document.getElementById("ops-reem-persona").value || "").trim();
+        const motivo = (document.getElementById("ops-reem-motivo").value || "").trim();
+        const archivos = Array.from(document.getElementById("ops-reem-files").files || []);
+        const partidas = opsReemPartidas.filter(p => Number(p.monto) > 0);
+        const total = Math.round(partidas.reduce((a, p) => a + Number(p.monto), 0) * 100) / 100;
+        if (!persona) { msg.textContent = "Escribe a quién se le reembolsa."; return; }
+        if (!partidas.length) { msg.textContent = "Captura al menos un gasto con monto."; return; }
+        if (partidas.some(p => !p.fecha || !String(p.detalle || "").trim())) { msg.textContent = "Cada gasto necesita fecha y trayecto o detalle."; return; }
+        if (motivo.length < 8) { msg.textContent = "Explica por qué no venía en los viáticos."; return; }
+        if (!archivos.length) { msg.textContent = "Adjunta al menos un comprobante."; return; }
+        btn.disabled = true; btn.textContent = "Enviando…"; msg.textContent = "";
+        try {
+            const sb = await opsSb();
+            const evid = [];
+            for (let i = 0; i < archivos.length; i++) {
+                const f = archivos[i], ext = (f.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
+                const ruta = "reembolsos/" + id + "/" + Date.now() + "_" + (i + 1) + "." + ext;
+                const up = await sb.storage.from("viaticos-comprobantes").upload(ruta, f, { contentType: f.type || undefined, upsert: false });
+                if (up.error) throw up.error; evid.push(ruta);
+            }
+            const desglose = partidas.map(p => `${p.fecha} · ${p.concepto} · ${String(p.detalle).trim()}: ${opsViaDinero(p.monto)}`).join("\n");
+            const yo = opsNombreActual(), en = new Date().toISOString();
+            const base = { viatico_id: s.id, viatico_folio: s.folio || null, folio_servicio_id: s.folio_servicio || null, servicio_txt: s.destino || null,
+                tecnico_nombre: persona, tecnico_correo: s.responsable_correo || null, monto: total, concepto: "Reembolso: " + Array.from(new Set(partidas.map(p => p.concepto))).join(", "),
+                motivo: motivo + "\n\nDesglose:\n" + desglose + "\n\nCapturó: " + yo,
+                ...(opsViaPuedeAutorizar() ? { estatus: "Autorizada", autorizo: yo, autorizo_en: en, respuesta: "Reembolso capturado y autorizado desde Operaciones → Viáticos." } : {}) };
+            let r = await sb.from("ops_viaticos_extra").insert({ ...base, tipo: "reembolso", evidencias: evid, partidas }).select().single();
+            if (r.error && /column|schema cache/i.test(r.error.message || "")) {
+                // Sin las columnas nuevas (falta correr la SQL): se guarda igual, con las rutas en el motivo.
+                r = await sb.from("ops_viaticos_extra").insert({ ...base, motivo: base.motivo + "\n\nComprobantes (bucket viaticos-comprobantes):\n" + evid.join("\n") }).select().single();
+            }
+            if (r.error) throw r.error;
+            const texto = `URGENTE: reembolso de ${opsViaDinero(total)} a ${persona} por gastos no contemplados (${base.concepto.replace("Reembolso: ", "")}) en ${s.folio || ""} · ${s.destino || ""}. ${base.estatus === "Autorizada" ? "Ya autorizado por " + yo + ". Deposítalo y márcalo en Operaciones → Viáticos." : "Autorízalo en Operaciones → Viáticos."}`;
+            const evento = base.estatus === "Autorizada" ? "viatico_extra_autorizado" : "viatico_extra_urgente";
+            try { if (window.tcNotificarEvento) await window.tcNotificarEvento(evento, { modulo: base.estatus === "Autorizada" ? "Pagos" : "Operaciones", mensaje: texto }); } catch (e) { console.warn("[reembolso] aviso", e); }
+            document.getElementById("ops-modal-wrap").innerHTML = "";
+            await opsViaExtraCargar(); opsViaExtraInyectar();
+            alert(`Reembolso enviado: ${opsViaDinero(total)} para ${persona}. ${base.estatus === "Autorizada" ? "Ya está en Pagos para depositar." : "Falta que lo autorice la gerencia."}`);
+        } catch (e) { msg.textContent = "No se pudo enviar: " + (e.message || e); btn.disabled = false; btn.textContent = "Enviar a Pagos (urgente)"; }
+    };
+    window.opsViaExtraVerComp = async function (id, i) {
+        const x = opsViaExtra.find(v => v.id === id); const ruta = x && (x.evidencias || [])[i]; if (!ruta) return;
+        const w = window.open("", "_blank");
+        try { const sb = await opsSb(); const r = await sb.storage.from("viaticos-comprobantes").createSignedUrl(ruta, 600); if (r.error) throw r.error; if (w) w.location.href = r.data.signedUrl; }
+        catch (e) { if (w) w.close(); alert("No se pudo abrir: " + (e.message || e)); }
+    };
+
     // ── Pestaña ──
     async function opsRenderViaticos() {
         const el = document.getElementById("ops-tab-content");
@@ -25471,6 +25570,7 @@
                 <td style="padding:9px 8px;white-space:nowrap;">
                     <button onclick="opsViaVerDetalle(${s.id})" style="background:#E9ECF5;border:none;color:#1D2E73;padding:5px 9px;border-radius:7px;cursor:pointer;font-size:11.5px;font-weight:600;">Ver</button>
                     ${opsViaPuedeCorregir() && !s.cierre ? `<button onclick="opsViaCorregir(${s.id})" title="Corregir montos, fechas, depósito, cobro o empresas (queda en el historial)" style="background:#fff7ed;border:1px solid #fed7aa;color:#c2410c;padding:5px 9px;border-radius:7px;cursor:pointer;font-size:11.5px;font-weight:700;">Corregir</button>` : ""}
+                    ${!canc && (opsPuedeCrear() || autoriza) ? `<button onclick="opsViaReembolsoAbrir(${s.id})" title="Reembolsar taxis, Uber u otros gastos que no venían en esta solicitud" style="background:#ecfdf5;border:1px solid #a7f3d0;color:#15803d;padding:5px 9px;border-radius:7px;cursor:pointer;font-size:11.5px;font-weight:700;">Reembolso</button>` : ""}
                     <button onclick="opsViaVerDetalle(${s.id}); opsViaCompartirPDF('descargar')" style="background:#fff;border:1px solid #cbd5e1;color:#334155;padding:5px 9px;border-radius:7px;cursor:pointer;font-size:11.5px;font-weight:600;">PDF</button>
                 </td>
             </tr>`; }).join("");
