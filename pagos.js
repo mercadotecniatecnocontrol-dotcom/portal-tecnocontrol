@@ -1255,7 +1255,7 @@ function pill(t,c,bg){ return '<span class="vp2-pill" style="color:'+c+';backgro
 function card(o){ return '<div class="vp2-card" onclick="'+(o.fn||'')+'"><div class="top"><div class="ico">'+o.ico+'</div>'+(o.warn?'<span class="warn" style="color:'+(o.wc||'#ea580c')+'">'+IC.alerta+esc(o.warn)+'</span>':'')+'</div>'+
   '<div class="num" style="color:'+(o.nc||'#111827')+'">'+o.num+'</div><div class="lbl"><span>'+esc(o.lbl)+'</span>'+IC.flecha+'</div></div>'; }
 function modal(html,sm){ let m=document.getElementById('vp2-modal'); if(!m){ m=document.createElement('div'); m.id='vp2-modal'; document.body.appendChild(m); }
-  m.innerHTML=html?'<div class="vp2-mod" onclick="if(event.target===this)window.__vp2Cerrar()"><div class="vp2-box'+(sm?' sm':'')+'">'+html+'</div></div>':''; }
+  m.innerHTML=html?'<div class="vp2-mod" onmousedown="this.__dn=(event.target===this)" onclick="if(event.target===this&&this.__dn&&!this.querySelector(\'input,select,textarea\'))window.__vp2Cerrar();this.__dn=false"><div class="vp2-box'+(sm?' sm':'')+'">'+html+'</div></div>':''; }
 window.__vp2Cerrar=()=>modal('');
 function abrirDato(d){ const w=window.open('','_blank'); if(!w){ alert('Permite ventanas emergentes.'); return; } const pdf=/^data:application\/pdf/.test(d||'');
   w.document.write('<body style="margin:0;background:#222">'+(pdf?'<iframe src="'+d+'" style="border:0;width:100vw;height:100vh"></iframe>':'<img src="'+d+'" style="max-width:100%;display:block;margin:auto">')+'</body>'); w.document.close(); }
@@ -1284,7 +1284,7 @@ window.__vp2Detalle=async function(id,desde){
     const [r,k,x]=await Promise.all([ c.from('ops_solicitudes_viaticos').select(COLS).eq('id',id).single(),
       c.from('ops_viaticos_comprobantes').select('*').eq('viatico_id',id).order('creado_en',{ascending:true}),
       c.from('ops_viaticos_extra').select('*').eq('viatico_id',id).order('creado_en',{ascending:true}) ]);
-    if(r.error) throw r.error; const s=r.data, t=s.tarifas||{}, comps=k.data||[], extras=x.data||[]; COMPS[id]=comps;
+    if(r.error) throw r.error; const s=r.data, t=s.tarifas||{}, comps=k.data||[], extras=x.data||[]; COMPS[id]=comps; C.det=s;
     const ep=estPagos(s), ec=s.estatus==='Pagada'?estConta(s):null; const ED=desde==='pagos'&&await puedeEditarPagos();
     const f=(k2,v)=>v===''||v==null?'':'<div class="vp2-f"><div class="vp2-k">'+k2+'</div><div class="vp2-v">'+v+'</div></div>';
     const fila=(k2,cant,monto)=>Number(monto)?'<tr><td>'+k2+(cant?' <span style="color:#9ca3af">· '+cant+'</span>':'')+'</td><td>'+din(monto)+'</td></tr>':'';
@@ -1950,7 +1950,7 @@ window.__vp2Polizas=function(){ const cu=C.cuentas||CUENTAS_BASE, m=C.mes, filas
   if(filas.length===1){ alert('No hay depósitos ni comprobaciones aceptadas en '+MES(m)+'.'); return; } csv('polizas_viaticos_'+m,filas); };
 
 // ── Comprobación urgente: Contabilidad captura el comprobante por el técnico ──
-window.__vp2ComprobarUrgente=function(id){ const s=C.lista.find(x=>x.id===id); if(!s) return; C.urg={archivos:[]};
+window.__vp2ComprobarUrgente=function(id){ const s=C.lista.find(x=>x.id===id)||(C.det&&C.det.id===id?C.det:null); if(!s){ alert('No se encontró el viático; recarga la página e intenta de nuevo.'); return; } C.urg={archivos:[]};
   modal('<div style="display:flex;justify-content:space-between;gap:10px"><div><div style="font-size:18px;font-weight:800">Comprobar por el técnico</div><div style="font-size:12.5px;color:#6b7280">'+esc(s.folio)+' · '+esc(s.responsable_nombre||'')+' · solo para urgencias; queda registrado que lo capturó Contabilidad.</div></div><button class="vp2-ib" onclick="window.__vp2Detalle('+s.id+',\'conta\')">'+IC.cerrar+'</button></div>'+
     '<div class="vp2-lb" style="margin-top:12px">Tipo</div><div style="display:flex;gap:16px;margin:6px 0 11px"><label style="font-size:13px"><input type="radio" name="vp2u-tipo" value="factura_archivo" checked> Con factura</label><label style="font-size:13px"><input type="radio" name="vp2u-tipo" value="no_deducible"> Sin factura</label></div>'+
     '<label class="vp2-lb">Concepto<select id="vp2u-cat" class="vp2-fi">'+Object.keys(CATS).map(k=>'<option value="'+k+'">'+CATS[k]+'</option>').join('')+'</select></label>'+
@@ -1959,7 +1959,7 @@ window.__vp2ComprobarUrgente=function(id){ const s=C.lista.find(x=>x.id===id); i
     '<label class="vp2-lb">Fotos o PDF <span style="color:#dc2626">*</span><input id="vp2u-arch" type="file" multiple accept="image/*,application/pdf" class="vp2-fi" style="padding:7px"></label>'+
     '<label class="vp2-lb">¿Por qué lo captura Contabilidad?<input id="vp2u-mot" class="vp2-fi" placeholder="Ej. el técnico no tiene señal; mandó fotos por WhatsApp"></label>'+
     '<div id="vp2u-err" style="font-size:12px;color:#b91c1c;font-weight:700;min-height:16px"></div><div style="display:flex;gap:8px;justify-content:flex-end"><button class="vp2-btn" onclick="window.__vp2Detalle('+s.id+',\'conta\')">Cancelar</button><button id="vp2u-btn" class="vp2-btn pri" onclick="window.__vp2GuardarUrgente('+s.id+')">Guardar comprobante</button></div>',true); };
-window.__vp2GuardarUrgente=async function(id){ const s=C.lista.find(x=>x.id===id); if(!s) return; const err=document.getElementById('vp2u-err'), btn=document.getElementById('vp2u-btn');
+window.__vp2GuardarUrgente=async function(id){ const s=C.lista.find(x=>x.id===id)||(C.det&&C.det.id===id?C.det:null); if(!s){ alert('No se encontró el viático; recarga la página e intenta de nuevo.'); return; } const err=document.getElementById('vp2u-err'), btn=document.getElementById('vp2u-btn');
   const tipo=(document.querySelector('input[name="vp2u-tipo"]:checked')||{}).value, cat=document.getElementById('vp2u-cat').value, total=Number(document.getElementById('vp2u-total').value)||0, fecha=document.getElementById('vp2u-fecha').value||null;
   const neg=document.getElementById('vp2u-neg').value.trim(), mot=document.getElementById('vp2u-mot').value.trim(), files=[].slice.call(document.getElementById('vp2u-arch').files||[]);
   if(!(total>0)){ err.textContent='Escribe el total.'; return; } if(!files.length){ err.textContent='Sube al menos una foto o PDF.'; return; } if(mot.length<5){ err.textContent='Escribe por qué lo capturas tú.'; return; }
