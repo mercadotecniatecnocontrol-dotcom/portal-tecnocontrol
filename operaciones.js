@@ -27441,6 +27441,8 @@
         }
         return doc;
     }
+    // Pagos usa este mismo PDF desde la ficha de cada viático (01-dic-2026): un solo diseño en todo el portal.
+    window.opsViaGenerarPDF = opsViaGenerarPDF;
     window.opsViaCompartirPDF = function (modo) {
         const s = opsViaUltima;
         if (!s) return;

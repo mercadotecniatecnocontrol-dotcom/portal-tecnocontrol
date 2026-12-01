@@ -919,6 +919,11 @@ function buildHTML(){
       </button>
     </div>
     <div style="position:relative">
+      <button class="fl-tab-btn" id="fl-tb-comisiones" onclick="flAbrirComisiones()" title="Comisiones del mecánico ($200 por servicio con evidencia)">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .8-3 2s1.3 1.7 3 2 3 .8 3 2-1.3 2-3 2c-1.4 0-2.5-.5-3-1.5M12 6v2M12 16v2"/></svg>
+      </button>
+    </div>
+    <div style="position:relative">
       <button class="fl-tab-btn" id="fl-tb-chksemanal" onclick="flVista('chksemanal')" title="Check list semanal">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>
       </button>
@@ -10910,6 +10915,16 @@ setTimeout(flGuardianEcoUnico,8000);
 setInterval(flGuardianEcoUnico,3*60*1000);
 setInterval(flActualizarBotonDups,15000);
 setTimeout(flActualizarBotonDups,3000);
+
+// ── Comisiones del mecánico (01-dic-2026): el módulo vive en flotilla-comisiones.js y se carga al abrirlo ──
+window.__flComCtx={flEsc,flMoneda,flToast,flNombrePorCorreo,flEsSuper,hP,hAdm,flEmailActual};
+window.flAbrirComisiones=function(){
+  if(window.__flComAbrir)return window.__flComAbrir();
+  const s=document.createElement('script');s.src='flotilla-comisiones.js?v=20261201';
+  s.onload=()=>{if(window.__flComAbrir)window.__flComAbrir();};
+  s.onerror=()=>flToast('No se pudo cargar Comisiones. Recarga la página.','err');
+  document.head.appendChild(s);
+};
 
 console.log('[FLOTILLA v16] Taller único + presupuesto mes + flReconciliarTaller · '+CAT.length+' unidades');
 })();

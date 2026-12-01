@@ -1352,6 +1352,7 @@ window.__vp2Detalle=async function(id,desde){
         (desde==='conta'&&esConta()&&s.entregado_en&&(t.sobrante||sobranteDe(s,comps).exc>0.5)?'<button class="vp2-btn" style="border-color:#0e7490;color:#0e7490" onclick="window.__vp2Sobrante('+s.id+',\'conta\')">'+IC.dinero+(t.sobrante?' Sobrante '+din(t.sobrante.monto)+' · '+esc(t.sobrante.estatus):' Capturar sobrante '+din(sobranteDe(s,comps).exc))+'</button>':'')+
         (ED?'<button class="vp2-btn" style="border-color:#7c3aed;color:#7c3aed" onclick="window.__vp2Editar('+s.id+')">'+IC.nota+' Editar / corregir</button>':'')+
         (s.estatus==='Pendiente'&&desde==='pagos'?'<button class="vp2-btn pri" onclick="window.__vp2Deposito('+s.id+')">'+IC.dinero+' Registrar depósito</button>':'')+
+        '<button class="vp2-btn" title="La hoja «Solicitud de viáticos» de este folio, lista para imprimir o guardar en PDF" style="border-color:#1D2E73;color:#1D2E73" onclick="window.__vp2PDFSolicitud('+s.id+')">'+svgP('M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z')+' Imprimir PDF</button>'+
         '<button class="vp2-btn" onclick="window.__vp2Cerrar()">Cerrar</button></div>');
   }catch(e){ modal('<div style="padding:20px;color:#b91c1c">No se pudo cargar: '+esc(e.message||e)+'</div><div style="text-align:right"><button class="vp2-btn" onclick="window.__vp2Cerrar()">Cerrar</button></div>',true); }
 };
@@ -1496,7 +1497,7 @@ function pintarPagos(){ const p=contPagos(); if(!p) return; const H=hoy(), q=nor
   const barra=(P.tab==='cal'||P.tab==='cruce')?'':'<div class="vp2-bar"><span class="vp2-ib">'+IC.buscar+'</span><input id="vp2-pq" class="vp2-in" style="min-width:260px" placeholder="Buscar folio, técnico, destino, cliente…" value="'+esc(P.q)+'" oninput="window.__vp2P(\'q\',this.value)">'+
       '<div class="vp2-mes"><button onclick="window.__vp2P(\'mes\',-1)">‹</button><span>'+IC.cal+MES(P.mes)+'</span><button onclick="window.__vp2P(\'mes\',1)">›</button></div>'+
       '<select class="vp2-in" onchange="window.__vp2P(\'empresa\',this.value)"><option value="">Todas las empresas</option>'+empresas.map(e=>'<option '+(P.empresa===e?'selected':'')+'>'+esc(e)+'</option>').join('')+'</select>'+
-      '<span style="margin-left:auto"></span><button class="vp2-btn" onclick="window.__vp2Recargar(\'p\')">↻ Actualizar</button><button class="vp2-btn" onclick="window.__vp2ExportP()">'+IC.exp+' Exportar a Excel</button></div>';
+      '<span style="margin-left:auto"></span><button class="vp2-btn" onclick="window.__vp2Recargar(\'p\')">↻ Actualizar</button><button class="vp2-btn" onclick="window.__vp2ExportP()">'+IC.exp+' Exportar a Excel</button><button class="vp2-btn" title="Hoja con todo el resumen del mes lista para imprimir o guardar en PDF" style="border-color:#1D2E73;color:#1D2E73" onclick="window.__vp2ResumenPDF()">'+svgP('M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z')+' Imprimir PDF</button></div>';
   p.innerHTML='<div class="vp2c pg"><nav class="vp2c-nav"><div class="marca">'+svgP('M2 6h20v12H2zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z')+'Pagos</div><div class="grp">Trabajo diario</div>'+
     PSECC.slice(0,5).map(navBtn).join('')+'<div class="grp">Conciliación</div>'+PSECC.slice(5).map(navBtn).join('')+
     '<div class="pie">Aquí se depositan viáticos y pagos de Flotilla. Contabilidad recibe cada depósito con su evidencia.</div></nav>'+
@@ -1510,6 +1511,102 @@ window.__vp2Recargar=t=>t==='p'?cargarPagos():cargarConta();
 window.__vp2ExportP=function(){ const pag=P.tab==='pagados', l=pag?P.pagados.filter(s=>String(s.entregado_en||'').slice(0,7)===P.mes):P.pend;
   csv(pag?'viaticos_pagados':'viaticos_por_depositar',[['Folio','Integrantes','Destino','Servicio','Cliente','Empresa que entrega','Sale','Regresa','Estado','Costo del viaje','A depositar','Depositado','Pagado el','Referencia','Pidió']]
     .concat(l.map(s=>[s.folio,s.integrantes,s.destino,(s.tarifas||{}).servicioTexto||'',s.cliente,s.empresa_entrega,s.fecha_salida,s.fecha_regreso,estPagos(s).t,s.total,depositoDe(s),s.monto_entregado||'',s.entregado_en?String(s.entregado_en).slice(0,10):'',s.referencia_pago||'',s.solicitante_nombre]))); };
+// ───────────── Resumen de viáticos imprimible (PDF) · 01-dic-2026 ─────────────
+// Botón "Imprimir PDF" en Pagos: abre una hoja tamaño carta con todo el resumen del mes
+// (por depositar, pagados, viático extra y totales por empresa) lista para imprimir o guardar en PDF.
+function resumenViaticosHTML(o){
+  const E=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const $=n=>'$'+(Number(n)||0).toLocaleString('es-MX',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const F=x=>{ if(!x) return '—'; const d=new Date(String(x).slice(0,10)+'T12:00:00'); return isNaN(d)?E(x):d.toLocaleDateString('es-MX',{day:'2-digit',month:'short'}).replace('.',''); };
+  const sum=(a,f)=>a.reduce((t,x)=>t+(Number(f(x))||0),0);
+  const pend=o.pend||[], pag=o.pagados||[], ext=o.extra||[];
+  const atras=pend.filter(s=>s._est.k==='atrasado'||s._est.k==='hoy');
+  const extPend=ext.filter(x=>x.estatus==='Autorizada'||x.estatus==='Pendiente');
+  const tPend=sum(pend,s=>s._dep), tPag=sum(pag,s=>s.monto_entregado), tExt=sum(extPend,x=>x.monto);
+  const dot=e=>'<span class="st"><i style="background:'+e.c+'"></i>'+E(e.t)+'</span>';
+  const fechas=s=>F(s.fecha_salida)+(s.fecha_regreso&&s.fecha_regreso!==s.fecha_salida?' – '+F(s.fecha_regreso):'');
+  const quien=s=>'<b>'+E(s.integrantes||s.solicitante_nombre||'—')+'</b><small>'+E(s.folio||'')+(s.empresa_entrega?' · '+E(s.empresa_entrega):'')+'</small>';
+  const destino=s=>E(s.destino||'—')+'<small>'+E((s.tarifas||{}).servicioTexto||s.cliente||'')+'</small>';
+  const tabla=(cab,filas,pie)=>'<table><thead><tr>'+cab.map(c=>'<th'+(c[1]?' class="r"':'')+'>'+c[0]+'</th>').join('')+'</tr></thead><tbody>'+filas.join('')+'</tbody>'+(pie?'<tfoot><tr>'+pie+'</tr></tfoot>':'')+'</table>';
+  const vacio=t=>'<div class="vacio">'+t+'</div>';
+
+  // Totales por empresa que entrega (pendiente + pagado del mes)
+  const emp={}; pend.forEach(s=>{ const k=s.empresa_entrega||'Sin empresa'; (emp[k]=emp[k]||{n:0,p:0,g:0}); emp[k].n++; emp[k].p+=Number(s._dep)||0; });
+  pag.forEach(s=>{ const k=s.empresa_entrega||'Sin empresa'; (emp[k]=emp[k]||{n:0,p:0,g:0}); emp[k].n++; emp[k].g+=Number(s.monto_entregado)||0; });
+  const empK=Object.keys(emp).sort((a,b)=>a.localeCompare(b,'es'));
+
+  const kpi=(t,v,s,c)=>'<div class="kpi"><div class="kt">'+t+'</div><div class="kv" style="color:'+(c||'#0f172a')+'">'+v+'</div><div class="ks">'+s+'</div></div>';
+  const ahora=new Date();
+  return '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Resumen de viáticos · '+E(o.mesTxt)+'</title><style>'+
+  '@page{size:letter;margin:14mm 13mm 16mm}*{box-sizing:border-box}html,body{margin:0;background:#f1f5f9}'+
+  'body{font-family:"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;color:#0f172a;font-size:10.5px;line-height:1.4;-webkit-print-color-adjust:exact;print-color-adjust:exact}'+
+  '.hoja{max-width:820px;margin:18px auto;background:#fff;padding:34px 38px 26px;box-shadow:0 4px 24px rgba(15,23,42,.08);border-radius:6px}'+
+  '.hd{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;padding-bottom:14px;border-bottom:1px solid #e2e8f0;position:relative}'+
+  '.hd:after{content:"";position:absolute;left:0;bottom:-1px;width:64px;height:2px;background:#E7402B}'+
+  '.marca{font-size:15px;font-weight:800;letter-spacing:.06em;color:#1D2E73}.marca small{display:block;font-size:9.5px;font-weight:500;letter-spacing:0;color:#64748b;margin-top:2px}'+
+  '.tit{text-align:right}.tit h1{margin:0;font-size:19px;font-weight:700;color:#0f172a;letter-spacing:-.01em}.tit div{font-size:10px;color:#64748b;margin-top:3px}'+
+  '.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:18px 0 6px}'+
+  '.kpi{border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px}.kt{font-size:8.5px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:#64748b}'+
+  '.kv{font-size:16px;font-weight:700;margin:3px 0 1px;font-variant-numeric:tabular-nums}.ks{font-size:9.5px;color:#94a3b8}'+
+  'h2{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:#1D2E73;margin:22px 0 8px;display:flex;justify-content:space-between;align-items:baseline}'+
+  'h2 span{font-size:10px;font-weight:600;letter-spacing:0;text-transform:none;color:#64748b}'+
+  'table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}thead{display:table-header-group}tr{page-break-inside:avoid}'+
+  'th{font-size:8.5px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:#64748b;text-align:left;padding:0 8px 6px;border-bottom:1px solid #cbd5e1}'+
+  'td{padding:7px 8px;border-bottom:1px solid #f1f5f9;vertical-align:top}td small{display:block;color:#94a3b8;font-size:9px;margin-top:1px}'+
+  '.r{text-align:right}td.r{font-weight:600;white-space:nowrap}tfoot td{border-top:1px solid #0f172a;border-bottom:0;font-weight:700;padding-top:8px}'+
+  '.st{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;font-size:9.5px;color:#334155}.st i{width:6px;height:6px;border-radius:50%;display:inline-block}'+
+  '.vacio{border:1px dashed #e2e8f0;border-radius:8px;padding:12px;text-align:center;color:#94a3b8;font-size:10px}'+
+  '.gran{display:flex;justify-content:space-between;align-items:center;margin-top:20px;padding:12px 16px;border-radius:8px;background:#1D2E73;color:#fff}'+
+  '.gran b{font-size:15px;font-variant-numeric:tabular-nums}.gran span{font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;opacity:.85}'+
+  '.firmas{display:grid;grid-template-columns:repeat(3,1fr);gap:26px;margin-top:46px;page-break-inside:avoid}.firmas div{border-top:1px solid #94a3b8;padding-top:5px;text-align:center;font-size:9.5px;color:#475569}.firmas b{display:block;color:#0f172a;font-size:10px}'+
+  '.pie{display:flex;justify-content:space-between;margin-top:22px;padding-top:8px;border-top:1px solid #f1f5f9;font-size:8.5px;color:#94a3b8}'+
+  '.barra{position:sticky;top:0;display:flex;justify-content:center;gap:8px;padding:10px;background:#0f172a}.barra button{font:600 12px "Segoe UI",Arial;padding:8px 18px;border-radius:6px;border:0;cursor:pointer;background:#fff;color:#0f172a}.barra button.p{background:#E7402B;color:#fff}'+
+  '@media print{html,body{background:#fff}.hoja{margin:0;max-width:none;box-shadow:none;padding:0;border-radius:0}.barra{display:none}}'+
+  '</style></head><body>'+
+  '<div class="barra"><button class="p" onclick="window.print()">Imprimir / Guardar PDF</button><button onclick="window.close()">Cerrar</button></div>'+
+  '<div class="hoja">'+
+  '<div class="hd"><div class="marca">HEDMA TECNOCONTROL<small>S.A. de C.V. · Departamento de Pagos</small></div>'+
+  '<div class="tit"><h1>Resumen de viáticos</h1><div>'+E(o.mesTxt.charAt(0).toUpperCase()+o.mesTxt.slice(1))+(o.empresa?' · '+E(o.empresa):' · Todas las empresas')+(o.q?' · Búsqueda: “'+E(o.q)+'”':'')+'</div></div></div>'+
+  '<div class="kpis">'+
+    kpi('Por depositar',$(tPend),pend.length+' viático(s)','#1D2E73')+
+    kpi('Atrasados / hoy',$(sum(atras,s=>s._dep)),atras.length+' ya salieron sin depósito',atras.length?'#E7402B':'#0f172a')+
+    kpi('Viático extra',$(tExt),extPend.length+' por autorizar o depositar')+
+    kpi('Pagado en el mes',$(tPag),pag.length+' depósito(s)','#15803d')+
+  '</div>'+
+  '<h2>Por depositar <span>'+pend.length+' · '+$(tPend)+'</span></h2>'+
+  (pend.length?tabla([['Técnico'],['Destino'],['Viaje'],['Estado'],['A depositar',1]],
+    pend.map(s=>'<tr><td>'+quien(s)+'</td><td>'+destino(s)+'</td><td style="white-space:nowrap">'+fechas(s)+'</td><td>'+dot(s._est)+'</td><td class="r">'+$(s._dep)+'</td></tr>'),
+    '<td colspan="4">Total por depositar</td><td class="r">'+$(tPend)+'</td>'):vacio('No hay viáticos por depositar.'))+
+  '<h2>Pagados en '+E(o.mesTxt)+' <span>'+pag.length+' · '+$(tPag)+'</span></h2>'+
+  (pag.length?tabla([['Técnico'],['Destino'],['Pagado'],['Forma / referencia'],['Depositado',1]],
+    pag.map(s=>'<tr><td>'+quien(s)+'</td><td>'+destino(s)+'</td><td style="white-space:nowrap">'+F(s.entregado_en)+'<small>'+E(s.pagado_por_nombre||'')+'</small></td><td>'+E(o.formas[s.forma_entrega]||s.forma_entrega||'—')+'<small>'+(s.referencia_pago?'Ref. '+E(s.referencia_pago):'Sin referencia')+'</small></td><td class="r">'+$(s.monto_entregado)+'</td></tr>'),
+    '<td colspan="4">Total pagado</td><td class="r">'+$(tPag)+'</td>'):vacio('No hubo depósitos en este mes.'))+
+  (extPend.length?'<h2>Viático extra pendiente <span>'+extPend.length+' · '+$(tExt)+'</span></h2>'+tabla([['Técnico'],['Concepto'],['Estado'],['Monto',1]],
+    extPend.map(x=>'<tr><td><b>'+E(x.tecnico_nombre||'—')+'</b><small>'+E(x.viatico_folio||'')+'</small></td><td>'+E(x.concepto||'')+'<small>'+E(x.motivo||'')+'</small></td><td>'+dot(x.estatus==='Pendiente'?{t:'Esperando autorización',c:'#ea580c'}:{t:'Autorizado · por depositar',c:'#2563eb'})+'</td><td class="r">'+$(x.monto)+'</td></tr>'),
+    '<td colspan="3">Total viático extra</td><td class="r">'+$(tExt)+'</td>'):'')+
+  (empK.length?'<h2>Totales por empresa que entrega</h2>'+tabla([['Empresa'],['Viáticos',1],['Por depositar',1],['Pagado en el mes',1]],
+    empK.map(k=>'<tr><td><b>'+E(k)+'</b></td><td class="r">'+emp[k].n+'</td><td class="r">'+$(emp[k].p)+'</td><td class="r">'+$(emp[k].g)+'</td></tr>'),
+    '<td>Total</td><td class="r">'+(pend.length+pag.length)+'</td><td class="r">'+$(tPend)+'</td><td class="r">'+$(tPag)+'</td>'):'')+
+  '<div style="page-break-inside:avoid"><div class="gran"><span>Compromiso total del periodo (por depositar + extra + pagado)</span><b>'+$(tPend+tExt+tPag)+'</b></div>'+
+  '<div class="firmas"><div><b>Elaboró</b>Departamento de Pagos</div><div><b>Revisó</b>Gerencia Administrativa</div><div><b>Autorizó</b>Dirección</div></div>'+
+  '<div class="pie"><span>Generado desde el Portal Operativo Tecnocontrol por '+E(o.usuario||'')+'</span><span>'+ahora.toLocaleString('es-MX',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})+'</span></div>'+
+  '</div></div><script>window.addEventListener("load",function(){setTimeout(function(){window.print();},450);});<\/script></body></html>';
+}
+// PDF de UNA solicitud (mismo diseño que genera Operaciones: logo y colores de la empresa, A deposita / B informativo, firmas).
+window.__vp2PDFSolicitud=async function(id){
+  if(typeof window.opsViaGenerarPDF!=='function'){ alert('El generador de PDF de Operaciones aún no carga. Espera unos segundos o recarga la página.'); return; }
+  const w=window.open('','_blank'); if(!w){ alert('Permite ventanas emergentes para poder imprimir el PDF.'); return; }
+  w.document.write('<p style="font-family:system-ui;padding:24px;color:#475569">Generando PDF…</p>');
+  try{ const c=await sb(); const r=await c.from('ops_solicitudes_viaticos').select('*').eq('id',id).single(); if(r.error) throw r.error;
+    const doc=window.opsViaGenerarPDF(r.data); const url=URL.createObjectURL(doc.output('blob'));
+    w.location.href=url; setTimeout(()=>URL.revokeObjectURL(url),120000);
+  }catch(e){ w.close(); alert('No se pudo generar el PDF: '+(e.message||e)); } };
+window.__vp2ResumenPDF=function(){ const w=window.open('','_blank'); if(!w){ alert('Permite ventanas emergentes para poder imprimir el PDF.'); return; }
+  const q=norm(P.q), pasa=s=>(!P.empresa||s.empresa_entrega===P.empresa)&&(!q||norm([s.folio,s.integrantes,s.destino,s.cliente,s.solicitante_nombre,s.empresa_entrega,s.referencia_pago,(s.tarifas||{}).servicioTexto].join(' ')).includes(q));
+  const pend=P.pend.filter(pasa).map(s=>Object.assign({},s,{_est:estPagos(s),_dep:depositoDe(s)})).sort((a,b)=>String(a.fecha_salida||'9').localeCompare(String(b.fecha_salida||'9')));
+  const pagados=P.pagados.filter(s=>String(s.entregado_en||'').slice(0,7)===P.mes&&pasa(s)).sort((a,b)=>String(a.entregado_en).localeCompare(String(b.entregado_en)));
+  const extra=P.extra.filter(x=>!q||norm([x.tecnico_nombre,x.viatico_folio,x.concepto,x.motivo].join(' ')).includes(q));
+  w.document.open(); w.document.write(resumenViaticosHTML({pend,pagados,extra,mesTxt:MES(P.mes),empresa:P.empresa,q:P.q,formas:FORMAS,usuario:yo().nombre})); w.document.close(); };
 window.__vp2Deposito=async function(id){ const s=P.pend.find(x=>x.id===id); if(!s) return; const tecs=await tecnicos();
   const prim=norm(String(s.integrantes||'').split(/,| y /)[0]); let resp=String(s.responsable_email||'').toLowerCase();
   if(!resp){ const t=tecs.find(t=>prim&&norm(t.nombre).startsWith(prim.split(' ').slice(0,2).join(' '))); resp=t&&t.correo?String(t.correo).toLowerCase():String(s.solicitante_email||'').toLowerCase(); }
