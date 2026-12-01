@@ -25583,6 +25583,9 @@
         const W = 612, H = 792, M = 40, AN = W - 2 * M, LINEA = [226, 232, 240], TINTA = [30, 41, 59], GRIS = [100, 116, 139];
         const din = n => "$" + (Number(n) || 0).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         const fecha = v => { if (!v) return "—"; const d = new Date(String(v).length <= 10 ? v + "T12:00" : v); return isNaN(d) ? String(v) : d.toLocaleString("es-MX", { day: "2-digit", month: "short", year: "numeric", ...(String(v).length > 10 ? { hour: "2-digit", minute: "2-digit" } : {}) }); };
+        // La fuente del PDF (Helvetica) no trae flechas ni otros símbolos: si se cuelan, jsPDF separa
+        // todas las letras y el texto se encima. Se cambian por equivalentes simples.
+        const T = v => String(v == null ? "" : v).replace(/↔/g, "<->").replace(/[→⇒➜]/g, "->").replace(/[←⇐]/g, "<-").replace(/[‐-―−]/g, "-").replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/…/g, "...").replace(/[^\x00-\xFF]/g, "");
         const foServ = opsViaFolioServicio(s.folio_servicio);
         const EMP = opsEmpresaDoc(opsViaEmpresaEfectiva(s, foServ));
         const esReem = x.tipo === "reembolso" || /^Reembolso/.test(x.concepto || "");
@@ -25601,7 +25604,7 @@
         // Datos generales
         titulo("Datos del reembolso");
         const par = (k, v, xx, ww) => { doc.setFont("helvetica", "bold"); doc.setFontSize(8); doc.setTextColor(...GRIS); doc.text(k.toUpperCase(), xx, y);
-            doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(...TINTA); const l = doc.splitTextToSize(String(v || "—"), ww); doc.text(l, xx, y + 12); return l.length; };
+            doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(...TINTA); const l = doc.splitTextToSize(T(v || "—"), ww); doc.text(l, xx, y + 12); return l.length; };
         const c2 = M + AN / 2;
         let n = Math.max(par("Se reembolsa a", x.tecnico_nombre, M, AN / 2 - 10), par("Viaje", [s.destino, s.fecha_salida ? fecha(s.fecha_salida) + (s.fecha_regreso && s.fecha_regreso !== s.fecha_salida ? " al " + fecha(s.fecha_regreso) : "") : ""].filter(Boolean).join(" · "), c2, AN / 2)); y += 16 + n * 12;
         n = Math.max(par("Autorizó", x.autorizo ? x.autorizo + (x.autorizo_en ? " · " + fecha(x.autorizo_en) : "") : "Pendiente", M, AN / 2 - 10), par("Pago", x.estatus === "Pagada" ? "Depositado por " + (x.pagado_por || "") + " · " + fecha(x.pagado_en) + (x.referencia_pago ? " · ref. " + x.referencia_pago : "") : estado, c2, AN / 2)); y += 16 + n * 12;
@@ -25614,17 +25617,17 @@
         doc.setFont("helvetica", "normal"); doc.setFontSize(9.5); doc.setTextColor(...TINTA);
         if (!partidas.length) { doc.text(x.concepto || "", M + 4, y + 6); doc.text(din(x.monto), W - M - 4, y + 6, { align: "right" }); y += 18; }
         partidas.forEach((p, i) => {
-            const l = doc.splitTextToSize(String(p.detalle || ""), cols[2][1] - 8), alto = Math.max(16, l.length * 11 + 5); salto(alto);
+            const l = doc.splitTextToSize(T(p.detalle), cols[2][1] - 8), alto = Math.max(16, l.length * 11 + 5); salto(alto);
             if (i % 2) { doc.setFillColor(248, 250, 252); doc.rect(M, y - 4, AN, alto, "F"); }
-            doc.text(fecha(p.fecha), M + 4, y + 7); doc.text(String(p.concepto || ""), M + 76, y + 7); doc.text(l, M + 168, y + 7); doc.text(din(p.monto), W - M - 4, y + 7, { align: "right" });
+            doc.text(fecha(p.fecha), M + 4, y + 7); doc.text(T(p.concepto), M + 76, y + 7); doc.text(l, M + 168, y + 7); doc.text(din(p.monto), W - M - 4, y + 7, { align: "right" });
             y += alto;
         });
         doc.setDrawColor(...LINEA); doc.line(M, y, W - M, y); y += 18;
         doc.setFont("helvetica", "bold"); doc.setFontSize(12); doc.setTextColor(21, 128, 61); doc.text("Total a reembolsar: " + din(x.monto), W - M, y, { align: "right" }); y += 10;
         // Motivo
-        const mot = opsReemMotivoLimpio(x);
+        const mot = T(opsReemMotivoLimpio(x));
         if (mot) { titulo("Motivo"); doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(...TINTA); const l = doc.splitTextToSize(mot, AN); salto(l.length * 12); doc.text(l, M, y); y += l.length * 12 + 6; }
-        if (x.respuesta) { doc.setFontSize(9); doc.setTextColor(...GRIS); const l = doc.splitTextToSize("Nota: " + x.respuesta, AN); salto(l.length * 11); doc.text(l, M, y); y += l.length * 11 + 4; }
+        if (x.respuesta) { doc.setFontSize(9); doc.setTextColor(...GRIS); const l = doc.splitTextToSize("Nota: " + T(x.respuesta), AN); salto(l.length * 11); doc.text(l, M, y); y += l.length * 11 + 4; }
         // Firmas
         salto(80); y += 50; doc.setDrawColor(...TINTA); doc.setLineWidth(0.6);
         [[M, "Recibe: " + (x.tecnico_nombre || "")], [M + AN / 2 + 10, "Autoriza: " + (x.autorizo || "")]].forEach(([fx, t]) => { doc.line(fx, y, fx + AN / 2 - 10, y); doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(...TINTA); doc.text(t, fx + (AN / 2 - 10) / 2, y + 12, { align: "center" }); });
