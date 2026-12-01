@@ -328,9 +328,21 @@
     function cargarTodo() {
       if (!sbRef || !activo) return;
       ultimaCargaTotal = Date.now();
-      var q = sbRef.from('surtidos').select(COLS_LISTA);
-      if (filtroServidor) q = filtroServidor(q);
-      q.then(function (r) {
+      // Supabase devuelve máximo 1000 filas por consulta: se pide por páginas
+      // (ordenadas por id) para que ningún pedido quede fuera del tablero.
+      var PAGINA = 1000, acumuladas = [];
+      function pedirPagina(desde) {
+        var q = sbRef.from('surtidos').select(COLS_LISTA);
+        if (filtroServidor) q = filtroServidor(q);
+        return q.order('id', { ascending: true }).range(desde, desde + PAGINA - 1).then(function (r) {
+          if (r.error) return r;
+          var datos = r.data || [];
+          acumuladas = acumuladas.concat(datos);
+          if (datos.length === PAGINA) return pedirPagina(desde + PAGINA);
+          return { data: acumuladas, error: null };
+        });
+      }
+      pedirPagina(0).then(function (r) {
         if (r.error) { if (onError) onError(r.error); return; }
         var filas = r.data || [];
         aplicarFirmasCache(filas);
