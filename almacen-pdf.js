@@ -9,6 +9,12 @@
  * Depende de globals del portal: window.db, window.auth, window.nombreUsuario.
  * Expone: window.abrirSurtidoPDF()
  *
+ * (2-dic-2026) PRIMERA OPCIÓN: jalar el pedido directo de Aspel SAE. Al abrir,
+ * se listan los pedidos de Aspel que aún no están en el portal (función de
+ * Supabase aspel_pedidos_pendientes_portal) y al elegir uno se llenan solos
+ * folio, cliente, total y partidas (aspel_pedido_operaciones). Subir el PDF
+ * queda como segunda opción.
+ *
  * Esquema `surtidos` (igual que pedidos-almacen.html):
  *   { folio, cliente, vendedor, prioridad, estado:'pendiente',
  *     productos:[{clave,cant,desc}], origen:'pdf', createdAt, creadoPor }
@@ -473,6 +479,22 @@
       + '.alm-drop:hover,.alm-drop.drag{border-color:#0891b2;background:#ecfeff;color:#0e7490;}'
       + '.alm-drop svg{width:38px;height:38px;stroke:#0891b2;margin-bottom:8px;}'
       + '.alm-drop b{color:#0e7490;}'
+      + '.alm-asp{border:1px solid #bae6fd;background:#f0f9ff;border-radius:14px;padding:12px 14px;margin-bottom:14px;}'
+      + '.alm-asp-top{display:flex;align-items:center;gap:8px;margin-bottom:8px;}'
+      + '.alm-asp-tit{font-size:13px;font-weight:800;color:#0c4a6e;flex:1;}'
+      + '.alm-asp-sub{font-size:11.5px;color:#475569;margin:-4px 0 8px;}'
+      + '.alm-asp-btn{border:1px solid #bae6fd;background:#fff;color:#0e7490;border-radius:8px;padding:5px 9px;font-size:11.5px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:5px;}'
+      + '.alm-asp-q{width:100%;padding:8px 11px;border:1px solid #cbd5e1;border-radius:9px;font-size:13px;box-sizing:border-box;outline:none;margin-bottom:8px;font-family:inherit;}'
+      + '.alm-asp-row{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:8px 10px;margin-bottom:6px;cursor:pointer;transition:.15s;}'
+      + '.alm-asp-row:hover{border-color:#0891b2;background:#ecfeff;}'
+      + '.alm-asp-row b{font-size:12.5px;color:#0f172a;}'
+      + '.alm-asp-meta{font-size:11px;color:#64748b;}'
+      + '.alm-asp-badge{font-size:10px;font-weight:800;border-radius:20px;padding:2px 8px;white-space:nowrap;}'
+      + '.alm-asp-sk{height:46px;border-radius:10px;margin-bottom:6px;background:linear-gradient(90deg,#e2e8f0 25%,#f1f5f9 50%,#e2e8f0 75%);background-size:200% 100%;animation:almAspSk 1.2s infinite;}'
+      + '@keyframes almAspSk{0%{background-position:200% 0}100%{background-position:-200% 0}}'
+      + '.alm-asp-pag{display:flex;align-items:center;justify-content:space-between;font-size:11.5px;color:#475569;margin-top:4px;}'
+      + '.alm-asp-o{display:flex;align-items:center;gap:10px;font-size:11px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:#94a3b8;margin:4px 0 10px;}'
+      + '.alm-asp-o:before,.alm-asp-o:after{content:"";flex:1;height:1px;background:#e2e8f0;}'
       + '.alm-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px;}'
       + '.alm-fld label{display:block;font-size:10px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:#64748b;margin-bottom:4px;}'
       + '.alm-fld input,.alm-fld select,.alm-fld textarea{width:100%;padding:10px 12px;border:1px solid #cbd5e1;border-radius:10px;font-size:14px;color:#1e293b;outline:none;background:#fff;font-family:inherit;box-sizing:border-box;resize:vertical;}'
@@ -557,11 +579,13 @@
     wrap.innerHTML =
       '<div class="alm-pdf-card">'
       + '<div class="alm-pdf-head">'
-      + '<h3><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg> Subir pedido · formato CHH</h3>'
+      + '<h3><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg> Mandar pedido al portal</h3>'
       + '<button class="alm-pdf-x" onclick="window.__almPdfCerrar()">&times;</button>'
       + '</div>'
       + '<div class="alm-pdf-body">'
       + '<div id="alm-step-upload">'
+      + '<div class="alm-asp" id="alm-asp"></div>'
+      + '<div class="alm-asp-o">o, si el pedido no aparece, sube el PDF</div>'
       + '<div class="alm-drop" id="alm-drop">'
       + '<svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>'
       + '<div>Arrastra el PDF aquí o <b>haz clic para elegir</b></div>'
@@ -660,6 +684,7 @@
       return;
     }
     msg('Leyendo PDF…', '#0e7490');
+    estado.origen = 'pdf';
     var reader = new FileReader();
     reader.onload = function () {
       var buf = reader.result;
@@ -2135,7 +2160,7 @@
           estado: 'pendiente',
           productos: productos,
           tipo: 'venta',
-          origen: 'pdf',
+          origen: estado.origen || 'pdf',
           empresa: estado.empresa || '',
           clasificacion: clasificarPedido(productos),
           fichaServicio: ficha,
@@ -2165,6 +2190,7 @@
       else msg('✔ Surtido ' + folio + ' creado' + (estado.documentosPendientes.length ? ' con ' + estado.documentosPendientes.length + ' documento(s) adjunto(s).' : '.'), '#059669');
       if (window.mostrarPush) window.mostrarPush('📦 Surtido creado', 'Folio ' + folio + ' · ' + cliente, '✅');
       guardarEnLibreta(cliente, destinoTipo, datosDestino);
+      aspelEst.lista = null; // ese pedido ya no debe salir como pendiente
       // La estación no tenía coordenadas y la marcaron a mano: se guardan en el catálogo para la próxima vez.
       var estG = estado.estacionSeleccionada, uG = estado.locUbic;
       if (estG && uG && !latLngEstacion(estG) && (uG.fuente === 'mapa' || uG.fuente === 'liga') && window.tcCatEstacionActualizar) {
@@ -2193,6 +2219,126 @@
     });
   };
  
+
+  // =====================================================================
+  //  PEDIDOS DE ASPEL PENDIENTES (2-dic-2026) — primera opción antes del PDF
+  //  Lista: RPC aspel_pedidos_pendientes_portal (pedidos de Aspel sin surtido en el portal).
+  //  Detalle: RPC aspel_pedido_operaciones (encabezado + partidas), la misma que usa Operaciones.
+  // =====================================================================
+  var ASP_DIAS = 45, ASP_POR_PAG = 8;
+  var aspelEst = { lista: null, cargando: false, error: null, q: '', pag: 0 };
+  var ICO_RELOAD = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>';
+  var ICO_DB = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0e7490" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>';
+  function aspDinero(n) { return '$' + (Number(n) || 0).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function aspFecha(v) { if (!v) return ''; var d = new Date(String(v).slice(0, 10) + 'T12:00:00'); return isNaN(d) ? '' : d.toLocaleDateString('es-MX', { day: '2-digit', month: 'short' }); }
+  function aspDias(v) { if (!v) return null; var d = new Date(String(v).slice(0, 10) + 'T12:00:00'); return isNaN(d) ? null : Math.max(0, Math.floor((Date.now() - d.getTime()) / 86400000)); }
+
+  function cargarAspelPendientes(forzar) {
+    if (aspelEst.cargando) return;
+    if (aspelEst.lista && !forzar) { pintarAspel(); return; }
+    aspelEst.cargando = true; aspelEst.error = null; pintarAspel();
+    if (typeof window.tcSbSesion !== 'function') { aspelEst.cargando = false; aspelEst.error = 'Falta portal-supabase.js actualizado. Recarga el portal.'; pintarAspel(); return; }
+    window.tcSbSesion().then(function (sb) {
+      return sb.rpc('aspel_pedidos_pendientes_portal', { p_dias: ASP_DIAS });
+    }).then(function (r) {
+      if (r.error) throw r.error;
+      aspelEst.lista = (r.data || []).slice().sort(function (a, b) {
+        return String(a.cliente || '').localeCompare(String(b.cliente || ''), 'es') || String(a.cve_doc).localeCompare(String(b.cve_doc));
+      });
+    }).catch(function (e) {
+      console.warn('[almacen-pdf] pedidos de Aspel:', e);
+      var t = (e && (e.message || e.details)) || String(e);
+      aspelEst.error = /aspel_pedidos_pendientes_portal|function|404/i.test(t)
+        ? 'Falta instalar en Supabase la función de pedidos de Aspel (archivo aspel_pedidos_pendientes.sql).'
+        : 'No se pudo leer Aspel: ' + t;
+    }).then(function () { aspelEst.cargando = false; pintarAspel(); });
+  }
+
+  function aspFiltrados() {
+    var partes = normTxt(aspelEst.q).split(' ').filter(Boolean);
+    return (aspelEst.lista || []).filter(function (x) {
+      if (!partes.length) return true;
+      var t = normTxt([x.cve_doc, x.cliente, x.cve_clpv, x.cotizacion].join(' '));
+      return partes.every(function (p) { return t.indexOf(p) >= 0; });
+    });
+  }
+
+  function pintarAspel() {
+    var box = document.getElementById('alm-asp'); if (!box) return;
+    var cab = '<div class="alm-asp-top">' + ICO_DB + '<div class="alm-asp-tit">Pedidos de Aspel pendientes de mandar al portal</div>'
+      + '<button class="alm-asp-btn" title="Volver a revisar Aspel (se actualiza cada 5 minutos)" onclick="window.__almAspRecargar()">' + ICO_RELOAD + 'Actualizar</button></div>'
+      + '<div class="alm-asp-sub">Elige tu pedido y los datos se llenan solos. Solo salen los de los últimos ' + ASP_DIAS + ' días que aún no están en el portal ni remisionados.</div>';
+    if (aspelEst.cargando && !aspelEst.lista) { box.innerHTML = cab + '<div class="alm-asp-sk"></div><div class="alm-asp-sk"></div><div class="alm-asp-sk"></div>'; return; }
+    if (aspelEst.error) { box.innerHTML = cab + '<div style="font-size:12px;color:#b45309;font-weight:700;padding:6px 2px;">' + esc(aspelEst.error) + ' Mientras, puedes subir el PDF abajo.</div>'; return; }
+    var lista = aspFiltrados(), tot = lista.length, paginas = Math.max(1, Math.ceil(tot / ASP_POR_PAG));
+    if (aspelEst.pag >= paginas) aspelEst.pag = paginas - 1;
+    var ini = aspelEst.pag * ASP_POR_PAG, pagina = lista.slice(ini, ini + ASP_POR_PAG);
+    var buscador = '<input class="alm-asp-q" id="alm-asp-q" placeholder="Buscar por folio, cliente o cotización" value="' + esc(aspelEst.q) + '" oninput="window.__almAspBuscar(this.value)">';
+    var cuerpo;
+    if (!(aspelEst.lista || []).length) cuerpo = '<div style="text-align:center;font-size:12.5px;color:#64748b;padding:14px 6px;">No hay pedidos de Aspel pendientes. Todos ya están en el portal.<br><span style="font-size:11px;">Si acabas de hacerlo en Aspel, espera unos 5 minutos y da clic en Actualizar.</span></div>';
+    else if (!tot) cuerpo = '<div style="text-align:center;font-size:12.5px;color:#64748b;padding:12px 6px;">Ningún pedido coincide con la búsqueda.</div>';
+    else cuerpo = pagina.map(function (x) {
+      var dias = aspDias(x.fecha_doc), sinPart = !(Number(x.partidas) > 0);
+      var badge = sinPart ? '<span class="alm-asp-badge" style="background:#fef3c7;color:#92400e;" title="Las partidas de este pedido aún no llegan de Aspel (tardan hasta 5 minutos)">Sin partidas aún</span>'
+        : dias != null && dias >= 3 ? '<span class="alm-asp-badge" style="background:#fee2e2;color:#b91c1c;" title="Días desde que se hizo el pedido en Aspel">' + dias + ' días</span>'
+        : '<span class="alm-asp-badge" style="background:#dcfce7;color:#166534;" title="Días desde que se hizo el pedido en Aspel">' + (dias === 0 ? 'Hoy' : (dias || 0) + ' día' + (dias === 1 ? '' : 's')) + '</span>';
+      return '<div class="alm-asp-row" title="Usar este pedido" onclick="window.__almAspElegir(\'' + esc(String(x.cve_doc)).replace(/'/g, '') + '\')">'
+        + '<div style="flex:1;min-width:0;"><b>' + esc(x.cliente || ('Cliente ' + (x.cve_clpv || '?'))) + '</b>'
+        + '<div class="alm-asp-meta">' + esc(x.cve_doc) + ' · ' + esc(aspFecha(x.fecha_doc)) + ' · ' + aspDinero(x.total) + ' · ' + (Number(x.partidas) || 0) + ' partida(s)' + (x.cotizacion ? ' · cot. ' + esc(x.cotizacion) : '') + '</div></div>'
+        + badge + '</div>';
+    }).join('');
+    var pag = tot > ASP_POR_PAG ? '<div class="alm-asp-pag"><button class="alm-asp-btn" title="Página anterior" ' + (aspelEst.pag ? '' : 'disabled style="opacity:.4;"') + ' onclick="window.__almAspPag(-1)">Anterior</button>'
+      + '<span>' + (ini + 1) + '–' + Math.min(ini + ASP_POR_PAG, tot) + ' de ' + tot + '</span>'
+      + '<button class="alm-asp-btn" title="Página siguiente" ' + (aspelEst.pag < paginas - 1 ? '' : 'disabled style="opacity:.4;"') + ' onclick="window.__almAspPag(1)">Siguiente</button></div>' : '';
+    var foco = document.activeElement && document.activeElement.id === 'alm-asp-q';
+    box.innerHTML = cab + buscador + cuerpo + pag;
+    if (foco) { var q = document.getElementById('alm-asp-q'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
+  }
+
+  window.__almAspRecargar = function () { cargarAspelPendientes(true); };
+  window.__almAspBuscar = function (v) { aspelEst.q = v || ''; aspelEst.pag = 0; pintarAspel(); };
+  window.__almAspPag = function (d) { aspelEst.pag = Math.max(0, aspelEst.pag + d); pintarAspel(); };
+
+  window.__almAspElegir = function (cve) {
+    var fila = (aspelEst.lista || []).filter(function (x) { return String(x.cve_doc) === String(cve); })[0] || {};
+    msg('Trayendo el pedido ' + cve + ' de Aspel…', '#0e7490');
+    Promise.all([cargarClasif(), window.tcSbSesion().then(function (sb) { return sb.rpc('aspel_pedido_operaciones', { p_cve: String(cve).trim(), p_tip: 'P' }); })])
+      .then(function (r) {
+        var res = r[1]; if (res.error) throw res.error;
+        var d = res.data;
+        if (!d || d.error) throw new Error(d && d.error === 'sin_sesion' ? 'Tu sesión no llegó a Supabase: recarga el portal.' : 'El pedido no se encontró en Aspel.');
+        var partidas = d.partidas || [];
+        if (!d.partidas_sincronizadas || !partidas.length) {
+          msg('Las partidas del pedido ' + cve + ' aún no llegan de Aspel (tardan hasta 5 minutos). Intenta en un momento o sube el PDF.', '#d97706');
+          return;
+        }
+        var productos = partidas.map(function (x) {
+          var cant = Number(x.cant) || 0, imp = Number(x.importe) || 0, pu = x.precio != null ? Number(x.precio) : (cant ? imp / cant : 0);
+          var desc = String(x.descripcion || x.clave || '').replace(/\s+/g, ' ').trim();
+          var extra = String(x.extra || '').replace(/\s+/g, ' ').trim();
+          var o = { clave: String(x.clave || '').trim(), cant: cant, desc: desc, pu: aspDinero(pu).slice(1), importe: aspDinero(imp).slice(1) };
+          if (extra && extra.toUpperCase() !== desc.toUpperCase()) o.espec = extra;
+          return o;
+        }).filter(function (p) { return p.cant > 0; });
+        estado.origen = 'aspel';
+        estado.pdfBuffer = null; estado.pdfSize = 0;
+        estado.empresa = (!d.empresa && !fila.empresa) || String(d.empresa || fila.empresa) === '01' ? 'TECNOCONTROL' : '';
+        estado.productos = productos.map(function (p) { return Object.assign({}, p, { tipo: tipoLinea(p) }); });
+        estado.total = aspDinero(d.total != null ? d.total : fila.total).slice(1);
+        estado.rawText = 'Importado de Aspel SAE (no se subió PDF)\nPedido: ' + (d.cve_doc || cve)
+          + '\nCliente: ' + (d.cliente || fila.cliente || '') + ' (clave ' + (d.cve_clpv || fila.cve_clpv || '') + ')'
+          + '\nFecha: ' + (d.fecha_doc || fila.fecha_doc || '') + (d.cotizacion ? '\nCotización: ' + d.cotizacion : '')
+          + ((d.cve_vend || fila.cve_vend) ? '\nVendedor en Aspel: ' + (d.cve_vend || fila.cve_vend) : '')
+          + '\nTotal: ' + estado.total + '\n\n' + productos.map(function (p) { return p.cant + ' · ' + p.clave + ' · ' + p.desc + (p.espec ? ' (' + p.espec + ')' : '') + ' · ' + p.importe; }).join('\n');
+        pintarRevision({ folio: String(d.cve_doc || cve).trim().toUpperCase(), cliente: d.cliente || fila.cliente || '', vendedor: '', almacen: '', entrega: '', total: estado.total, productos: productos });
+        msg('Pedido ' + cve + ' traído de Aspel con ' + productos.length + ' partida(s). Revisa, elige la fecha de entrega y confirma.', '#0e7490');
+      })
+      .catch(function (e) {
+        console.warn('[almacen-pdf] pedido de Aspel:', e);
+        msg((e && e.message) || 'No se pudo traer el pedido de Aspel. Sube el PDF.', '#dc2626');
+      });
+  };
+
   // =====================================================================
   //  Punto de entrada público
   // =====================================================================
@@ -2234,7 +2380,10 @@
     var destinoExtra = document.getElementById('alm-destino-extra'); if (destinoExtra) destinoExtra.innerHTML = '';
     renderDocsList();
     msg('', '#64748b');
+    estado.origen = 'pdf';
+    aspelEst.q = ''; aspelEst.pag = 0;
     document.getElementById('alm-pdf-modal').classList.add('show');
+    cargarAspelPendientes(true);
   };
  
   // =====================================================================
