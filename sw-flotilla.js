@@ -1,6 +1,6 @@
 // sw-flotilla.js — Service Worker Tecnocontrol PWA Móvil
 // v6 — Network-first (con fallback a cache) + notificaciones push nativas
-const CACHE = 'tcn-movil-v9'; // ⬅️ v7→v8: app shell más completa para arranque offline (+manifest); precache resiliente a 404 individuales
+const CACHE = 'tcn-movil-v10'; // v10 (02-dic-2026): HTML/JS propios se piden con cache:'no-cache' para que iPhone no use una copia vieja // ⬅️ v7→v8: app shell más completa para arranque offline (+manifest); precache resiliente a 404 individuales
 const PRECACHE = [
   './flotilla-app.html',
   './flotilla-movil.js',
@@ -61,7 +61,7 @@ self.addEventListener('fetch', e => {
   if (esArchivoPropio) {
     // NETWORK-FIRST: intenta red primero, si falla usa cache. Así siempre tienes lo último.
     e.respondWith(
-      fetch(e.request)
+      fetch(e.request.url, { cache: 'no-cache' }) // por URL: una petición 'navigate' no acepta opciones extra
         .then(resp => {
           if (resp.ok) {
             const clone = resp.clone();

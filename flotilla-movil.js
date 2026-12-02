@@ -9303,7 +9303,133 @@ window.fmOpsServDetalle=async function(id){
       (f.iniciadoEn?'<button onclick="document.getElementById(\'fm-ops-det\').remove();fmOpsServTerminar(\''+f.id+'\')" style="padding:12px;background:#1E40AF;border:none;border-radius:10px;font-family:inherit;font-size:13px;font-weight:800;color:#fff">Cerrar servicio</button>'
         :'<button onclick="document.getElementById(\'fm-ops-det\').remove();fmOpsServIniciar(\''+f.id+'\',null)" style="padding:12px;background:#15803D;border:none;border-radius:10px;font-family:inherit;font-size:13px;font-weight:800;color:#fff">Iniciar servicio</button>')+
       '<button onclick="fmOpsServComentar(\''+f.id+'\')" style="padding:12px;background:#fff;border:1.5px solid #CBD5E1;border-radius:10px;font-family:inherit;font-size:13px;font-weight:800;color:#334155">Comentar</button>'+
-    '</div>';
+    '</div>'+
+    '<button onclick="fmGarAbrir(\''+f.id+'\')" style="width:100%;margin-top:8px;padding:12px;background:#FEF2F2;border:1.5px solid #FECACA;border-radius:10px;font-family:inherit;font-size:13px;font-weight:800;color:#B91C1C">Reportar garantía de pieza</button>';
+};
+
+// ══════════════════════════════════════════════════════════════
+// GARANTÍAS DESDE LA APP (02-dic-2026)
+// El técnico reporta la pieza con fotos de ANTES (pieza dañada) y DESPUÉS (pieza nueva
+// instalada). Se guarda en ops_garantias, la misma colección de Operaciones › Garantías del
+// portal, así que allá aparece como "Reportada" y sigue su flujo normal (Almacén, Compras…).
+// Ligero: nada se carga hasta que tocan el botón; fotos comprimidas a 1600 px y subidas a
+// Storage (bucket ops-externos, carpeta garantias/{id}/), nunca en base64 dentro del registro.
+// ══════════════════════════════════════════════════════════════
+const FM_GAR_BUCKET='ops-externos', FM_GAR_MAX_FOTOS=6;
+let _fmGar=null; // {folioId, antes:[File], despues:[File]}
+window.fmGarAbrir=function(folioId){
+  const f=misOpsServ.find(function(x){return x.id===folioId;}); if(!f){toast('No encontré el servicio.','err');return;}
+  _fmGar={folioId:folioId,antes:[],despues:[]};
+  document.getElementById('fm-gar')?.remove();
+  const IN='width:100%;box-sizing:border-box;border:1.5px solid #CBD5E1;border-radius:10px;padding:10px;font-family:inherit;font-size:14px;margin:4px 0 10px';
+  const fotos=function(g,t,a){return '<div style="margin-bottom:12px"><div style="font-size:12px;font-weight:800;color:#334155">'+t+' <span style="color:#B91C1C">*</span></div>'+
+    '<div style="font-size:11px;color:#64748B;margin-bottom:6px">'+a+'</div>'+
+    '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><div id="fm-gar-'+g+'" style="display:flex;flex-wrap:wrap;gap:8px"></div>'+
+    '<label style="width:64px;height:64px;border:1.5px dashed #94A3B8;border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:10px;font-weight:800;color:#475569;cursor:pointer;text-align:center"><span style="font-size:20px;line-height:1">+</span>Foto'+
+    '<input type="file" accept="image/*" multiple style="display:none" onchange="fmGarFotos(this,\''+g+'\')"></label></div></div>';};
+  const ov=document.createElement('div'); ov.id='fm-gar';
+  ov.style.cssText='position:fixed;inset:0;background:rgba(10,22,40,.6);z-index:99999;display:flex;align-items:flex-end;justify-content:center';
+  ov.innerHTML='<div style="background:#fff;border-radius:16px 16px 0 0;width:100%;max-width:520px;max-height:92vh;overflow-y:auto;padding:16px 16px 22px">'+
+    '<div style="font-size:15px;font-weight:800;color:#B91C1C;margin-bottom:2px">Garantía de pieza</div>'+
+    '<div style="font-size:11.5px;color:#64748B;margin-bottom:12px">'+opsSvEsc(opsSvTitulo(f))+' · Llega a Operaciones › Garantías del portal</div>'+
+    '<label style="font-size:12px;font-weight:800;color:#334155">Pieza <span style="color:#B91C1C">*</span></label><input id="fm-gar-pieza" placeholder="Ej. Motor sumergible 1.5 HP" style="'+IN+'">'+
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div><label style="font-size:12px;font-weight:800;color:#334155">No. de parte</label><input id="fm-gar-parte" style="'+IN+'"></div>'+
+    '<div><label style="font-size:12px;font-weight:800;color:#334155">Marca</label><input id="fm-gar-marca" style="'+IN+'"></div></div>'+
+    '<label style="font-size:12px;font-weight:800;color:#334155">¿Qué falló y por qué es de fábrica? <span style="color:#B91C1C">*</span></label><textarea id="fm-gar-just" rows="3" placeholder="Ej. Se quemó a los 10 días de instalado; conexiones correctas." style="'+IN+';resize:vertical"></textarea>'+
+    fotos('antes','ANTES · pieza dañada','La pieza con la falla, su placa o número de serie.')+
+    fotos('despues','DESPUÉS · pieza nueva instalada','Cómo quedó ya trabajando.')+
+    '<div id="fm-gar-msg" style="font-size:12px;color:#B91C1C;min-height:16px;margin:4px 0 8px"></div>'+
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">'+
+      '<button onclick="fmGarCerrar()" style="padding:12px;border-radius:10px;border:1.5px solid #CBD5E1;background:#fff;font-family:inherit;font-size:13px;font-weight:800;color:#334155">Cancelar</button>'+
+      '<button id="fm-gar-btn" onclick="fmGarEnviar()" style="padding:12px;border-radius:10px;border:none;background:#B91C1C;font-family:inherit;font-size:13px;font-weight:800;color:#fff">Enviar garantía</button>'+
+    '</div></div>';
+  document.body.appendChild(ov);
+};
+window.fmGarCerrar=function(){
+  if(_fmGar){[].concat(_fmGar.antes,_fmGar.despues).forEach(function(x){try{URL.revokeObjectURL(x.url);}catch(e){}});}
+  _fmGar=null; document.getElementById('fm-gar')?.remove();
+};
+window.fmGarFotos=function(input,g){
+  if(!_fmGar)return;
+  const files=[].slice.call(input.files||[]); input.value='';
+  files.forEach(function(file){ if(_fmGar[g].length<FM_GAR_MAX_FOTOS)_fmGar[g].push({file:file,url:URL.createObjectURL(file)}); });
+  if(files.length&&_fmGar[g].length>=FM_GAR_MAX_FOTOS)toast('Máximo '+FM_GAR_MAX_FOTOS+' fotos por sección.','warn');
+  fmGarPintar(g);
+};
+window.fmGarQuitar=function(g,i){
+  if(!_fmGar)return; const x=_fmGar[g].splice(i,1)[0]; try{URL.revokeObjectURL(x.url);}catch(e){} fmGarPintar(g);
+};
+function fmGarPintar(g){
+  const box=document.getElementById('fm-gar-'+g); if(!box||!_fmGar)return;
+  box.innerHTML=_fmGar[g].map(function(x,i){return '<div style="position:relative;width:64px;height:64px"><img src="'+x.url+'" style="width:64px;height:64px;object-fit:cover;border-radius:8px;border:1px solid #E2E8F0">'+
+    '<button type="button" onclick="fmGarQuitar(\''+g+'\','+i+')" style="position:absolute;top:-6px;right:-6px;width:20px;height:20px;border-radius:50%;border:none;background:#DC2626;color:#fff;font-size:12px;line-height:20px;padding:0">×</button></div>';}).join('');
+}
+async function fmGarFolio(){
+  try{
+    const sb=await fmvSb();
+    const r=await sb.rpc('ops_siguiente_contador_min',{nombre_contador:'garantias',minimo:0});
+    if(r.error)throw r.error;
+    return 'GAR-'+String(r.data).padStart(5,'0');
+  }catch(e){ console.warn('[garantía] folio',e); return 'GAR-APP-'+Date.now().toString(36).toUpperCase(); }
+}
+window.fmGarEnviar=async function(){
+  const G=_fmGar; if(!G)return;
+  const f=misOpsServ.find(function(x){return x.id===G.folioId;})||(_opsFoliosMapa&&_opsFoliosMapa.get(G.folioId))||{};
+  const val=function(id){return (document.getElementById(id)?.value||'').trim();};
+  const pieza=val('fm-gar-pieza'), just=val('fm-gar-just');
+  const msg=document.getElementById('fm-gar-msg'), btn=document.getElementById('fm-gar-btn');
+  if(!pieza){msg.textContent='Escribe qué pieza es.';return;}
+  if(!just){msg.textContent='Explica qué falló.';return;}
+  if(!G.antes.length){msg.textContent='Falta al menos una foto de ANTES (pieza dañada).';return;}
+  if(!G.despues.length){msg.textContent='Falta al menos una foto de DESPUÉS (pieza nueva).';return;}
+  if(!navigator.onLine){msg.textContent='Sin internet. Intenta cuando tengas señal (no cierres esta ventana).';return;}
+  btn.disabled=true;
+  const id=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():'gar_'+Date.now()+'_'+Math.random().toString(36).slice(2,8);
+  const quien=opsSvMiNombre(), correo=opsSvMiCorreo(), ahora=new Date().toISOString();
+  try{
+    const sb=await fmvSb(), fotos={pieza:[],danada:[],cambio:[]};
+    const total=G.antes.length+G.despues.length; let n=0;
+    const subir=async function(lista,grupo){
+      for(const x of lista){
+        n++; btn.textContent='Subiendo foto '+n+' de '+total+'…';
+        const blob=await (await fetch(await comprimirBase64(x.url,1600,0.8))).blob();
+        const ruta='garantias/'+id+'/'+grupo+'_'+Date.now()+'_'+Math.random().toString(36).slice(2,6)+'.jpg';
+        const up=await sb.storage.from(FM_GAR_BUCKET).upload(ruta,blob,{contentType:'image/jpeg',upsert:false});
+        if(up.error)throw up.error;
+        fotos[grupo].push({ruta:ruta,fecha:ahora,por:quien});
+      }
+    };
+    await subir(G.antes,'danada');   // ANTES  → "Evidencias de la pieza dañada" en el portal
+    await subir(G.despues,'cambio'); // DESPUÉS → "Evidencias del cambio" en el portal
+    btn.textContent='Guardando…';
+    const e=opsSvEst(f)||{};
+    const folio=await fmGarFolio();
+    const datos={
+      folio:folio, estado:'reportada',
+      razonSocial:f.estacionRazonSocial||f.razonSocial||f.clienteNombre||'',
+      estacion:f.estacion||opsSvTitulo(f)||'', estacionId:f.estacionCatalogoId||null,
+      permisoPL:f.estacionPermiso||'', direccion:e.direccion||f.estacionDireccion||f.destino||'',
+      lat:e.lat!=null?e.lat:(f.estacionLat!=null?f.estacionLat:null), lng:e.lng!=null?e.lng:(f.estacionLng!=null?f.estacionLng:null),
+      clienteNombre:f.clienteNombre||'', folioOrigenId:G.folioId, folioOrigenTxt:f.folioOS||f.folioClienteId||f.folio||'',
+      tecnicoNombre:quien, piezaClave:'', piezaDesc:pieza, numeroParte:val('fm-gar-parte'), marcaProveedor:val('fm-gar-marca'),
+      fechaPrimerCambio:'', fechaSegundoCambio:ahora.slice(0,10), remision:'', factura:'',
+      justificacion:just, notas:'Reportada desde la app de Flotilla.', origenPrimerCambio:'',
+      fotos:fotos, origen:'app_flotilla',
+      historial:[{estado:'reportada',fecha:ahora,por:quien,nota:'Garantía reportada desde la app de Flotilla'}],
+      creadoEn:ahora, creadoPor:quien, creadoPorEmail:correo, actualizadoEn:ahora, actualizadoPor:quien,
+    };
+    await opsDb().collection('ops_garantias').doc(id).set(datos,{merge:true});
+    // Aviso igual al del portal → la campana de Operaciones abre la garantía directamente
+    try{ await opsDb().collection(OPS_COL_NOTIF).add({tipo:'ops_garantia',accion:'garantias',garantiaId:id,folio:folio,folioId:G.folioId,
+      mensaje:'Nueva garantía '+folio+' (app): '+pieza+' en '+datos.estacion+'. Reporta '+quien+'.',de:correo,deNombre:quien,creadoPor:quien,leida:false,fecha:ahora}); }catch(e2){console.warn('[garantía] aviso',e2);}
+    try{ await opsSvComentario(G.folioId,'[Garantía '+folio+'] '+pieza+': '+just+' ('+total+' foto(s) antes/después).','comentario'); }catch(e3){}
+    fmGarCerrar();
+    toast('Garantía '+folio+' enviada a Operaciones.','ok');
+  }catch(err){
+    console.error('[garantía]',err);
+    msg.textContent='No se pudo enviar: '+(err&&err.message||err)+'. Revisa tu señal e intenta de nuevo.';
+    btn.disabled=false; btn.textContent='Enviar garantía';
+  }
 };
 
 

@@ -316,7 +316,14 @@
         F.mapa = new Map(lista.map(function (d) { return [d.id, d.datos]; })); F.notificar();
       }).catch(function (e) { console.warn('[operaciones-supabase] recarga', coleccion, e.message || e); });
     };
-    F.listo = leerColeccion(coleccion, null).then(function (lista) { lista.forEach(function (d) { F.mapa.set(d.id, d.datos); }); });
+    // 02-dic-2026: si la primera carga falla (señal débil en iPhone), se reintenta 4 veces
+    // en lugar de dejar la lista vacía hasta cerrar la app.
+    F.listo = (function intentar(n) {
+      return leerColeccion(coleccion, null).catch(function (e) {
+        if (n >= 4) throw e;
+        return new Promise(function (r) { setTimeout(r, 2000 * (n + 1)); }).then(function () { return intentar(n + 1); });
+      });
+    })(0).then(function (lista) { lista.forEach(function (d) { F.mapa.set(d.id, d.datos); }); });
     var base = coleccion.split('/')[0], tipada = TIPADAS[base] && coleccion === base;
     sb().then(function (c) {
       var nombre = 'ops-' + coleccion.replace(/[^a-zA-Z0-9]/g, '-') + '-' + Math.random().toString(36).slice(2, 7);
@@ -337,6 +344,16 @@
     fuentes[coleccion] = F;
     return F;
   }
+  // 02-dic-2026: iOS congela la app en segundo plano y el tiempo real se cae sin avisar.
+  // Al volver (tras >30 s oculta) o al recuperar internet, se recargan las listas abiertas.
+  var _tcOcultoDesde = 0;
+  function recargarFuentes() { Object.keys(fuentes).forEach(function (k) { try { fuentes[k].recargar(); } catch (e) {} }); }
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) { _tcOcultoDesde = Date.now(); return; }
+    if (_tcOcultoDesde && Date.now() - _tcOcultoDesde > 30000) recargarFuentes();
+    _tcOcultoDesde = 0;
+  });
+  window.addEventListener('online', recargarFuentes);
   function escrituraLocal(ruta, datos) {
     var s = ruta.split('/'), col = s.slice(0, -1).join('/'), id = s[s.length - 1];
     if (fuentes[col]) fuentes[col].poner(id, datos);
