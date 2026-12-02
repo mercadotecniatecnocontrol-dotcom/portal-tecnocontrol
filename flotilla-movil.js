@@ -8450,7 +8450,8 @@ function fmOpsNoProgBtnHTML(){
   return cola+'<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px">'+
     '<button onclick="fmAgendaAbrir()" style="padding:11px;background:#EEF2FF;border:1.5px solid #C7D2FE;border-radius:12px;font-family:inherit;font-size:12.5px;font-weight:800;color:#1D2E73">Mi agenda (semana / mes)</button>'+
     '<button onclick="fmCerradosAbrir()" style="padding:11px;background:#F0FDF4;border:1.5px solid #BBF7D0;border-radius:12px;font-family:inherit;font-size:12.5px;font-weight:800;color:#166534">Mis servicios cerrados</button></div>'+
-    '<button onclick="fmComisionesAbrir()" style="width:100%;padding:11px;margin-bottom:10px;background:#FFFBEB;border:1.5px solid #FDE68A;border-radius:12px;font-family:inherit;font-size:12.5px;font-weight:800;color:#92400E">Mis comisiones</button>'+
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px"><button onclick="fmComisionesAbrir()" style="padding:11px;background:#FFFBEB;border:1.5px solid #FDE68A;border-radius:12px;font-family:inherit;font-size:12.5px;font-weight:800;color:#92400E">Mis comisiones</button>'+
+    '<button onclick="fmGarAbrir(null)" style="padding:11px;background:#FEF2F2;border:1.5px solid #FECACA;border-radius:12px;font-family:inherit;font-size:12.5px;font-weight:800;color:#B91C1C">Reportar garantía</button></div>'+
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px"><button onclick="fmDanoAbrir()" style="padding:11px;background:#FEF2F2;border:1.5px solid #FECACA;border-radius:12px;font-family:inherit;font-size:12.5px;font-weight:800;color:#B91C1C">Reportar daño adicional</button>'+
     '<button onclick="fmHerrAbrir()" style="padding:11px;background:#EEF2FF;border:1.5px solid #C7D2FE;border-radius:12px;font-family:inherit;font-size:12.5px;font-weight:800;color:#3730A3">Pedir o reemplazar herramienta</button></div>'+
     '<button onclick="fmAmpliacionAbrir()" style="width:100%;padding:11px;margin-bottom:10px;background:#F0F9FF;border:1.5px solid #BAE6FD;border-radius:12px;font-family:inherit;font-size:12.5px;font-weight:800;color:#075985">Pedir más días (ampliar estancia)</button>'+
@@ -9317,9 +9318,12 @@ window.fmOpsServDetalle=async function(id){
 // ══════════════════════════════════════════════════════════════
 const FM_GAR_BUCKET='ops-externos', FM_GAR_MAX_FOTOS=6;
 let _fmGar=null; // {folioId, antes:[File], despues:[File]}
-window.fmGarAbrir=function(folioId){
-  const f=misOpsServ.find(function(x){return x.id===folioId;}); if(!f){toast('No encontré el servicio.','err');return;}
-  _fmGar={folioId:folioId,antes:[],despues:[]};
+// folioId vacío = garantía suelta (sin servicio programado): se elige la estación del catálogo.
+window.fmGarAbrir=async function(folioId){
+  const f=folioId?misOpsServ.find(function(x){return x.id===folioId;}):null;
+  if(folioId&&!f){toast('No encontré el servicio.','err');return;}
+  if(!f){try{await fmNPCargarCatalogo();}catch(e){toast('No se pudo cargar el catálogo de estaciones. Revisa tu conexión.','err');return;}}
+  _fmGar={folioId:folioId||null,antes:[],despues:[],est:null};
   document.getElementById('fm-gar')?.remove();
   const IN='width:100%;box-sizing:border-box;border:1.5px solid #CBD5E1;border-radius:10px;padding:10px;font-family:inherit;font-size:14px;margin:4px 0 10px';
   const fotos=function(g,t,a){return '<div style="margin-bottom:12px"><div style="font-size:12px;font-weight:800;color:#334155">'+t+' <span style="color:#B91C1C">*</span></div>'+
@@ -9331,7 +9335,8 @@ window.fmGarAbrir=function(folioId){
   ov.style.cssText='position:fixed;inset:0;background:rgba(10,22,40,.6);z-index:99999;display:flex;align-items:flex-end;justify-content:center';
   ov.innerHTML='<div style="background:#fff;border-radius:16px 16px 0 0;width:100%;max-width:520px;max-height:92vh;overflow-y:auto;padding:16px 16px 22px">'+
     '<div style="font-size:15px;font-weight:800;color:#B91C1C;margin-bottom:2px">Garantía de pieza</div>'+
-    '<div style="font-size:11.5px;color:#64748B;margin-bottom:12px">'+opsSvEsc(opsSvTitulo(f))+' · Llega a Operaciones › Garantías del portal</div>'+
+    '<div style="font-size:11.5px;color:#64748B;margin-bottom:12px">'+(f?opsSvEsc(opsSvTitulo(f))+' · ':'Sin servicio programado · ')+'Llega a Operaciones › Garantías del portal</div>'+
+    (f?'':'<label style="font-size:12px;font-weight:800;color:#334155">Estación <span style="color:#B91C1C">*</span></label><div id="fm-gar-est"></div>')+
     '<label style="font-size:12px;font-weight:800;color:#334155">Pieza <span style="color:#B91C1C">*</span></label><input id="fm-gar-pieza" placeholder="Ej. Motor sumergible 1.5 HP" style="'+IN+'">'+
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div><label style="font-size:12px;font-weight:800;color:#334155">No. de parte</label><input id="fm-gar-parte" style="'+IN+'"></div>'+
     '<div><label style="font-size:12px;font-weight:800;color:#334155">Marca</label><input id="fm-gar-marca" style="'+IN+'"></div></div>'+
@@ -9344,7 +9349,26 @@ window.fmGarAbrir=function(folioId){
       '<button id="fm-gar-btn" onclick="fmGarEnviar()" style="padding:12px;border-radius:10px;border:none;background:#B91C1C;font-family:inherit;font-size:13px;font-weight:800;color:#fff">Enviar garantía</button>'+
     '</div></div>';
   document.body.appendChild(ov);
+  if(!f)fmGarEstPintar();
 };
+// Selector de estación (mismo catálogo que "Servicio no programado")
+function fmGarEstPintar(){
+  const box=document.getElementById('fm-gar-est'); if(!box||!_fmGar)return;
+  const e=_fmGar.est;
+  box.innerHTML=e
+    ?'<div style="display:flex;gap:8px;align-items:center;background:#EEF2FF;border-radius:10px;padding:9px 11px;margin:4px 0 10px"><div style="flex:1"><div style="font-weight:800;color:#1D2E73;font-size:13px">'+opsSvEsc(e.nombre_comercial||e.razon_social)+'</div><div style="font-size:11px;color:#475569">'+opsSvEsc([e.permiso,e.razon_social,e.municipio].filter(Boolean).join(' · '))+'</div></div><button type="button" onclick="fmGarEstElegir(-1)" style="border:none;background:#fff;border-radius:8px;padding:6px 10px;font-weight:700;color:#475569">Cambiar</button></div>'
+    :'<input type="text" autocomplete="off" placeholder="Busca por nombre, razón social, PL o ciudad" oninput="fmGarEstBuscar(this.value)" style="width:100%;box-sizing:border-box;border:1.5px solid #CBD5E1;border-radius:10px;padding:10px;font-family:inherit;font-size:14px;margin:4px 0 4px"><div id="fm-gar-est-res" style="border:1px solid #E2E8F0;border-radius:10px;max-height:200px;overflow-y:auto;margin-bottom:10px"></div>';
+}
+window.fmGarEstBuscar=function(q){
+  const res=document.getElementById('fm-gar-est-res'); if(!res)return;
+  const n=function(s){return String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');};
+  const t=n(q).trim(); if(t.length<2){res.innerHTML='';return;}
+  const cat=_fmNPCat||[], hits=[];
+  for(let i=0;i<cat.length&&hits.length<15;i++){const e=cat[i]; if(n([e.nombre_comercial,e.razon_social,e.permiso,e.municipio].join(' ')).indexOf(t)>=0)hits.push(i);}
+  res.innerHTML=hits.length?hits.map(function(i){const e=cat[i];return '<div onclick="fmGarEstElegir('+i+')" style="padding:9px 11px;border-bottom:1px solid #F1F5F9;cursor:pointer"><div style="font-weight:800;font-size:13px;color:#0A1628">'+opsSvEsc(e.nombre_comercial||e.razon_social)+'</div><div style="font-size:11px;color:#64748B">'+opsSvEsc([e.permiso,e.razon_social,e.municipio].filter(Boolean).join(' · '))+'</div></div>';}).join('')
+    :'<div style="padding:10px;font-size:12px;color:#94A3B8">Sin resultados. Revisa el nombre o el PL.</div>';
+};
+window.fmGarEstElegir=function(i){ if(!_fmGar)return; _fmGar.est=i>=0?(_fmNPCat||[])[i]||null:null; fmGarEstPintar(); };
 window.fmGarCerrar=function(){
   if(_fmGar){[].concat(_fmGar.antes,_fmGar.despues).forEach(function(x){try{URL.revokeObjectURL(x.url);}catch(e){}});}
   _fmGar=null; document.getElementById('fm-gar')?.remove();
@@ -9374,10 +9398,12 @@ async function fmGarFolio(){
 }
 window.fmGarEnviar=async function(){
   const G=_fmGar; if(!G)return;
-  const f=misOpsServ.find(function(x){return x.id===G.folioId;})||(_opsFoliosMapa&&_opsFoliosMapa.get(G.folioId))||{};
+  const f=G.folioId?(misOpsServ.find(function(x){return x.id===G.folioId;})||(_opsFoliosMapa&&_opsFoliosMapa.get(G.folioId))||{}):{};
+  const est=G.est; // solo en garantía sin servicio
   const val=function(id){return (document.getElementById(id)?.value||'').trim();};
   const pieza=val('fm-gar-pieza'), just=val('fm-gar-just');
   const msg=document.getElementById('fm-gar-msg'), btn=document.getElementById('fm-gar-btn');
+  if(!G.folioId&&!est){msg.textContent='Elige la estación.';return;}
   if(!pieza){msg.textContent='Escribe qué pieza es.';return;}
   if(!just){msg.textContent='Explica qué falló.';return;}
   if(!G.antes.length){msg.textContent='Falta al menos una foto de ANTES (pieza dañada).';return;}
@@ -9402,27 +9428,34 @@ window.fmGarEnviar=async function(){
     await subir(G.antes,'danada');   // ANTES  → "Evidencias de la pieza dañada" en el portal
     await subir(G.despues,'cambio'); // DESPUÉS → "Evidencias del cambio" en el portal
     btn.textContent='Guardando…';
-    const e=opsSvEst(f)||{};
+    const e=G.folioId?(opsSvEst(f)||{}):{};
     const folio=await fmGarFolio();
-    const datos={
-      folio:folio, estado:'reportada',
+    const datos=est?{
+      razonSocial:est.razon_social||'', estacion:est.nombre_comercial||est.razon_social||'', estacionId:est.id!=null?String(est.id):null,
+      permisoPL:est.permiso||'', direccion:est.direccion_normalizada||est.municipio||'',
+      lat:est.lat!=null?est.lat:null, lng:est.lng!=null?est.lng:null,
+      clienteNombre:'', folioOrigenId:null, folioOrigenTxt:'Sin servicio programado',
+    }:{
       razonSocial:f.estacionRazonSocial||f.razonSocial||f.clienteNombre||'',
       estacion:f.estacion||opsSvTitulo(f)||'', estacionId:f.estacionCatalogoId||null,
       permisoPL:f.estacionPermiso||'', direccion:e.direccion||f.estacionDireccion||f.destino||'',
       lat:e.lat!=null?e.lat:(f.estacionLat!=null?f.estacionLat:null), lng:e.lng!=null?e.lng:(f.estacionLng!=null?f.estacionLng:null),
       clienteNombre:f.clienteNombre||'', folioOrigenId:G.folioId, folioOrigenTxt:f.folioOS||f.folioClienteId||f.folio||'',
+    };
+    Object.assign(datos,{
+      folio:folio, estado:'reportada',
       tecnicoNombre:quien, piezaClave:'', piezaDesc:pieza, numeroParte:val('fm-gar-parte'), marcaProveedor:val('fm-gar-marca'),
       fechaPrimerCambio:'', fechaSegundoCambio:ahora.slice(0,10), remision:'', factura:'',
       justificacion:just, notas:'Reportada desde la app de Flotilla.', origenPrimerCambio:'',
       fotos:fotos, origen:'app_flotilla',
       historial:[{estado:'reportada',fecha:ahora,por:quien,nota:'Garantía reportada desde la app de Flotilla'}],
       creadoEn:ahora, creadoPor:quien, creadoPorEmail:correo, actualizadoEn:ahora, actualizadoPor:quien,
-    };
+    });
     await opsDb().collection('ops_garantias').doc(id).set(datos,{merge:true});
     // Aviso igual al del portal → la campana de Operaciones abre la garantía directamente
     try{ await opsDb().collection(OPS_COL_NOTIF).add({tipo:'ops_garantia',accion:'garantias',garantiaId:id,folio:folio,folioId:G.folioId,
       mensaje:'Nueva garantía '+folio+' (app): '+pieza+' en '+datos.estacion+'. Reporta '+quien+'.',de:correo,deNombre:quien,creadoPor:quien,leida:false,fecha:ahora}); }catch(e2){console.warn('[garantía] aviso',e2);}
-    try{ await opsSvComentario(G.folioId,'[Garantía '+folio+'] '+pieza+': '+just+' ('+total+' foto(s) antes/después).','comentario'); }catch(e3){}
+    if(G.folioId)try{ await opsSvComentario(G.folioId,'[Garantía '+folio+'] '+pieza+': '+just+' ('+total+' foto(s) antes/después).','comentario'); }catch(e3){}
     fmGarCerrar();
     toast('Garantía '+folio+' enviada a Operaciones.','ok');
   }catch(err){
