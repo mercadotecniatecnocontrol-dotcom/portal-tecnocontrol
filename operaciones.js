@@ -2062,7 +2062,7 @@
     // Al asignar/traspasar una herramienta desde el portal se pide la firma
     // autógrafa de quien la entrega; queda en la pieza (firmaEntrega) y sale
     // en la responsiva PDF con nombre, fecha y hora.
-    function opsPedirFirmaEntrega(detalle) {
+    function opsPedirFirmaEntrega(detalle, titulo) {
         return new Promise(resolve => {
             const prev = document.getElementById("ops-firma-ent-wrap"); if (prev) prev.remove();
             const wrap = document.createElement("div");
@@ -2070,9 +2070,9 @@
             wrap.style.cssText = "position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:100000;display:flex;align-items:center;justify-content:center;padding:16px;";
             wrap.innerHTML = `
             <div style="background:#fff;border-radius:14px;max-width:440px;width:100%;padding:18px;box-shadow:0 20px 50px rgba(0,0,0,.3);font-family:inherit;">
-                <div style="font-size:15px;font-weight:800;color:#1D2E73;margin-bottom:2px;">Firma de quien entrega</div>
+                <div style="font-size:15px;font-weight:800;color:#1D2E73;margin-bottom:2px;">${opsEsc(titulo || "Firma de quien entrega")}</div>
                 <div style="font-size:12px;color:#64748B;margin-bottom:12px;">${opsEsc(detalle || "")}</div>
-                <label style="font-size:11px;font-weight:700;color:#334155;">Nombre de quien entrega</label>
+                <label style="font-size:11px;font-weight:700;color:#334155;">${titulo ? "Nombre de quien firma" : "Nombre de quien entrega"}</label>
                 <input id="ops-firma-ent-nom" value="${opsEsc(opsNombreActual() || "")}" style="width:100%;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:8px;padding:8px 10px;font-size:13px;margin:4px 0 10px;">
                 <div style="border:1.5px solid #cbd5e1;border-radius:10px;background:#fff;"><canvas id="ops-firma-ent-cv" width="400" height="150" style="display:block;width:100%;height:150px;touch-action:none;border-radius:10px;cursor:crosshair;"></canvas></div>
                 <button type="button" id="ops-firma-ent-limpiar" style="background:none;border:none;color:#64748B;font-size:11.5px;font-weight:700;padding:4px 0;cursor:pointer;">Borrar firma</button>
@@ -2096,7 +2096,7 @@
             wrap.querySelector("#ops-firma-ent-ok").onclick = () => {
                 const nombre = (wrap.querySelector("#ops-firma-ent-nom").value || "").trim();
                 const msg = wrap.querySelector("#ops-firma-ent-msg");
-                if (!nombre) { msg.textContent = "Escribe el nombre de quien entrega."; return; }
+                if (!nombre) { msg.textContent = titulo ? "Escribe el nombre de quien firma." : "Escribe el nombre de quien entrega."; return; }
                 if (!trazo) { msg.textContent = "Falta la firma."; return; }
                 const img = cv.toDataURL("image/png");
                 wrap.remove();
@@ -30691,6 +30691,16 @@
                 </div>
                 ${Object.keys(GAR_GRUPOS_FOTO).map(k => `<div style="margin-bottom:12px;"><div style="font-size:11px;font-weight:800;color:#1D2E73;margin-bottom:6px;">${GAR_GRUPOS_FOTO[k]}</div>${opsGarMiniaturas(fotos[k] || [], false, k)}</div>`).join("")}
 
+                <div style="border:1px solid ${g.autorizacionOps ? "#86efac" : "#fcd34d"};background:${g.autorizacionOps ? "#f0fdf4" : "#fffbeb"};border-radius:10px;padding:10px 12px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+                    <div style="font-size:12px;color:#334155;">
+                        <div style="font-size:11px;font-weight:800;color:${g.autorizacionOps ? "#15803d" : "#b45309"};text-transform:uppercase;">Autorización de Operaciones</div>
+                        ${g.autorizacionOps
+                            ? `Autorizó <b>${opsEsc(g.autorizacionOps.nombre || "")}</b> · ${opsEsc(opsFmtFirmaFecha(g.autorizacionOps.en))}`
+                            : `Falta la firma de Operaciones. Sin ella no se puede pedir la pieza ni mandar la pieza dañada a Almacén.`}
+                    </div>
+                    ${!g.autorizacionOps && aprobar ? `<button onclick="opsGarAutorizar('${g.id}')" class="mkt-add-btn" style="background:#15803d;" title="Firma de autorización antes de mandar a Almacén">Firmar autorización</button>` : ""}
+                </div>
+
                 <div style="border-top:1px solid #e2e8f0;padding-top:12px;margin-bottom:12px;">
                     <div style="font-size:11px;font-weight:800;color:#1D2E73;margin-bottom:8px;">Seguimiento de la pieza</div>
                     ${(g.historial || []).slice().reverse().map(h => `<div style="display:flex;gap:10px;margin-bottom:8px;font-size:12px;">
@@ -30707,6 +30717,7 @@
 
                 <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
                     ${g.folioOrigenId && cacheFolios.some(x => x.id === g.folioOrigenId) ? `<button onclick="document.getElementById('ops-modal-wrap').innerHTML='';opsAbrirPanelFolio('${g.folioOrigenId}')" style="background:#fff;border:1px solid #cbd5e1;border-radius:8px;padding:8px 12px;font-size:12px;font-weight:700;cursor:pointer;">Ver folio de origen</button>` : ""}
+                    <button onclick="opsGarPDF('${g.id}')" title="Descargar la garantía en PDF con la firma de Operaciones" style="background:#fff;border:1px solid #1D2E73;color:#1D2E73;border-radius:8px;padding:8px 12px;font-size:12px;font-weight:700;cursor:pointer;">Descargar PDF</button>
                     ${editar && !g.surtidoId ? `<button onclick="opsGarPedirPieza('${g.id}')" class="mkt-add-btn" style="background:#0e7490;">${ICON.box || ""} Pedir pieza nueva a Almacén</button>` : ""}
                     ${editar ? `<button onclick="opsGarAbrirForm('${g.id}',null)" class="mkt-add-btn" style="background:#1D2E73;">Editar datos y fotos</button>` : ""}
                 </div>
@@ -30727,6 +30738,7 @@
         const nota = document.getElementById("ops-gar-nota").value.trim();
         if (GAR_ESTADOS_APROBAR.includes(nuevo) && !opsGarPuede("aprobar")) { alert("Tu usuario no puede aprobar ni cerrar garantías."); return; }
         if (nuevo === "rechazada" && !nota) { alert("Escribe en la nota por qué el proveedor la rechazó."); return; }
+        if (["danada_almacen", "en_compras", "enviada_proveedor"].includes(nuevo) && !g.autorizacionOps) { alert("Antes de mandarla a Almacén falta la firma de autorización de Operaciones (botón «Firmar autorización»)."); return; }
         const antes = g.estado;
         try {
             const extra = {};
@@ -30750,6 +30762,7 @@
     // Crea la solicitud de material en `surtidos` (misma tabla que usa Almacén), ligada a la garantía y al folio.
     window.opsGarPedirPieza = async function (id) {
         const g = cacheGarantias.find(x => x.id === id); if (!g) return;
+        if (!g.autorizacionOps) { alert("Antes de pedir la pieza a Almacén falta la firma de autorización de Operaciones (botón «Firmar autorización»)."); return; }
         if (!window.tcSbCrearSurtido) { alert("No está cargado el módulo de Almacén. Recarga la página."); return; }
         const cant = Number(prompt(`Cantidad de "${g.piezaDesc}" que se pide a Almacén:`, "1"));
         if (!cant || cant <= 0) return;
@@ -30775,6 +30788,129 @@
             window.opsGarVer(id);
         } catch (e) { alert("No se pudo crear la solicitud: " + (e.message || e)); }
     };
+
+    // ── Firma de autorización de Operaciones (2-dic-2026, Glen) ──
+    // Candado: sin esta firma no se pide pieza ni se manda la pieza dañada a Almacén.
+    // La firma se guarda como PNG en Storage (garantias/{id}/), no en la base de datos.
+    window.opsGarAutorizar = async function (id) {
+        const g = cacheGarantias.find(x => x.id === id); if (!g) return;
+        if (!opsGarPuede("aprobar")) { alert("Tu usuario no puede autorizar garantías."); return; }
+        const fe = await opsPedirFirmaEntrega(`${g.folio || ""} · ${g.piezaDesc || ""} · ${g.estacion || ""}`, "Firma de autorización de Operaciones");
+        if (!fe) return;
+        try {
+            const sb = await opsSb();
+            const blob = await (await fetch(fe.img)).blob();
+            const ruta = `garantias/${g.id}/firma_ops_${Date.now()}.png`;
+            const { error } = await sb.storage.from(GAR_BUCKET).upload(ruta, blob, { contentType: "image/png", upsert: false });
+            if (error) throw error;
+            const aut = { nombre: fe.nombre, en: fe.en, email: fe.email, ruta };
+            await opsGarActualizar(g, { autorizacionOps: aut }, { estado: g.estado, fecha: opsFechaHora(), por: opsNombreActual(), nota: `Autorizada por Operaciones (${fe.nombre}) para mandar a Almacén` });
+            await opsAuditar("garantia", id, "autorizacion_ops", null, fe.nombre);
+            if (tabActual === "garantias") opsRenderGarantias();
+            window.opsGarVer(id);
+        } catch (e) { alert("No se pudo guardar la firma: " + (e.message || e)); }
+    };
+    async function opsGarImgDataUrl(ruta) {
+        if (!ruta) return null;
+        try {
+            const [u] = await opsGarUrlsFirmadas([ruta]); if (!u) return null;
+            const b = await (await fetch(u)).blob();
+            return await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.onerror = () => r(null); fr.readAsDataURL(b); });
+        } catch (e) { return null; }
+    }
+    // Medidas reales de una imagen (para no deformarla en el PDF).
+    function opsGarImgMedidas(dataUrl) {
+        return new Promise(r => { const im = new Image(); im.onload = () => r({ w: im.naturalWidth || 1, h: im.naturalHeight || 1 }); im.onerror = () => r({ w: 4, h: 3 }); im.src = dataUrl; });
+    }
+    window.opsGarPDF = async function (id) {
+        const g = cacheGarantias.find(x => x.id === id); if (!g) return;
+        if (!window.jspdf || !window.jspdf.jsPDF) { alert("No se cargó la librería de PDF. Recarga la página."); return; }
+        const doc = new window.jspdf.jsPDF({ unit: "pt", format: "letter" });
+        const W = 612, H = 792, M = 40, AN = W - 2 * M;
+        const emp = OPS_EMPRESAS_DOC.tecno;
+        let y = opsPdfEncabezadoEmpresa(doc, emp, { W, M, tipo: "GARANTÍA DE PIEZA", linea: g.folio || "", estatus: opsGarEstado(g.estado)[1] }) + 18;
+        const salto = h => { if (y + h > H - 50) { doc.addPage(); y = 40; } };
+        const titulo = t => { salto(26); doc.setTextColor(...emp.color); doc.setFont("helvetica", "bold"); doc.setFontSize(10.5); doc.text(t, M, y); doc.setDrawColor(226, 232, 240); doc.line(M, y + 4, W - M, y + 4); y += 18; };
+        // Título grande
+        doc.setTextColor(...emp.color); doc.setFont("helvetica", "bold"); doc.setFontSize(17);
+        doc.text(doc.splitTextToSize(g.piezaDesc || "Pieza en garantía", AN)[0], M, y); y += 18;
+        doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(71, 85, 105);
+        doc.text([g.estacion, g.folioOrigenTxt ? "Folio de origen " + g.folioOrigenTxt : ""].filter(Boolean).join("   ·   "), M, y); y += 20;
+        // Datos en 2 columnas
+        titulo("Datos de la garantía");
+        const datos = [
+            ["Folio", g.folio], ["Razón social", g.razonSocial], ["Estación", g.estacion], ["Permiso (PL)", g.permisoPL],
+            ["Ubicación", g.direccion], ["Folio de origen", g.folioOrigenTxt], ["Técnico", g.tecnicoNombre], ["Pieza", g.piezaDesc],
+            ["Clave", g.piezaClave], ["Número de parte", g.numeroParte], ["Marca / proveedor", g.marcaProveedor],
+            ["Primer cambio", g.fechaPrimerCambio && opsGarFechaTxt(g.fechaPrimerCambio)], ["Segundo cambio", g.fechaSegundoCambio && opsGarFechaTxt(g.fechaSegundoCambio)],
+            ["Remisión", g.remision], ["Factura", g.factura], ["Solicitud a Almacén", g.surtidoFolio],
+        ].filter(d => d[1]);
+        const colW = AN / 2;
+        for (let i = 0; i < datos.length; i += 2) {
+            const par = datos.slice(i, i + 2);
+            const alturas = par.map(d => doc.splitTextToSize(String(d[1]), colW - 12).length);
+            const h = 12 + Math.max(...alturas) * 11 + 4; salto(h);
+            par.forEach((d, j) => {
+                const x = M + j * colW;
+                doc.setFont("helvetica", "bold"); doc.setFontSize(7); doc.setTextColor(148, 163, 184); doc.text(d[0].toUpperCase(), x, y);
+                doc.setFont("helvetica", "normal"); doc.setFontSize(9.5); doc.setTextColor(30, 41, 59); doc.text(doc.splitTextToSize(String(d[1]), colW - 12), x, y + 12);
+            });
+            y += h;
+        }
+        y += 4;
+        titulo("Justificación del daño");
+        doc.setFont("helvetica", "normal"); doc.setFontSize(9.5); doc.setTextColor(51, 65, 85);
+        const just = doc.splitTextToSize(g.justificacion || "—", AN); salto(just.length * 12); doc.text(just, M, y); y += just.length * 12 + 4;
+        if (g.notas) { const n = doc.splitTextToSize("Notas: " + g.notas, AN); salto(n.length * 12); doc.setTextColor(100, 116, 139); doc.text(n, M, y); y += n.length * 12 + 4; }
+        // Fotos (derechas y sin deformar)
+        const fotos = g.fotos || {};
+        for (const k of Object.keys(GAR_GRUPOS_FOTO)) {
+            const lista = (fotos[k] || []).slice(0, 6); if (!lista.length) continue;
+            titulo(GAR_GRUPOS_FOTO[k]);
+            const caja = (AN - 20) / 3; let col = 0;
+            for (const f of lista) {
+                const du = await opsGarImgDataUrl(f.ruta); if (!du) continue;
+                if (col === 0) salto(caja + 8);
+                const m = await opsGarImgMedidas(du); const esc = Math.min(caja / m.w, caja / m.h);
+                const w = m.w * esc, h = m.h * esc, x = M + col * (caja + 10);
+                doc.setDrawColor(226, 232, 240); doc.rect(x, y, caja, caja);
+                try { doc.addImage(du, "JPEG", x + (caja - w) / 2, y + (caja - h) / 2, w, h); } catch (e) {}
+                col++; if (col === 3) { col = 0; y += caja + 10; }
+            }
+            if (col) y += caja + 10;
+        }
+        // Seguimiento
+        titulo("Seguimiento de la pieza");
+        doc.setFontSize(8.5);
+        for (const h of (g.historial || [])) {
+            const linea = doc.splitTextToSize(`${opsGarFechaTxt(h.fecha)} · ${opsGarEstado(h.estado)[1]} · ${h.por || ""}${h.nota ? " — " + h.nota : ""}`, AN - 12);
+            salto(linea.length * 11 + 3);
+            doc.setFillColor(...opsGarHex(opsGarEstado(h.estado)[2])); doc.circle(M + 3, y - 3, 2.5, "F");
+            doc.setTextColor(51, 65, 85); doc.setFont("helvetica", "normal"); doc.text(linea, M + 12, y); y += linea.length * 11 + 3;
+        }
+        // Firma de autorización de Operaciones
+        y += 10; salto(130);
+        doc.setFillColor(248, 250, 252); doc.roundedRect(M, y, AN, 118, 6, 6, "F");
+        doc.setTextColor(...emp.color); doc.setFont("helvetica", "bold"); doc.setFontSize(10);
+        doc.text("AUTORIZACIÓN DE OPERACIONES PARA ENVÍO A ALMACÉN", M + 12, y + 18);
+        const a = g.autorizacionOps; const fx = M + AN / 2 - 110;
+        if (a) {
+            const du = await opsGarImgDataUrl(a.ruta);
+            if (du) { try { doc.addImage(du, "PNG", fx + 30, y + 26, 160, 60); } catch (e) {} }
+        } else {
+            doc.setTextColor(185, 28, 28); doc.setFontSize(9); doc.text("PENDIENTE DE AUTORIZAR — no enviar a Almacén", W / 2, y + 60, { align: "center" });
+        }
+        doc.setDrawColor(100, 116, 139); doc.line(fx, y + 90, fx + 220, y + 90);
+        doc.setTextColor(30, 41, 59); doc.setFont("helvetica", "bold"); doc.setFontSize(9);
+        doc.text(a ? a.nombre : "Nombre y firma", W / 2, y + 102, { align: "center" });
+        doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(100, 116, 139);
+        doc.text(a ? "Operaciones · " + opsFmtFirmaFecha(a.en) : "Gerencia de Operaciones", W / 2, y + 112, { align: "center" });
+        // Pie de página
+        const tot = doc.getNumberOfPages();
+        for (let p = 1; p <= tot; p++) { doc.setPage(p); doc.setFontSize(7.5); doc.setTextColor(148, 163, 184); doc.text(`${g.folio || ""} · Generado ${opsFechaHora()} · Página ${p} de ${tot}`, W / 2, H - 20, { align: "center" }); }
+        doc.save(`Garantia_${g.folio || g.id}.pdf`);
+    };
+    function opsGarHex(hex) { const h = String(hex || "#475569").replace("#", ""); return [0, 2, 4].map(i => parseInt(h.substr(i, 2), 16) || 0); }
 
     // ── Dentro del panel del folio: garantías ligadas + botón para abrir una ──
     async function opsGarPintarEnPanel(f) {
