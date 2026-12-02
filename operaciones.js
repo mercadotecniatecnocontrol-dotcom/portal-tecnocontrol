@@ -17801,10 +17801,13 @@
         rechazada: ["Rechazada", "#b91c1c", "#fee2e2"],
     };
     function opsComCorreo() { return String(opsUsuarioActual() || "").toLowerCase().trim(); }
-    function opsComVer() { const c = opsComCorreo(); return opsAccEsAdminPortal() || opsAccVerDinero("comisiones") || OPS_COM_PAGAN.includes(c) || OPS_COM_AUTORIZAN.includes(c); }
-    function opsComEdita() { const c = opsComCorreo(); return opsAccEsAdminPortal() || (opsPuedeHacer("admin_operaciones") && opsAccVerDinero("comisiones")); }
-    function opsComAutoriza() { return opsAccEsAdminPortal() || OPS_COM_AUTORIZAN.includes(opsComCorreo()); }
-    function opsComPaga() { return opsAccEsAdminPortal() || OPS_COM_PAGAN.includes(opsComCorreo()); }
+    // 02-dic-2026 (Glen): acceso completo a Comisiones (ver, editar, autorizar y marcar pagadas).
+    const OPS_COM_ACCESO_TOTAL = ["ricardo.t@tecnocontrol.com.mx", "ricardo.t@tecnocontrol.com"];
+    function opsComTotal() { return OPS_COM_ACCESO_TOTAL.includes(opsComCorreo()); }
+    function opsComVer() { const c = opsComCorreo(); return opsComTotal() || opsAccEsAdminPortal() || opsAccVerDinero("comisiones") || OPS_COM_PAGAN.includes(c) || OPS_COM_AUTORIZAN.includes(c); }
+    function opsComEdita() { const c = opsComCorreo(); return opsComTotal() || opsAccEsAdminPortal() || (opsPuedeHacer("admin_operaciones") && opsAccVerDinero("comisiones")); }
+    function opsComAutoriza() { return opsComTotal() || opsAccEsAdminPortal() || OPS_COM_AUTORIZAN.includes(opsComCorreo()); }
+    function opsComPaga() { return opsComTotal() || opsAccEsAdminPortal() || OPS_COM_PAGAN.includes(opsComCorreo()); }
     let opsCom = null;
     function opsComEstado() {
         if (!opsCom) {
