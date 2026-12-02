@@ -813,7 +813,6 @@
     else if (f.fin < f.ini) p.push('La fecha final no puede ser antes de la inicial');
     if (N.limpiar(e.razon_social).length < 2) p.push('Elige la empresa');
     var rv = N.validarRfcEmpresa(e.rfc); if (!rv.ok) p.push(rv.motivo);
-    if (N.limpiar(e.patron).length < 3) p.push('Escribe el nombre del patrón o representante legal');
     if (!seleccionados().length) p.push('Elige al menos una persona');
     if (!N.limpiar(f.ocupacion) && seleccionados().some(function (t) { return !t.ocupacion; })) p.push('Elige la ocupación');
     return p;
