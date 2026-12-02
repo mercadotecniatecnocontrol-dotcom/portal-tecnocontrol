@@ -26930,7 +26930,7 @@
         if (!f.empresaEntregaManual) { f.empresaEntrega = opsEmpresaNombreFolio(fo); if (!f.empresaCobra) f.empresaCobra = ""; }
         // Personal asignado al folio
         const ids = fo.tecnicosAsignadosIds || [];
-        if (ids.length) f.tecnicos = ids.map(tid => cacheTec.find(t => t.id === tid)).filter(Boolean).map(t => ({ id: t.id, nombre: t.nombre, correo: t.correo || null }));
+        if (ids.length) f.tecnicos = ids.map(tid => cacheTec.find(t => t.id === tid)).filter(Boolean).filter(t => (t.estatus || "activo") !== "baja").map(t => ({ id: t.id, nombre: t.nombre, correo: t.correo || null }));
         // Horario del folio: se llega a la hora programada; la salida se calcula al tener la ruta
         f.avisoFolio = "";
         if (fo.fechaProgramada && /T\d{2}:\d{2}/.test(fo.fechaProgramada)) {
