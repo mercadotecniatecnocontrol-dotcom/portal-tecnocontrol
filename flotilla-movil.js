@@ -8166,6 +8166,43 @@ window.fmTermMatSel=function(b){
   window.__fmTermMat=b.getAttribute('data-v');
   const box=document.getElementById('fm-term-mat-si'); if(box)box.style.display=window.__fmTermMat==='si'?'block':'none';
 };
+// ── Técnico auxiliar desde lista (02-dic-2026, Glen) ──
+// Antes era texto libre ("Alejandro", "Ivan alejando"…) y las comisiones de Apoyo no se podían ligar a la
+// ficha del técnico. Ahora se eligen de ops_tecnicos (activos). "Otro" solo para alguien que no está dado de alta.
+// Sin señal o si falla la carga: vuelve el campo de texto de antes, para no bloquear el cierre.
+async function fmTermCargarAuxiliares(f){
+  const box=document.getElementById('fm-term-aux-box'), txt=document.getElementById('fm-term-aux');
+  window.__fmTermAuxLista=null;
+  try{
+    const snap=await fmConTiempo(opsDb().collection(C.OPS_TEC).get(),12000);
+    const yo=opsSvMiCorreo();
+    const lista=snap.docs.map(function(d){return Object.assign({id:d.id},d.data());})
+      .filter(function(t){return (t.estatus||'activo')==='activo'&&t.nombre&&String(t.correo||'').toLowerCase().trim()!==yo;})
+      .sort(function(a,b){return String(a.nombre).localeCompare(String(b.nombre),'es');});
+    if(!lista.length)throw new Error('sin técnicos');
+    window.__fmTermAuxLista=lista;
+    const asig=new Set((f&&f.tecnicosAsignadosIds)||[]);
+    if(!box)return;
+    box.innerHTML='<input type="search" placeholder="Buscar técnico…" oninput="fmTermAuxFiltrar(this.value)" style="'+FM_TERM_INP+';margin-bottom:6px">'+
+      '<div id="fm-term-aux-lista" style="max-height:190px;overflow-y:auto;border:1.5px solid #E2E8F0;border-radius:10px;padding:4px 8px;background:#fff">'+
+      lista.map(function(t){return '<label data-n="'+opsSvEsc(String(t.nombre).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase())+'" style="display:flex;align-items:center;gap:8px;padding:7px 2px;font-size:13px;color:#1E293B;border-bottom:1px solid #F1F5F9">'+
+        '<input type="checkbox" class="fm-term-aux-chk" value="'+opsSvEsc(t.id)+'" '+(asig.has(t.id)?'checked':'')+' style="width:18px;height:18px">'+opsSvEsc(t.nombre)+'</label>';}).join('')+'</div>'+
+      '<div style="font-size:11.5px;color:#64748B;margin:6px 0 2px">¿No está en la lista? Escribe su nombre completo (Operaciones lo dará de alta):</div>';
+    if(txt){txt.value='';txt.placeholder='Otro (nombre completo)';txt.style.display='block';}
+  }catch(e){
+    console.warn('[OPS cierre auxiliares]',e);
+    if(box)box.innerHTML='<div style="font-size:11.5px;color:#B45309">Sin señal para cargar la lista: escribe el nombre COMPLETO del técnico.</div>';
+    if(txt)txt.style.display='block';
+  }
+}
+window.fmTermAuxFiltrar=function(q){
+  const k=String(q||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+  document.querySelectorAll('#fm-term-aux-lista label').forEach(function(l){l.style.display=!k||l.getAttribute('data-n').indexOf(k)>=0?'flex':'none';});
+};
+function fmTermAuxElegidos(){
+  const lista=window.__fmTermAuxLista||[], ids=[...document.querySelectorAll('.fm-term-aux-chk:checked')].map(function(c){return c.value;});
+  return lista.filter(function(t){return ids.indexOf(t.id)>=0;}).map(function(t){return {id:t.id,nombre:t.nombre,correo:t.correo||null};});
+}
 async function fmTermCargarAlmacenes(){
   const sel=document.getElementById('fm-term-alm'), txt=document.getElementById('fm-term-alm-txt');
   try{
@@ -8235,6 +8272,7 @@ async function fmOpsCerrarCuadrilla(f,id,quien,ahora){
       fechaSolucion:ahora,completadoPor:quien,finalizadoDesde:'app_flotilla_cuadrilla',evidenciaCompleta:true,
       iniciadoEn:null,pausaActiva:null,cerradoPorCuadrilla:{folioId:id,por:quien,en:ahora}
     });
+    try{await fmComisionesAlTerminar(x.id,x,quien);}catch(ce){console.warn('[comisiones cuadrilla]',ce);}
     try{await opsSvComentario(x.id,'[Finalizado por cuadrilla] '+quien+' terminó este servicio en equipo. Las evidencias, la firma y el detalle están en el servicio que cerró '+quien+'.','finalizado');}catch(e){}
   }
   return gemelos.length;
@@ -8642,7 +8680,8 @@ window.fmOpsServTerminar=async function(id){
       fmTermTit('13','Video de evidencia',false)+
       '<div id="fm-term-video" style="margin-bottom:12px">'+fmTermVideoHTML()+'</div>'+
       fmTermTit('14','Técnico auxiliar',false)+
-      '<input id="fm-term-aux" type="text" value="'+opsSvEsc(((f.tecnicosAsignadosNombres||[]).filter(function(n){return n&&n!==opsSvMiNombre();})).join(', '))+'" placeholder="Nombre del técnico que te apoyó (si aplica)" style="'+FM_TERM_INP+'">'+
+      '<div id="fm-term-aux-box" style="margin-bottom:6px;font-size:12px;color:#64748B">Cargando técnicos…</div>'+
+      '<input id="fm-term-aux" type="text" value="'+opsSvEsc(((f.tecnicosAsignadosNombres||[]).filter(function(n){return n&&n!==opsSvMiNombre();})).join(', '))+'" placeholder="Nombre del técnico que te apoyó (si aplica)" style="'+FM_TERM_INP+';display:none">'+
       fmTermTit('15','Firma de conformidad',!esPol)+
       '<input id="fm-term-firmante" type="text" placeholder="Nombre de quien firma (encargado de la estación)" style="'+FM_TERM_INP+'">'+
       '<div style="border:1.5px dashed #94A3B8;border-radius:10px;background:#F8FAFC;margin-bottom:6px"><canvas id="fm-term-firma" width="320" height="170" style="display:block;width:100%;height:170px;touch-action:none;border-radius:10px"></canvas></div>'+
@@ -8656,6 +8695,7 @@ window.fmOpsServTerminar=async function(id){
   document.body.appendChild(ov);
   initFirmaCanvas('fm-term-firma');
   fmTermCargarAlmacenes();
+  fmTermCargarAuxiliares(f);
   window.__fmTermPolizaApp=null;
   if(esPol)fmOpsBuscarPolizaApp(f);
 };
@@ -8737,7 +8777,9 @@ window.fmOpsServGuardarTermino=async function(id){
   // Datos de SERVICIO TECNICO (antes en Connecteam): auxiliar, material, video y firma de conformidad
   let extra={auxiliar:null,material:null,firmante:null,firma:null};
   if(res!=='no_realizado'&&res!=='avance_dia'){
-    const aux=(document.getElementById('fm-term-aux')?.value||'').trim();
+    const auxOtro=(document.getElementById('fm-term-aux')?.value||'').trim();
+    const auxLista=fmTermAuxElegidos();
+    const aux=auxLista.map(function(t){return t.nombre;}).concat(auxOtro?[auxOtro]:[]).join(', ');
     const mat=window.__fmTermMat;
     if(!esPol&&mat!=='si'&&mat!=='no'){blando('Falta el punto 8: ¿Se utilizó material de almacén?');}
     let almNom=null;
@@ -8751,7 +8793,7 @@ window.fmOpsServGuardarTermino=async function(id){
     const hayFirma=firmaTieneTrazo('fm-term-firma');
     if(!esPol&&!firmante){blando('Punto 15: escribe el nombre de quien firma de conformidad.');}
     if(!esPol&&!hayFirma){blando('Falta el punto 15: Firma de conformidad.');}
-    extra={auxiliar:aux||null,material:(mat==='si'||mat==='no')?{usado:mat==='si',almacen:almNom,detalle:matDet||null}:null,firmante:firmante||null,firma:hayFirma?firmaExportar('fm-term-firma'):null};
+    extra={auxiliar:aux||null,auxiliares:auxLista.length?auxLista:null,auxiliarOtro:auxOtro||null,material:(mat==='si'||mat==='no')?{usado:mat==='si',almacen:almNom,detalle:matDet||null}:null,firmante:firmante||null,firma:hayFirma?firmaExportar('fm-term-firma'):null};
   }
   if(faltan.length&&!confirm('Le falta esto al cierre:\n\n• '+faltan.join('\n• ')+'\n\n¿Cerrar de todos modos? Operaciones verá lo que faltó y te lo puede pedir después.'))return;
   const P={id:id,res:res,motivo:mb?mb.getAttribute('data-m'):null,txt:txt,osNum:osNum,esPol:esPol,extra:extra,idFolio:idFolio,idExc:idExc,
@@ -8810,7 +8852,7 @@ async function fmCierreSubir(P,prog){
   const ub=P.ub;
   const nDoc=res==='finalizado'?P.ev.orden_servicio.length:0, nFoto=res!=='no_realizado'?P.ev.foto.length:0;
   const visita={tecnicoId:_opsServTecId||null,nombre:quien,correo:correo,inicio:f.iniciadoEn||null,fin:ahora,resultado:res,motivo:P.motivo,detalle:P.txt||null,ubicacion:ub||null,tiempoMuertoMin:f.tiempoMuertoMin||0,evidencias:{documentos:nDoc,fotos:nFoto,videos:nVid,firma:!!extra.firma},
-    tecnicoAuxiliar:extra.auxiliar||null,materialAlmacen:extra.material||null,firmante:extra.firmante||null,osTecnico:P.osNum||null,poliza:P.esPol||null,polizaLlenadaEnApp:P.esPol&&res!=='no_realizado'?true:null,
+    tecnicoAuxiliar:extra.auxiliar||null,tecnicosAuxiliares:extra.auxiliares||null,tecnicoAuxiliarOtro:extra.auxiliarOtro||null,materialAlmacen:extra.material||null,firmante:extra.firmante||null,osTecnico:P.osNum||null,poliza:P.esPol||null,polizaLlenadaEnApp:P.esPol&&res!=='no_realizado'?true:null,
     subidoDesdeCola:P.enCola?true:null};
   const cambios={atenciones:(f.atenciones||[]).concat([visita]),pausaActiva:null,
     evidenciasDocumentos:(Number(f.evidenciasDocumentos)||0)+nDoc,evidenciasFotos:(Number(f.evidenciasFotos)||0)+nFoto,evidenciasVideos:(Number(f.evidenciasVideos)||0)+nVid,ultimaEvidenciaEn:nDoc+nFoto?ahora:(f.ultimaEvidenciaEn||null)};
@@ -8824,6 +8866,8 @@ async function fmCierreSubir(P,prog){
   }
   if(P.esPol&&res!=='no_realizado'){cambios.polizaLlenadaEnApp=true;cambios.polizaLlenadaEn=ahora;if(P.polizaApp)cambios.polizaApp=P.polizaApp;}
   if(extra.auxiliar)cambios.tecnicoAuxiliar=extra.auxiliar;
+  if(extra.auxiliares)cambios.tecnicosAuxiliares=extra.auxiliares;
+  if(extra.auxiliarOtro)cambios.tecnicoAuxiliarOtro=extra.auxiliarOtro;
   if(extra.material)cambios.materialAlmacen=extra.material;
   if(res==='finalizado'){
     cambios.fechaSolucion=ahora; cambios.completadoPor=quien; cambios.finalizadoDesde=P.enCola?'app_flotilla_sin_senal':'app_flotilla'; cambios.evidenciaCompleta=!(P.faltantes&&P.faltantes.length);
@@ -8865,8 +8909,15 @@ async function fmCierreSubir(P,prog){
 // Antes las comisiones de servicios cerrados en la app se quedaban en "Servicio sin terminar"
 // (solo el portal las pasaba a "Por autorizar"). Ahora el cierre en la app hace lo mismo y avisa a Paloma.
 async function fmComisionesAlTerminar(id,f,quien){
+  // 02-dic-2026: si el aviso falla (sin señal, sesión vencida) se reintenta una vez; si vuelve a fallar,
+  // el portal las pasa solo a "Por autorizar" cuando alguien abre Operaciones → Comisiones.
+  let r=null;
+  for(let i=0;i<2;i++){
+    try{const sb=await fmvSbSesion(); r=await sb.rpc('ops_comisiones_al_terminar',{p_folio:id}); if(!r.error)break;}catch(e){r={error:e};}
+    await new Promise(function(ok){setTimeout(ok,1500);});
+  }
+  if(!r||r.error){console.warn('[comisiones] no se pudieron pasar a Por autorizar',r&&r.error);return;}
   const sb=await fmvSbSesion();
-  const r=await sb.rpc('ops_comisiones_al_terminar',{p_folio:id});
   const filas=(r&&r.data)||[]; if(!filas.length)return;
   const txt='Comisiones por autorizar · '+(f.estacion||'servicio')+' (cerrado por '+quien+' en la app): '+filas.map(function(x){return x.tecnico_nombre+' $'+Number(x.monto||0).toLocaleString('es-MX');}).join(', ')+'. Revísalas en Operaciones → Comisiones.';
   try{await sb.from('portal_notificaciones').insert({tipo:'ops_comisiones_por_pagar',para:'p.pinedo@tecnocontrol.com.mx',mensaje:txt,datos:{folioId:id,modulo:'Operaciones'}});}catch(e){}

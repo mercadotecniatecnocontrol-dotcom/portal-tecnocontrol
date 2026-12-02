@@ -17827,6 +17827,7 @@
             s.lista = todo; s.clave = clave; s.sel = new Set();
         } catch (e) { s.error = e.message || String(e); console.warn("[comisiones]", e); }
         finally { s.cargando = false; }
+        await opsComAutoPasarTerminadas();
         if (tabActual === "comisiones") opsRenderComisiones();
     }
     // ── Calificación para el pago (22-oct-2026, Paloma): "todo se calificará para el pago de la
@@ -18230,6 +18231,18 @@
         if (fallas.length) alert("Algunas no se pudieron guardar:\n" + fallas.join("\n"));
         opsRenderComisiones();
     };
+    // 02-dic-2026 (Glen): comisiones que se quedaban en "Servicio sin terminar" aunque el servicio ya
+    // estaba cerrado (cierres en cuadrilla, sin señal o cuando el aviso de la app fallaba). Al abrir el
+    // panel, si quien entra puede editar o autorizar, se pasan solas a "Por autorizar" y queda en el historial.
+    async function opsComAutoPasarTerminadas() {
+        if (!(opsComEdita() || opsComAutoriza())) return;
+        const s = opsComEstado();
+        const l = s.lista.filter(c => c.estatus === "pendiente" && (cacheFolios.find(f => f.id === c.folio_id) || {}).fechaSolucion);
+        if (!l.length) return;
+        let ok = 0;
+        for (const c of l) { try { await opsComActualizar(c, { estatus: "por_pagar" }, "servicio_terminado_auto", "El servicio ya estaba cerrado; se pasó sola a Por autorizar"); ok++; } catch (e) { console.warn("[comisiones auto]", e.message || e); } }
+        if (ok) for (const para of OPS_COM_AVISO_POR_AUTORIZAR) { try { if (window.tcNotificar) await window.tcNotificar({ tipo: "ops_comisiones_por_pagar", para, mensaje: `${ok} comisión(es) de servicios ya cerrados pasaron a "Por autorizar" en Operaciones → Comisiones.`, modulo: "Operaciones" }); } catch (e) {} }
+    }
     window.opsComSincronizar = async function () {
         if (!opsComEdita()) return;
         const s = opsComEstado();
