@@ -455,10 +455,29 @@
     });
   };
 
+  // Supabase devuelve máximo 1000 filas por consulta: estas listas se piden por
+  // páginas (dic-2026) para que ningún pedido quede fuera al pasar de 1000.
+  // armar(sb) debe regresar una consulta NUEVA cada vez (con su orden incluido).
+  function todasLasPaginas(armar, sb) {
+    var PAGINA = 1000, acumuladas = [];
+    function pedir(desde) {
+      return armar(sb).range(desde, desde + PAGINA - 1).then(function (r) {
+        if (r.error) return r;
+        var datos = r.data || [];
+        acumuladas = acumuladas.concat(datos);
+        if (datos.length === PAGINA) return pedir(desde + PAGINA);
+        return { data: acumuladas, error: null };
+      });
+    }
+    return pedir(0);
+  }
+
   // ── Todos los pedidos (para vistas de solo lectura tipo "Pedidos de Almacén" en Cobranza) ─
   window.tcSbListarTodosSurtidos = function () {
     return cargarSupabase().then(function (sb) {
-      return listaConFirmas(sb, sb.from('surtidos').select(COLS_LISTA).order('created_at', { ascending: false }));
+      return listaConFirmas(sb, todasLasPaginas(function (s) {
+        return s.from('surtidos').select(COLS_LISTA).order('created_at', { ascending: false }).order('id', { ascending: true });
+      }, sb));
     });
   };
 
@@ -566,7 +585,9 @@
   // ── Consultas por estado (ej. Historial de entregas en Cobranza/Almacén) ─
   window.tcSbSurtidosPorEstados = function (estados) {
     return cargarSupabase().then(function (sb) {
-      return listaConFirmas(sb, sb.from('surtidos').select(COLS_LISTA).in('estado', estados));
+      return listaConFirmas(sb, todasLasPaginas(function (s) {
+        return s.from('surtidos').select(COLS_LISTA).in('estado', estados).order('id', { ascending: true });
+      }, sb));
     });
   };
 
