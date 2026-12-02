@@ -272,6 +272,7 @@ const ADMINS_FLOTILLA=[
   'v.garcia@tecnocontrol.com.mx',
   'nicolas@tecnocontrol.com.mx',
   'flotilla@tecnocontrol.com.mx',
+  'ricardo.t@tecnocontrol.com.mx', // 02-dic-2026: Ricardo Torres, Gerente de Operaciones — acceso total en la app
 ];
 
 // ── Helper: el usuario tiene acceso libre a toda la flota ──
