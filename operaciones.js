@@ -13047,6 +13047,7 @@
             if (window.tcNotif) window.tcNotif.agregar({ titulo: "Revisión guardada", texto: "O.S. " + (opsRevOS(f) || f.estacion) + " · " + OPS_REV_ESTATUS[rc.estatus][0], nivel: "normal", modulo: "Operaciones" });
             // 18-nov-2026: al quedar DONE, su PDF se sube solo al Drive de órdenes de servicio.
             if (rc.estatus === "revisado" && !(rc.drive && rc.drive.id)) opsDriveEnSegundoPlano(() => opsDriveSubirFolio(f), "O.S. " + (opsRevOS(f) || f.estacion));
+            if (rc.estatus === "revisado") { try { await opsComDesdeCierres([f]); } catch (ce) { console.warn("[comisiones desde cierre]", ce.message || ce); } }
             if (tabActual === "revision") opsRenderRevision();
         } catch (e) { if (msg) msg.textContent = "No se pudo guardar: " + (e.message || e); }
     };
@@ -17828,6 +17829,7 @@
         } catch (e) { s.error = e.message || String(e); console.warn("[comisiones]", e); }
         finally { s.cargando = false; }
         await opsComAutoPasarTerminadas();
+        await opsComBarridoCierres();
         if (tabActual === "comisiones") opsRenderComisiones();
     }
     // ── Calificación para el pago (22-oct-2026, Paloma): "todo se calificará para el pago de la
@@ -18234,6 +18236,64 @@
     // 02-dic-2026 (Glen): comisiones que se quedaban en "Servicio sin terminar" aunque el servicio ya
     // estaba cerrado (cierres en cuadrilla, sin señal o cuando el aviso de la app fallaba). Al abrir el
     // panel, si quien entra puede editar o autorizar, se pasan solas a "Por autorizar" y queda en el historial.
+    // 02-dic-2026 (Glen): cada cierre DONE debe aparecer en Comisiones aunque al programarlo no se
+    // capturaran comisiones (servicios no programados, atención a folios, folios de la hoja, Connecteam).
+    // Se crea una fila por persona: LÍDER = quien cerró en la app; Apoyo = compañeros asignados y
+    // auxiliares elegidos en la app. Monto $0 "MONTO POR REVISAR" (no se inventan montos) y queda
+    // "Por autorizar" con su calificación y evidencias para que Paloma ponga el monto y autorice.
+    async function opsComDesdeCierres(folios) {
+        const cand = (folios || []).filter(f => f && !f.cancelado && f.fechaSolucion && (f.revisionCierre || {}).estatus === "revisado" && !(f.comisiones || []).length);
+        if (!cand.length) return 0;
+        const sb = await opsSbCom();
+        const ya = new Set();
+        for (let i = 0; i < cand.length; i += 100) {
+            const { data, error } = await sb.from("ops_comisiones").select("folio_id").in("folio_id", cand.map(f => f.id).slice(i, i + 100));
+            if (error) throw error;
+            (data || []).forEach(x => ya.add(x.folio_id));
+        }
+        const tec = id => cacheTec.find(t => t.id === id);
+        const filas = [], yo = opsComCorreo(), ahora = new Date().toISOString();
+        cand.filter(f => !ya.has(f.id)).forEach(f => {
+            const v = opsRevUltimaVisita(f) || {}, ev = v.evidencias || {};
+            const liderId = v.tecnicoId || f.tecnicoResponsableId || (f.tecnicosAsignadosIds || [])[0] || null;
+            const fecha = String(f.fechaProgramada || "").slice(0, 10) || String(v.fin || f.fechaSolucion).slice(0, 10);
+            const base = { folio_id: f.id, tipo: "monto", valor: 0, monto: 0, estatus: "por_pagar", servicio_nombre: f.servicioNombre || f.tipoServicioDemo || f.categoriaServicio || f.tipoFolio || "Servicio",
+                estacion: f.estacion || null, fecha_servicio: fecha, creado_por: yo,
+                checklist: { origen: "revision_cierre", os: opsRevOS(f) || null, folioCliente: f.folioClienteId || null, revisadoPor: (f.revisionCierre || {}).revisadoPor || null, cierre: v.fin || f.fechaSolucion,
+                    evidencias: { os: ev.documentos || 0, fotos: ev.fotos || 0, videos: ev.videos || 0, firma: !!ev.firma }, descripcion: String(v.detalle || "").slice(0, 500) },
+                historial: [{ accion: "alta_desde_revision_cierre", nota: "Cierre DONE sin comisión capturada. Monto por revisar.", de: null, a: "por_pagar", por: opsNombreActual(), correo: yo, en: ahora }] };
+            const vistos = new Set();
+            const agregar = (id, nombre, correo, rol) => {
+                const k = id || opsNormalizaTexto(nombre); if (!k || vistos.has(k)) return; vistos.add(k);
+                const t = id ? tec(id) : null;
+                filas.push({ ...base, tecnico_id: id || null, tecnico_nombre: (t && t.nombre) || nombre || "Sin nombre", tecnico_correo: (t && t.correo) || correo || null, plaza: f.plaza || (t && t.plaza) || null, concepto: rol + " · MONTO POR REVISAR" });
+            };
+            if (liderId) agregar(liderId, v.nombre || f.tecnicoResponsableNombre, v.correo || f.tecnicoResponsableCorreo, "LIDER");
+            else if (v.correo || v.nombre) agregar(null, v.nombre || v.correo, v.correo, "LIDER");
+            (f.tecnicosAsignadosIds || []).forEach(id => agregar(id, null, null, "Apoyo"));
+            (f.tecnicosAuxiliares || v.tecnicosAuxiliares || []).forEach(t => t && agregar(t.id, t.nombre, t.correo, "Apoyo"));
+            const otro = f.tecnicoAuxiliarOtro || v.tecnicoAuxiliarOtro;
+            if (otro) agregar(null, otro, null, "Apoyo");
+        });
+        if (!filas.length) return 0;
+        for (let i = 0; i < filas.length; i += 50) { const { error } = await sb.from("ops_comisiones").insert(filas.slice(i, i + 50)); if (error) throw error; }
+        const nF = new Set(filas.map(x => x.folio_id)).size;
+        for (const para of OPS_COM_AVISO_POR_AUTORIZAR) { try { if (window.tcNotificar) await window.tcNotificar({ tipo: "ops_comisiones_por_pagar", para, mensaje: `${nF} cierre(s) DONE entraron a Comisiones con monto por revisar (${filas.length} persona(s)). Revísalas en Operaciones → Comisiones.`, modulo: "Operaciones" }); } catch (e) {} }
+        return filas.length;
+    }
+    window.opsComDesdeCierres = opsComDesdeCierres;
+    // Al abrir el panel: barre los cierres DONE del periodo que todavía no tengan comisión.
+    let opsComBarriendo = false;
+    async function opsComBarridoCierres() {
+        if (opsComBarriendo || !(opsComEdita() || opsComAutoriza())) return;
+        const s = opsComEstado(); opsComBarriendo = true;
+        try {
+            const enRango = f => { const d = String(f.fechaProgramada || "").slice(0, 10) || String(f.fechaSolucion || "").slice(0, 10); return d >= s.desde && d <= s.hasta; };
+            const n = await opsComDesdeCierres(cacheFolios.filter(enRango));
+            if (n) { opsComBarriendo = false; await opsComCargar(true); }
+        } catch (e) { console.warn("[comisiones barrido]", e.message || e); }
+        finally { opsComBarriendo = false; }
+    }
     async function opsComAutoPasarTerminadas() {
         if (!(opsComEdita() || opsComAutoriza())) return;
         const s = opsComEstado();
