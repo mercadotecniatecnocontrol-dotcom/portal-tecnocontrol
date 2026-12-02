@@ -27750,13 +27750,14 @@
     // ── Correcciones de viáticos (31-oct-2026): Cristina Acosta y administradores totales ──
     // Cambia montos, fechas, depósito, cobro al cliente y empresas de una solicitud que todavía no se cierra.
     // Recalcula el total y deja en tarifas.correcciones qué cambió (antes → después), quién y cuándo.
-    const OPS_VIA_CORRIGEN = ["c.acosta@tecnocontrol.com.mx"];
-    function opsViaPuedeCorregir() { const c = opsUsuarioActual(); return OPS_VIA_CORRIGEN.includes(c) || !!(window.esAdminTotal && window.esAdminTotal(c)); }
+    // 2-dic-2026: Nayra Gutiérrez (Contabilidad) también corrige montos de viáticos.
+    const OPS_VIA_CORRIGEN = ["c.acosta@tecnocontrol.com.mx", "contabilidad@tecnocontrol.com.mx"];
+    function opsViaPuedeCorregir() { const c = opsUsuarioActual(); return OPS_VIA_CORRIGEN.includes(String(c).toLowerCase().trim()) || !!(window.esAdminTotal && window.esAdminTotal(c)); }
     const OPS_VIA_CAMPOS_COR = [["fecha_salida", "Sale", "date"], ["fecha_regreso", "Regresa", "date"], ["integrantes", "Integrantes", "text"], ["destino", "Destino", "text"],
         ["alimentos", "Alimentos", "num"], ["hospedaje", "Hospedaje", "num"], ["gasolina", "Gasolina", "num"], ["casetas", "Casetas", "num"], ["otros", "Otros", "num"],
         ["deposito", "Se deposita al técnico", "num"], ["cobro_cliente", "Se cobra al cliente", "num"], ["empresa_entrega", "Empresa que entrega", "text"], ["empresa_cobra", "Empresa a la que se cobra", "text"]];
     window.opsViaCorregir = function (id) {
-        if (!opsViaPuedeCorregir()) { alert("Solo Cristina Acosta o un administrador pueden corregir viáticos."); return; }
+        if (!opsViaPuedeCorregir()) { alert("Solo Cristina Acosta, Contabilidad o un administrador pueden corregir viáticos."); return; }
         const s = opsViaLista.find(x => x.id === id); if (!s) return;
         const cor = ((s.tarifas || {}).correcciones || []).slice().reverse();
         document.getElementById("ops-modal-wrap").innerHTML = `<div style="position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;">
