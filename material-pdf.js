@@ -453,8 +453,9 @@
     if (blob && texto) pausar(true); else if (blob) pausar(false);
     if (blob) {
       var terminado = false;
+      // Si se agotó la espera pero la liga llega después, se acepta y el aviso cambia a "Listo".
       var listo = function(url){
-        if (terminado) return; terminado = true;
+        if (terminado && (!url || liga)) return; terminado = true;
         liga = url || null;
         if (liga) texto = (textoBase ? textoBase + '\n\n' : '') + '📄 Ver PDF: ' + liga;
         var aviso = $e('tc-envio-liga');
@@ -465,7 +466,7 @@
         pausar(false);
       };
       window.tcSubirPDFCompartido(blob, nombre).then(listo).catch(function(e){ console.warn('[compartir] no se pudo subir el PDF', e && (e.message || e)); listo(null); });
-      setTimeout(function(){ listo(null); }, 12000); // sin internet o muy lento: no dejar los botones esperando
+      setTimeout(function(){ listo(null); }, 30000); // sin internet o muy lento: no dejar los botones esperando
     }
     if ($e('tc-envio-share')) $e('tc-envio-share').onclick = function(){
       navigator.share({ files: [file], title: 'Solicitud ' + (folio || '') }).catch(function(e){
