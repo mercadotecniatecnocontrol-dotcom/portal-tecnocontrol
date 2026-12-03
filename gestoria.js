@@ -17,6 +17,7 @@
         { id: 'bitacoras', titulo: 'Bitácoras', activa: true },
         { id: 'manuales', titulo: 'Manuales y Procedimientos', activa: true },
         { id: 'certificado', titulo: 'Certificado TECNOLAB', activa: true },
+        { id: 'normativa', titulo: 'Normativa dispensarios (NOM-005)', activa: true },
     ];
     // 11-nov-2026: Gestoría sale de Operaciones — la pantalla de entrada es su calendario (gestoria-agenda.js).
     let _seccionActual = 'agenda';
@@ -65,6 +66,7 @@
         reloj:      '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>',
         calendario: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>',
         cerrar:     '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
+        normativa:  '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 22V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v17"/><path d="M2 22h14"/><path d="M15 9h2a2 2 0 0 1 2 2v6a1.5 1.5 0 0 0 3 0V8l-3-3"/><rect x="6" y="6" width="6" height="5"/></svg>',
         certificado:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="6"/><path d="M8.5 13.5 6 22l6-3 6 3-2.5-8.5"/></svg>',
         libro:      '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>',
     };
@@ -5317,7 +5319,7 @@
             <div class="gs-rail-divisor"></div>
             ${SECCIONES_GESTORIA.map(s => `
                 <button class="gs-rail-btn${_seccionActual === s.id ? ' activo' : ''}" data-seccion="${s.id}" ${s.activa ? '' : 'disabled'}>
-                    ${s.id === 'sasisopa' ? ICONO.carpeta : s.id === 'sgm' ? ICONO.graduacion : s.id === 'bitacoras' ? ICONO.reloj : s.id === 'manuales' ? ICONO.libro : ICONO.certificado}
+                    ${s.id === 'sasisopa' ? ICONO.carpeta : s.id === 'sgm' ? ICONO.graduacion : s.id === 'bitacoras' ? ICONO.reloj : s.id === 'manuales' ? ICONO.libro : s.id === 'normativa' ? ICONO.normativa : ICONO.certificado}
                     <span class="gs-rail-tooltip">${s.titulo}${s.activa ? '' : ' (próximamente)'}</span>
                 </button>`).join('')}
             <div class="gs-rail-divisor"></div>
@@ -5407,6 +5409,12 @@
 
         if (_seccionActual === 'certificado') {
             renderCertificadoTecnolab(cont);
+            return;
+        }
+        // Normativa de dispensarios (dic-2026): guía NOM-005 / PROFECO embebida.
+        if (_seccionActual === 'normativa') {
+            cont.innerHTML = `<div class="gs-shell">${renderRail()}<div class="gs-content" style="padding:16px;"><iframe src="dispensarios-nom.html" title="Normativa de dispensarios" loading="lazy" style="width:100%;height:calc(100vh - 140px);min-height:600px;border:1px solid #e2e8f0;border-radius:12px;background:#fff;"></iframe></div></div>`;
+            bindRail(cont);
             return;
         }
         if (_seccionActual === 'agenda') {

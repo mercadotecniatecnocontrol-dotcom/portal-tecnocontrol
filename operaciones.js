@@ -2566,6 +2566,7 @@
     };
 
     const NAV_ICONS = {
+        normativa: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 22V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v17"/><path d="M2 22h14"/><path d="M15 9h2a2 2 0 0 1 2 2v6a1.5 1.5 0 0 0 3 0V8l-3-3"/><rect x="6" y="6" width="6" height="5"/></svg>',
         garantias: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>',
         accesos: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
         permisos: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="m9 16 2 2 4-4"/></svg>',
@@ -2605,8 +2606,8 @@
         const items = ["calendario:Calendario", "vehiculos:Vehículos", "resumen:Resumen", "dashboard:Herramientas", "guardias:Guardias", "tecnicos:Técnicos", "servicios:Servicios",
             "folios:Folios", "revision:Revisión de cierres", "derivados:Trabajos derivados", "extras:Extraordinarios semanales", "tableros:Tableros semanales", "comparativa:ServiceNow / Fractal", "connecteam:Pólizas Connecteam", "pendientes:Pendientes y causas", "herrsol:Pedidos de herramienta", "material:Material de servicios", "reportesapp:Pólizas y reportes (app)", "estaciones:Estaciones por plaza", "gestionados:Gestionados y cancelados", "clientes:Clientes",
             ...(opsPuedeHacer("autorizar_material") ? ["solicitudes:Solicitudes"] : []),
-            "vencimientos:Vencimientos", "garantias:Garantías", "viaticos:Viáticos", ...(opsComVer() ? ["comisiones:Comisiones"] : []), ...(opsRemVer() ? ["remisionados:Servicios remisionados"] : []), "externos:Externos", "permisos:Permisos", "alertas:Alertas", "movimientos:Movimientos"]
-            .filter(t => { const id = t.split(":")[0]; if (opsAccLimitado() && id !== "calendario") return false; if (id === "comisiones") return opsComVer(); if (id === "remisionados") return opsRemVer(); return opsAccPuedeVer(id === "gestionados" || id === "vehiculos" ? "calendario" : id === "material" ? "dashboard" : (id === "reportesapp" || id === "estaciones" || id === "revision" || id === "derivados" || id === "pendientes" || id === "herrsol" || id === "extras" || id === "comparativa" || id === "gestoria" || id === "tableros" || id === "connecteam") ? "folios" : id); })
+            "vencimientos:Vencimientos", "normativa:Normativa dispensarios", "garantias:Garantías", "viaticos:Viáticos", ...(opsComVer() ? ["comisiones:Comisiones"] : []), ...(opsRemVer() ? ["remisionados:Servicios remisionados"] : []), "externos:Externos", "permisos:Permisos", "alertas:Alertas", "movimientos:Movimientos"]
+            .filter(t => { const id = t.split(":")[0]; if (opsAccLimitado() && id !== "calendario") return false; if (id === "comisiones") return opsComVer(); if (id === "remisionados") return opsRemVer(); if (id === "normativa") return true; return opsAccPuedeVer(id === "gestionados" || id === "vehiculos" ? "calendario" : id === "material" ? "dashboard" : (id === "reportesapp" || id === "estaciones" || id === "revision" || id === "derivados" || id === "pendientes" || id === "herrsol" || id === "extras" || id === "comparativa" || id === "gestoria" || id === "tableros" || id === "connecteam") ? "folios" : id); })
             .concat(opsAccEsAdminPortal() || opsPuedeHacer("admin_operaciones") ? ["accesos:Control de acceso"] : []);
         return `
         <div style="position:fixed;inset:0;z-index:99997;background:#f1f5f9;font-family:'Inter',sans-serif;display:flex;flex-direction:column;">
@@ -2642,7 +2643,7 @@
 
     window.opsCambiarTab = function (tab) {
         if (tab === "accesos" && !(opsAccEsAdminPortal() || opsPuedeHacer("admin_operaciones"))) tab = "calendario";
-        if (tab !== "accesos" && !(tab === "remisionados" ? opsRemVer() : opsAccPuedeVer(tab))) {
+        if (tab !== "accesos" && tab !== "normativa" && !(tab === "remisionados" ? opsRemVer() : opsAccPuedeVer(tab))) {
             const primera = OPS_ACC_SECCIONES.map(x => x[0]).find(s => opsAccPuedeVer(s) && document.getElementById("ops-tab-" + s));
             if (!primera) { const c = document.getElementById("ops-tab-content"); if (c) c.innerHTML = `<div style="padding:30px;color:#64748b;font-size:13px;">Tu usuario no tiene secciones visibles en Operaciones. Pide acceso a un administrador.</div>`; return; }
             tab = primera;
@@ -2686,7 +2687,14 @@
         else if (tab === "vencimientos") opsRenderVencimientos();
         else if (tab === "accesos") opsRenderAccesos();
         else if (tab === "garantias") opsRenderGarantias();
+        else if (tab === "normativa") opsRenderNormativa();
     };
+
+    // Normativa de dispensarios (dic-2026): guía NOM-005 / PROFECO, consulta para todo Operaciones.
+    function opsRenderNormativa() {
+        const c = document.getElementById("ops-tab-content");
+        if (c) c.innerHTML = '<iframe src="dispensarios-nom.html" title="Normativa de dispensarios" loading="lazy" style="width:100%;height:calc(100vh - 140px);min-height:600px;border:1px solid #e2e8f0;border-radius:12px;background:#fff;"></iframe>';
+    }
 
     // ── Suscripciones en tiempo real ──────────────────────────────
     async function opsSuscribirTodo() {

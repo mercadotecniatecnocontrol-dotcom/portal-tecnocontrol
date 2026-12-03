@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dispensarios y NOM-005 | Portal Tecnocontrol</title>
+<style>
+:root{--navy:#1D2E73;--red:#E7402B;--bg:#F4F6FB;--card:#fff;--txt:#1b2233;--mut:#5d6680;--line:#dfe3ee;--ok:#1f8a4c;--warn:#c77700}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--txt);font-size:15px;line-height:1.5}
+header{background:var(--navy);color:#fff;padding:18px 16px}
+header h1{margin:0;font-size:20px;display:flex;align-items:center;gap:10px}
+header p{margin:4px 0 0;opacity:.85;font-size:13px}
+.wrap{max-width:1100px;margin:0 auto;padding:0 16px}
+nav.tabs{background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+nav.tabs .wrap{display:flex;gap:4px;overflow-x:auto}
+nav.tabs button{border:0;background:none;padding:12px 14px;font-size:14px;color:var(--mut);cursor:pointer;border-bottom:3px solid transparent;white-space:nowrap;display:flex;align-items:center;gap:6px}
+nav.tabs button.on{color:var(--navy);border-bottom-color:var(--red);font-weight:600}
+main{padding:18px 0 40px}
+section{display:none}section.on{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:14px}
+h2{font-size:18px;color:var(--navy);margin:0 0 8px}
+h3{font-size:15px;color:var(--navy);margin:14px 0 6px}
+.lead{color:var(--mut);margin:0 0 10px}
+.tbl{width:100%;overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:#eef1f8;color:var(--navy);font-weight:600;white-space:nowrap}
+code,.mono{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;word-break:break-all}
+.badge{display:inline-block;padding:2px 8px;border-radius:20px;font-size:12px;font-weight:600}
+.b-g{background:#eef1f8;color:var(--navy)}.b-w{background:#fdecea;color:var(--red)}.b-ok{background:#e5f5ec;color:var(--ok)}.b-x{background:#fdecea;color:var(--red)}
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+input[type=search],input[type=text],select{padding:9px 10px;border:1px solid var(--line);border-radius:8px;font-size:14px;min-width:220px;flex:1}
+.btn{background:var(--navy);color:#fff;border:0;border-radius:8px;padding:9px 14px;cursor:pointer;font-size:14px;display:inline-flex;gap:6px;align-items:center}
+.btn.sec{background:#fff;color:var(--navy);border:1px solid var(--navy)}
+.empty{text-align:center;color:var(--mut);padding:24px}
+.steps li{margin-bottom:6px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.chk label{display:flex;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.chk input{margin-top:4px;width:18px;height:18px;flex:none}
+.res{margin-top:10px;padding:10px;border-radius:8px}
+.note{font-size:12.5px;color:var(--mut)}
+svg.i{width:18px;height:18px;flex:none}
+.pager{display:flex;gap:6px;justify-content:flex-end;margin-top:8px}
+.pager button{border:1px solid var(--line);background:#fff;border-radius:6px;padding:4px 10px;cursor:pointer}
+.pager button.on{background:var(--navy);color:#fff}
+@media print{nav.tabs,.tools,.btn{display:none}section{display:block!important}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<h1><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 22V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v17"/><path d="M3 22h12"/><path d="M15 9h2a2 2 0 0 1 2 2v6a1.5 1.5 0 0 0 3 0V8l-3-3"/><rect x="6" y="6" width="6" height="5"/></svg>Dispensarios Wayne y Gilbarco · NOM-005 / PROFECO</h1>
+<p>Guía de consulta para Operaciones, Mercadotecnia y todo el portal. Fuente: memorias técnicas Gilbarco Rev. T (ene-2021) e informes CENAM 2017–2021.</p>
+</div></header>
+
+<nav class="tabs"><div class="wrap" id="tabs">
+<button data-t="norma" class="on" title="Qué pide la ley y quién la revisa"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v18M5 7l7-4 7 4M3 13l2-6 2 6a2 2 0 0 1-4 0zM17 13l2-6 2 6a2 2 0 0 1-4 0z"/></svg>Normativa</button>
+<button data-t="modelos" title="Buscar un dispensario por marca, familia o modelo"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/></svg>Modelos</button>
+<button data-t="gilbarco" title="Datos técnicos Gilbarco Encore 500/500S"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>Gilbarco</button>
+<button data-t="wayne" title="Datos técnicos Wayne Helix y Ovation"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12h16M12 4v16"/><circle cx="12" cy="12" r="9"/></svg>Wayne</button>
+<button data-t="md5" title="Comparar el MD5 que descargaste contra los aprobados"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/><path d="M9 12l2 2 4-4"/></svg>Software y MD5</button>
+<button data-t="check" title="Revisión antes de una visita de PROFECO"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8l2 2 4-4M8 15h8"/></svg>Checklist PROFECO</button>
+<button data-t="mkt" title="Qué se puede decir en publicidad"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11v2a1 1 0 0 0 1 1h3l5 4V6L7 10H4a1 1 0 0 0-1 1zM16 8a5 5 0 0 1 0 8"/></svg>Mercadotecnia</button>
+</div></nav>
+
+<main class="wrap">
+
+<section id="norma" class="on">
+<div class="card">
+<h2>¿Qué es esto?</h2>
+<p class="lead">Un dispensario sólo puede vender combustible si es igual al modelo que el gobierno aprobó. Si algo no coincide (software, tarjetas, sellos), PROFECO lo puede inmovilizar.</p>
+<div class="grid2">
+<div><h3>Las normas</h3><ul>
+<li><b>NOM-005-SCFI-2017:</b> dispensarios de gasolina y otros combustibles líquidos hasta 250 L/min.</li>
+<li><b>NOM-185-SCFI-2017:</b> software y bitácora de eventos.</li></ul></div>
+<div><h3>Quién hace qué</h3><ol class="steps">
+<li><b>Fabricante:</b> entrega la memoria técnica del modelo.</li>
+<li><b>CENAM:</b> prueba el prototipo y emite el informe CNM-IV-100-xxx (CONFORME).</li>
+<li><b>DGN (Economía):</b> emite la aprobación del modelo.</li>
+<li><b>PROFECO:</b> verifica en la gasolinera que el equipo sea igual al aprobado.</li></ol></div>
+</div>
+<h3>Lo que más se revisa</h3>
+<ul>
+<li>Pantalla con resolución de 0.01 L (o menor) y centavos exactos.</li>
+<li>Factor de calibración capaz de detectar cambios de 20 mL o menos.</li>
+<li>El despacho se corta solo después de máximo 80 s sin flujo.</li>
+<li>Versión de software visible en pantalla y comprobable con MD5.</li>
+<li>Bitácora: calibración (CALI), cambio de precio (CAMP), apertura de puerta (APPU), acceso a programación (ACMO), cambio de fecha/hora (CAMF) y actualización (ACTU).</li>
+<li>Interruptor de calibración sellado, con cerrojo que no permita puentearlo.</li>
+</ul>
+</div>
+</section>
+
+<section id="modelos">
+<div class="card">
+<h2>Catálogo de modelos aprobados</h2>
+<p class="lead">Escribe marca, familia, modelo, serie o número de informe.</p>
+<div class="tools">
+<input type="search" id="qMod" placeholder="Buscar (ej. Helix, NP3, 55405D)" title="Busca en todas las columnas">
+<select id="fMarca" title="Filtrar por marca"><option value="">Todas las marcas</option><option>Gilbarco</option><option>Wayne</option></select>
+</div>
+<div class="tbl"><table><thead><tr><th>Marca</th><th>Familia</th><th>Modelo</th><th>Flujo (L/min)</th><th>Medidor / pulsador</th><th>Documento</th></tr></thead><tbody id="tMod"></tbody></table></div>
+<div class="pager" id="pMod"></div>
+</div>
+</section>
+
+<section id="gilbarco">
+<div class="card">
+<h2>Gilbarco Encore 500 / 500S</h2>
+<p class="lead">NAX = multimanguera para gasolina y diésel. NPX = ultra alto flujo, principalmente diésel. Comparten electrónica y software.</p>
+<div class="tbl"><table>
+<thead><tr><th>Concepto</th><th>NAX</th><th>NPX</th></tr></thead><tbody>
+<tr><td>Modelos</td><td>NA0, NA1, NA2</td><td>NP3 Maestro, NP4 Combo, NP5 Satélite, NP6, NP8</td></tr>
+<tr><td>Flujo</td><td>6 a 45 L/min por manguera</td><td>22.5 a 112 L/min por manguera; 225 sólo en simultáneo Maestro-Satélite</td></tr>
+<tr><td>Medidor</td><td>Gilbarco C+ T19976-G3 (pistón)</td><td>Liquid Controls M-5-1 P9635 (rotor)</td></tr>
+<tr><td>Pulsador</td><td>Combinado efecto Hall, factor 1/1044</td><td>Óptico T18350-G1, disco 25 ranuras, factor 1/509</td></tr>
+<tr><td>Pulsos por 20 L (mín / nom / máx)</td><td>5,320 / 5,516 / 5,680</td><td>2,580 / 2,689 / 2,780</td></tr>
+<tr><td>Flujo máx. recomendado (CM 80)</td><td>40 L/min</td><td>98 L/min</td></tr>
+<tr><td>Válvula</td><td>Proporcional PFCV, 10–18 VDC</td><td>Dos etapas, 110 VAC</td></tr>
+</tbody></table></div>
+<h3>Ver versiones en pantalla</h3>
+<p>Presiona ENTER varias veces seguidas en el teclado de programación: 4 = Nodo de Bomba (P2), 5 = Boot Loader (P3), 6 = Nodo de Puerta A (P4), 7 = Nodo de Puerta B (P5).</p>
+<h3>Calibración electrónica (E-cal), en palabras simples</h3>
+<ol class="steps">
+<li>Pasa el interruptor de seguridad a Calibración (queda registrado en la bitácora).</li>
+<li>Si se actualizó el software o se cambió el Nodo de Bomba, empieza de cero: unidad en 0 y luego en 2 (litros).</li>
+<li>Jarra patrón de 20 L y flujo máximo según la tabla.</li>
+<li>Calibra cada medidor por separado. Primera vez: dentro de ±1 %. Recalibración: dentro de ±0.5 %.</li>
+<li>Regresa el interruptor a Normal y coloca el sello.</li>
+</ol>
+<p class="note">Los PIN y códigos de comando están en la guía técnica interna de Operaciones, no en esta página.</p>
+<h3>Etiqueta y número de serie</h3>
+<ul>
+<li>Etiqueta en la columna lateral interna derecha, viendo de frente la cara 1.</li>
+<li>Desde enero 2018: 2 letras + 8 dígitos (ej. EN 12345678).</li>
+<li>Código de fecha: letra de mes (A=enero … M=diciembre) y letra de año (A=2012 … R=2026).</li>
+</ul>
+</div>
+</section>
+
+<section id="wayne">
+<div class="card">
+<h2>Wayne Helix / Ovation</h2>
+<p class="lead">Fabricante: Wayne Fueling Systems LLC (Austin, Texas). Todos los informes CENAM con resultado CONFORME.</p>
+<h3>Medidores y pulsadores</h3>
+<ul>
+<li><b>iMeter2 DM2-2:</b> pistón. Pulsador WIP de efecto Hall (sin disco): wip1 WM001682-0008 o wip2 WM001682-0012.</li>
+<li><b>Xflo:</b> pulsador XWIP WM019142-0004.</li>
+<li><b>UHC (alto flujo):</b> Liquid Controls con pulsador PPM de disco de 25 ranuras.</li>
+</ul>
+<h3>Dónde se lee el software</h3>
+<p>Puerto RS232 “J26 PC” de la tarjeta Computador iGem WU018951-0001, con el programa DataTerm 4.5. La versión 78 está aprobada para toda la familia Helix.</p>
+<h3>Bitácora</h3>
+<div class="tbl"><table><thead><tr><th>Evento NOM</th><th>Cómo aparece en Wayne</th><th>Qué significa</th></tr></thead><tbody>
+<tr><td><span class="badge b-g">CALI</span></td><td class="mono">CALI aammdd hhmm meter: M calibration adjustment</td><td>Se calibró un medidor</td></tr>
+<tr><td><span class="badge b-g">CAMP</span></td><td class="mono">UPC aammdd hhmm FL.P Value</td><td>Cambio de precio</td></tr>
+<tr><td><span class="badge b-g">APPU</span></td><td class="mono">APPU aammdd hhmm Open / Closed</td><td>Se abrió o cerró la puerta</td></tr>
+<tr><td><span class="badge b-g">ACMO</span></td><td class="mono">ACMO aammdd hhmm</td><td>Entraron a programación</td></tr>
+<tr><td><span class="badge b-g">CAMF</span></td><td class="mono">CAMF aammdd hhmm Year / Month Day / Hour Minute</td><td>Cambio de fecha u hora</td></tr>
+<tr><td><span class="badge b-g">ACTU</span></td><td class="mono">ACTU aammdd hhmm 78.00</td><td>Se actualizó el software</td></tr>
+<tr><td><span class="badge b-w">Extra</span></td><td class="mono">METER ACCESS / METER DEVICE X/X</td><td>Acceso al pulsador y versión de cada pulsador</td></tr>
+</tbody></table></div>
+<h3>Sellado</h3>
+<ul><li>Interruptor de modo de ajuste con cerrojo protector y marchamo.</li><li>Puerto J2 de las tarjetas de pantalla con sello mecánico.</li></ul>
+</div>
+</section>
+
+<section id="md5">
+<div class="card">
+<h2>Comparar MD5</h2>
+<p class="lead">Pega el MD5 que obtuviste al descargar el software. Te digo si está aprobado y a qué equipo pertenece.</p>
+<div class="tools">
+<input type="text" id="qHash" placeholder="Pega aquí el MD5 (32 caracteres)" title="No importan mayúsculas ni espacios">
+<button class="btn" id="bHash" title="Comparar contra la lista aprobada"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-5-5"/></svg>Comparar</button>
+</div>
+<div id="rHash"></div>
+</div>
+<div class="card">
+<h2>Software aprobado</h2>
+<div class="tools"><input type="search" id="qSw" placeholder="Buscar por marca, archivo o versión" title="Busca en todas las columnas"></div>
+<div class="tbl"><table><thead><tr><th>Marca</th><th>Software</th><th>Versión</th><th>Dónde vive</th><th>MD5</th></tr></thead><tbody id="tSw"></tbody></table></div>
+<p class="note">MD5 de Wayne tomados de informes CENAM escaneados. Confirmar contra el PDF original antes de una verificación oficial.</p>
+</div>
+</section>
+
+<section id="check">
+<div class="card">
+<h2>Checklist antes de una visita de PROFECO</h2>
+<p class="lead">Marca cada punto. Si uno no se cumple, avisa a Operaciones antes de la visita.</p>
+<div class="chk" id="lChk"></div>
+<div id="rChk" class="res"></div>
+<div class="tools" style="margin-top:12px">
+<button class="btn sec" id="bReset" title="Desmarcar todo"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/></svg>Reiniciar</button>
+<button class="btn" onclick="window.print()" title="Imprimir o guardar en PDF"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9V3h12v6M6 18H4v-7h16v7h-2M6 14h12v7H6z"/></svg>Imprimir</button>
+</div>
+</div>
+</section>
+
+<section id="mkt">
+<div class="card">
+<h2>Mercadotecnia: qué sí y qué no</h2>
+<div class="grid2">
+<div><h3><span class="badge b-ok">Sí se puede decir</span></h3><ul>
+<li>Equipos Gilbarco Encore 500/500S y Wayne Helix con informe CENAM conforme a la NOM-005-SCFI-2017.</li>
+<li>Rangos de flujo por modelo (pestaña Modelos).</li>
+<li>Calibración electrónica sin ajustes mecánicos y bitácora de auditoría.</li>
+<li>Revisión previa a PROFECO con checklist propio.</li></ul></div>
+<div><h3><span class="badge b-x">No se debe</span></h3><ul>
+<li>Prometer flujos mayores a los aprobados (ej. 225 L/min en NPX con una sola manguera).</li>
+<li>Usar logos de CENAM o PROFECO como si avalaran a Tecnocontrol.</li>
+<li>Publicar PIN, MD5 o procedimientos de calibración.</li></ul></div>
+</div>
+</div>
+</section>
+
+</main>
+
+<script>
+(function(){
+var MOD=[
+['Gilbarco','Encore 500/500S NAX','NA0 (1 producto, 2 mangueras)','6–45','C+ T19976-G3 / Hall 1/1044','Memoria técnica NAX Rev. T'],
+['Gilbarco','Encore 500/500S NAX','NA1 (2 productos, 4 mangueras)','6–45','C+ T19976-G3 / Hall 1/1044','Memoria técnica NAX Rev. T'],
+['Gilbarco','Encore 500/500S NAX','NA2 (3 productos, 6 mangueras)','6–45','C+ T19976-G3 / Hall 1/1044','Memoria técnica NAX Rev. T'],
+['Gilbarco','Encore 500/500S NPX','NP3 Maestro','22.5–112 (225 simultáneo)','Liquid Controls M-5-1 / óptico 1/509','Memoria técnica NPX Rev. T'],
+['Gilbarco','Encore 500/500S NPX','NP4 Combo','22.5–112','Liquid Controls M-5-1 / óptico 1/509','Memoria técnica NPX Rev. T'],
+['Gilbarco','Encore 500/500S NPX','NP5 Satélite','22.5–112 (225 simultáneo)','Liquid Controls M-5-1 / óptico 1/509','Memoria técnica NPX Rev. T'],
+['Gilbarco','Encore 500/500S NPX','NP6 / NP8 lado sencillo','22.5–112','Liquid Controls M-5-1 / óptico 1/509','Memoria técnica NPX Rev. T'],
+['Wayne','Helix','H(W/LU)33-33RV · serie 19263D','1.1–72','Pistón / WIP','CNM-IV-100-008/2017'],
+['Wayne','Helix','H(W/LU)33-33RV · serie 71972D','6–60','DM2-2 wip1 y Xflo XWIP','CNM-IV-100-015/2019'],
+['Wayne','Helix 6000','C(NH/LM)33-33R · serie 40-1009659','6–60','DM2-2 wip2','CNM-IV-100-026/2019, 006/2020, 005/2021'],
+['Wayne','Helix HDR','H(W/LU)33-33RV · serie 55405D','6–60','DM2-2 wip2 y Xflo XWIP','CNM-IV-100-016/2019, 004/2020, 002/2021'],
+['Wayne','Helix HDR UHC','H(N/LU)11-21JRY · serie 55386D','23–227','Liquid Controls / PPM','CNM-IV-100-005/2020, 004/2021'],
+['Wayne','Helix UHC','H(N/LU)11-21JRY · serie 54902D','23–227','Liquid Controls / PPM','CNM-IV-100-018/2019'],
+['Wayne','Ovation 2','R22/2227D0/2FJS/F · serie 72025D','3.8–38','DM2-2 wip1','CNM-IV-100-017/2019']
+];
+var SW=[
+['Gilbarco','Aplicación Nodo de Bomba (CRC 956C)','P04060','Nodo de Bomba','3F3C5CC7FB0F90350D42A28EBEEA36C7'],
+['Gilbarco','Aplicación Nodo de Bomba (CRC 45b4)','P04058','Nodo de Bomba','B1CF1FFA4E546DCDD262181F72006661'],
+['Gilbarco','Boot Loader','10305','Nodo de Bomba','8A21291125AE1B4DD281B3E53EF550FC'],
+['Gilbarco','Aplicación Nodo de Puerta (CRC 257F)','003005','Nodo de Puerta','772CD2192758CDDCC29D286B320EAFA7'],
+['Gilbarco','Laptop Tool','v03.1.11','Laptop','A9A04FA45D16CB640AB2F4B12D303517'],
+['Wayne','iGem.bin','78.00','Tarjeta Computador iGem','BE46CD32C8AFE5559644CCE632AADFE0'],
+['Wayne','SaleVolSide1/2.bin','1.53','Pantalla de ventas','4A5C6693E8EDA00EDB7360C22C4365FA'],
+['Wayne','UnitPriceSide1/2.bin','1.53','Pantalla de precios','245EE9DEC6D697E99F144592B11F9F88'],
+['Wayne','MeterX_Y.bin','2.01','Pulsador PPM (UHC)','2B627D3C7646B82C04E041E28C3F0621'],
+['Wayne','MeterX_Y.bin','2.08','Pulsador XWIP (Xflo)','E9493E63F6F26F9DB7061CC68130441A'],
+['Wayne','MeterX_Y.bin','2.13','Pulsador wip2 (DM2-2)','2B10A657517169053572C1B075B9AD92'],
+['Wayne','MeterX_Y.bin','2.14','Pulsador wip1 (DM2-2)','882EAB5FFCFEA433DCD50E82F2417C5A'],
+['Wayne','DataTerm.exe','4.5','Laptop','1FCE666234AB1DBA7F7B0661650CB10B']
+];
+var CHK=['Marca, familia, modelo y serie de la etiqueta coinciden con la aprobación.',
+'La versión de software en pantalla está en la lista aprobada.',
+'El MD5 del software descargado coincide (pestaña Software y MD5).',
+'Las tarjetas instaladas son números de parte de la memoria técnica.',
+'Interruptor de calibración en Normal, con cerrojo y sello intactos.',
+'Sellos de medidores y puertos de programación completos.',
+'La bitácora se descarga y no tiene calibraciones o accesos sin explicar.',
+'Error de medición dentro de tolerancia con jarra patrón de 20 L.',
+'La pantalla muestra litros con 2 decimales o más y centavos exactos.',
+'El despacho se corta solo en 80 s o menos sin flujo.',
+'Pistolas, mangueras y breakaways son de los modelos listados.',
+'Al terminar: laptop desconectada, despacho de prueba y hallazgos anotados.'];
+
+function $(i){return document.getElementById(i)}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function srt(a){return a.slice().sort(function(x,y){return (x[0]+x[1]+x[2]).localeCompare(y[0]+y[1]+y[2],'es')})}
+function badge(m){return '<span class="badge '+(m==='Wayne'?'b-w':'b-g')+'">'+m+'</span>'}
+
+document.querySelectorAll('#tabs button').forEach(function(b){b.onclick=function(){
+document.querySelectorAll('#tabs button').forEach(function(x){x.classList.toggle('on',x===b)});
+document.querySelectorAll('main section').forEach(function(s){s.classList.toggle('on',s.id===b.dataset.t)});}});
+
+var pg=1,PER=8;
+function drawMod(){var q=$('qMod').value.toLowerCase(),m=$('fMarca').value;
+var r=srt(MOD).filter(function(x){return (!m||x[0]===m)&&x.join(' ').toLowerCase().indexOf(q)>-1});
+var pages=Math.max(1,Math.ceil(r.length/PER));if(pg>pages)pg=pages;
+$('tMod').innerHTML=r.length?r.slice((pg-1)*PER,pg*PER).map(function(x){return '<tr><td>'+badge(x[0])+'</td><td>'+esc(x[1])+'</td><td>'+esc(x[2])+'</td><td>'+esc(x[3])+'</td><td>'+esc(x[4])+'</td><td>'+esc(x[5])+'</td></tr>'}).join(''):'<tr><td colspan="6" class="empty">No hay modelos con esa búsqueda.</td></tr>';
+var h='';for(var i=1;i<=pages;i++)h+='<button class="'+(i===pg?'on':'')+'" data-p="'+i+'">'+i+'</button>';
+$('pMod').innerHTML=pages>1?h:'';
+$('pMod').querySelectorAll('button').forEach(function(b){b.onclick=function(){pg=+b.dataset.p;drawMod()}});}
+$('qMod').oninput=function(){pg=1;drawMod()};$('fMarca').onchange=function(){pg=1;drawMod()};
+
+function drawSw(){var q=$('qSw').value.toLowerCase();
+var r=srt(SW).filter(function(x){return x.join(' ').toLowerCase().indexOf(q)>-1});
+$('tSw').innerHTML=r.length?r.map(function(x){return '<tr><td>'+badge(x[0])+'</td><td>'+esc(x[1])+'</td><td>'+esc(x[2])+'</td><td>'+esc(x[3])+'</td><td class="mono">'+x[4]+'</td></tr>'}).join(''):'<tr><td colspan="5" class="empty">No hay software con esa búsqueda.</td></tr>';}
+$('qSw').oninput=drawSw;
+
+$('bHash').onclick=function(){var h=$('qHash').value.replace(/\s/g,'').toUpperCase(),o=$('rHash');
+if(!/^[0-9A-F]{32}$/.test(h)){o.innerHTML='<div class="res" style="background:#fff4e0;color:var(--warn)">Un MD5 tiene 32 caracteres (números y letras de la A a la F). Revisa que esté completo.</div>';return}
+var f=SW.filter(function(x){return x[4]===h});
+o.innerHTML=f.length?'<div class="res" style="background:#e5f5ec;color:var(--ok)"><b>Aprobado.</b> '+f.map(function(x){return esc(x[0]+' · '+x[1]+' versión '+x[2]+' ('+x[3]+')')}).join('<br>')+'</div>':'<div class="res" style="background:#fdecea;color:var(--red)"><b>No coincide con ningún software aprobado.</b> No pongas el equipo a vender; avisa a Operaciones.</div>';};
+$('qHash').onkeydown=function(e){if(e.key==='Enter')$('bHash').click()};
+
+function drawChk(){$('lChk').innerHTML=CHK.map(function(t,i){return '<label><input type="checkbox" data-i="'+i+'"><span>'+esc(t)+'</span></label>'}).join('');
+$('lChk').querySelectorAll('input').forEach(function(c){c.onchange=sumChk});sumChk();}
+function sumChk(){var n=$('lChk').querySelectorAll('input:checked').length,t=CHK.length,o=$('rChk');
+o.style.background=n===t?'#e5f5ec':'#eef1f8';o.style.color=n===t?'var(--ok)':'var(--navy)';
+o.innerHTML=n===t?'<b>Listo:</b> los '+t+' puntos se cumplen.':'<b>'+n+' de '+t+'</b> puntos revisados.';}
+$('bReset').onclick=drawChk;
+
+drawMod();drawSw();drawChk();
+})();
+</script>
+</body>
+</html>
