@@ -23,6 +23,7 @@
     <script src="supabase-cliente.js?v=1"></script>
     <!-- Paso 1 migración: actividades, calendario y notificaciones en Supabase (va antes de todo el código del portal) -->
     <script src="portal-supabase.js?v=6"></script>
+    <script src="dashboard-real.js?v=1"></script>
     <!-- Puente Firestore→Supabase (Operaciones, Marketing…): cargado una sola vez para todo el portal -->
     <script src="operaciones-supabase.js?v=ops8"></script>
     <script src="sesion-supabase.js?v=2"></script>
@@ -3821,6 +3822,11 @@ function renderDashboard(){
     const _misAreas = (typeof GRUPOS_VISIBILIDAD !== 'undefined' && _miDepto && !esAdminTotal(_yo))
         ? (GRUPOS_VISIBILIDAD[_miDepto] || [_miDepto])
         : null; // null = ver todo
+    // 2-dic-2026: el Dashboard ya no cuenta actividades — mide el trabajo real de cada área (dashboard-real.js)
+    if(typeof window.dashRealRender === 'function'){
+        window.dashRealRender({ misAreas: _misAreas, deptos: DEPTOS, icons: ICONS, colores: COLORES });
+        return;
+    }
     const localDBVisible = _misAreas
         ? localDB.filter(r => _misAreas.includes(r.area) || r.responsable===_yo || r.encargado===_yo)
         : localDB;
