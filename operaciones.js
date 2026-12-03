@@ -18247,6 +18247,10 @@
     async function opsComDesdeCierres(folios) {
         const cand = (folios || []).filter(f => f && !f.cancelado && f.fechaSolucion && (f.revisionCierre || {}).estatus === "revisado" && !(f.comisiones || []).length);
         if (!cand.length) return 0;
+        // 02-dic-2026: candado anti-duplicados. Si la base no le deja LEER comisiones a este usuario,
+        // no puede saber cuáles ya existen → no crea nada (antes se duplicaban sin fin).
+        if (!(await opsComPuedeLeer())) { console.warn("[comisiones] este usuario no puede leer ops_comisiones; no se crean desde cierres"); return 0; }
+        if (cand.length > 400) { console.warn("[comisiones] demasiados cierres de golpe (" + cand.length + "); no se crean"); return 0; }
         const sb = await opsSbCom();
         const ya = new Set();
         for (let i = 0; i < cand.length; i += 100) {
@@ -18285,17 +18289,29 @@
         return filas.length;
     }
     window.opsComDesdeCierres = opsComDesdeCierres;
+    // ¿La base le deja leer comisiones a este usuario? (si no, cualquier revisión de duplicados sale vacía)
+    let opsComLecturaOk = null;
+    async function opsComPuedeLeer() {
+        if (opsComLecturaOk !== null) return opsComLecturaOk;
+        try { const sb = await opsSbCom(); const r = await sb.from("ops_comisiones").select("id", { count: "exact", head: true }); opsComLecturaOk = !r.error && (r.count || 0) > 0; }
+        catch (e) { opsComLecturaOk = false; }
+        return opsComLecturaOk;
+    }
     // Al abrir el panel: barre los cierres DONE del periodo que todavía no tengan comisión.
+    // Una sola vez por periodo y sesión, y nunca se vuelve a llamar a sí mismo.
     let opsComBarriendo = false;
+    const opsComBarridos = new Set();
     async function opsComBarridoCierres() {
-        if (opsComBarriendo || !(opsComEdita() || opsComAutoriza())) return;
-        const s = opsComEstado(); opsComBarriendo = true;
+        const s = opsComEstado(), clave = s.desde + "|" + s.hasta;
+        if (opsComBarriendo || opsComBarridos.has(clave) || !(opsComEdita() || opsComAutoriza())) return;
+        opsComBarriendo = true; opsComBarridos.add(clave);
+        let n = 0;
         try {
             const enRango = f => { const d = String(f.fechaProgramada || "").slice(0, 10) || String(f.fechaSolucion || "").slice(0, 10); return d >= s.desde && d <= s.hasta; };
-            const n = await opsComDesdeCierres(cacheFolios.filter(enRango));
-            if (n) { opsComBarriendo = false; await opsComCargar(true); }
+            n = await opsComDesdeCierres(cacheFolios.filter(enRango));
         } catch (e) { console.warn("[comisiones barrido]", e.message || e); }
         finally { opsComBarriendo = false; }
+        if (n) { s.clave = ""; opsComCargar(true); }
     }
     async function opsComAutoPasarTerminadas() {
         if (!(opsComEdita() || opsComAutoriza())) return;
