@@ -2138,10 +2138,15 @@ const GRUPOS_AV=[
   {k:'hospedaje',t:'Hospedaje',cats:['hospedaje'],asig:s=>Number(s.hospedaje)||0,c:'#6366f1'},
   {k:'traslados',t:'Traslados',cats:['transporte','gasolina','casetas'],asig:s=>Number(s.gasolina)||0,c:'#0ea5e9'},
   {k:'otros',t:'Otros',cats:['otros'],asig:s=>Number(s.otros)||0,c:'#64748b'}];
+// Lo asignado por concepto se ajusta a lo que de verdad se depositó: comidas y hospedaje primero; la gasolina y otros
+// solo cuentan si quedó depósito para ellos (si la empresa los pagó directo, no se le piden al técnico).
+function asigDe(s,dep){ const al=Number(s.alimentos)||0, ho=Number(s.hospedaje)||0; let resto=Math.max(0,(Number(dep)||0)-al-ho);
+  const tr=Math.min(Number(s.gasolina)||0,resto); resto-=tr; const ot=Math.min(Number(s.otros)||0,resto);
+  return {comidas:al,hospedaje:ho,traslados:tr,otros:ot}; }
 const grupoDeCat=cat=>GRUPOS_AV.find(g=>g.cats.includes(cat))||GRUPOS_AV[3];
 const pctAv=(a,b)=>b>0?Math.round(a/b*1000)/10:(a>0?100:0);
 function sumarAvance(lista){ const R={dep:0,acep:0,rev:0,falta:0,n:lista.length,g:{}}; GRUPOS_AV.forEach(g=>{ R.g[g.k]={asig:0,acep:0,rev:0}; });
-  lista.forEach(s=>{ const e=estConta(s); R.dep+=e.dep; R.falta+=e.falta; GRUPOS_AV.forEach(g=>{ R.g[g.k].asig+=g.asig(s); });
+  lista.forEach(s=>{ const e=estConta(s); R.dep+=e.dep; R.falta+=e.falta; const A=asigDe(s,e.dep); GRUPOS_AV.forEach(g=>{ R.g[g.k].asig+=A[g.k]; });
     (COMPS[s.id]||[]).forEach(cp=>{ if(cp.estatus==='Rechazado') return; const g=R.g[grupoDeCat(cp.categoria).k], m=Number(cp.total)||0; if(cp.estatus==='Aceptado'){ g.acep+=m; R.acep+=m; } else { g.rev+=m; R.rev+=m; } }); });
   return R; }
 function barraAv(acep,rev,base,color,alto){ const b=base>0?base:Math.max(acep+rev,1), pa=Math.min(100,acep/b*100), pr=Math.max(0,Math.min(100-pa,rev/b*100));
@@ -2156,7 +2161,7 @@ function avanceHTML(lista,titulo,corto){ if(!lista||!lista.length) return ''; co
       '<div style="font-size:11px;color:#6b7280;margin-top:4px">'+din(comp)+' comprobado de '+din(R.dep)+' depositado'+(R.n>1?' · '+R.n+' viáticos':'')+'</div></div></div>'+
     (corto?'':'<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:6px">'+dato('Depositado',din(R.dep))+dato('Comprobado · aceptado',din(R.acep),'#15803d')+dato('Por revisar',din(R.rev),'#1d4ed8')+dato('Falta comprobar',din(R.falta),R.falta>0.5?'#b91c1c':'#15803d')+'</div>')+
     GRUPOS_AV.map(fila).join('')+
-    '<div style="font-size:10.5px;color:#9ca3af;margin-top:6px;line-height:1.45">Barra sólida = aceptado · clara = por revisar. Lo que no se compruebe se le cobra al técnico. Traslados junta taxis, Uber, autobús, gasolina y casetas; lo asignado es la gasolina de la solicitud (las casetas no se depositan).</div>';
+    '<div style="font-size:10.5px;color:#9ca3af;margin-top:6px;line-height:1.45">Barra sólida = aceptado · clara = por revisar. Lo que no se compruebe se le cobra al técnico. Traslados junta taxis, Uber, autobús, gasolina y casetas. Lo asignado por concepto es solo lo que se depositó (lo que pagó la empresa directo no se le pide al técnico).</div>';
   if(corto) return '<div style="border:1px solid #e5e7eb;border-radius:12px;padding:9px 11px;margin-bottom:8px"><div class="vp2-k">'+esc(titulo||'Avance')+'</div>'+cuerpo+'</div>';
   return '<div style="background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:14px 16px;margin:12px 0"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div style="font-size:13.5px;font-weight:800;color:#111827">'+esc(titulo||'Avance de comprobación')+'</div>'+
     '<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="vp2-btn" style="height:30px;font-size:11.5px" title="Muestra solo los viáticos que ya pasaron su fecha límite" onclick="window.__vp2C(\'ver\',\'vencido\')">Ver vencidos</button><button class="vp2-btn" style="height:30px;font-size:11.5px" title="Muestra los comprobantes que esperan tu revisión" onclick="window.__vp2C(\'ver\',\'revisar\')">Ver por revisar</button><button class="vp2-btn" style="height:30px;font-size:11.5px" title="Descarga este avance por viático y por concepto" onclick="window.__vp2ExportAvance()">'+IC.exp+' Exportar avance</button></div></div>'+cuerpo+'</div>'; }
