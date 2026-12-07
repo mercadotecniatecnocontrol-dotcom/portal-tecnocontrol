@@ -383,7 +383,7 @@
       '</div>'+
 
       '<div style="display:flex;gap:6px;margin-bottom:16px">'+
-        vistaBtn('cuentas','Cuentas por cobrar')+ vistaBtn('pedidos','Pedidos de Almacén')+ vistaBtn('encuestas','Encuesta postventa')+
+        vistaBtn('cuentas','Cuentas por cobrar')+ vistaBtn('pedidos','Pedidos de Almacén')+ vistaBtn('cierres','Cierres de servicio (Operaciones)')+ vistaBtn('encuestas','Encuesta postventa')+
       '</div>'+
 
       (vistaActual==='cuentas' ? (
@@ -406,12 +406,201 @@
         (lista.length ? renderTabla(lista) : '<p style="text-align:center;color:#94A3B8;padding:40px 0;font-size:13px">Sin cuentas en esta vista.</p>')+
       '</div>'+
       (detalleId ? renderDetalle() : '')
-      ) : vistaActual==='encuestas' ? '<div id="cb-enc"><p style="text-align:center;color:#94A3B8;padding:30px">Cargando encuestas…</p></div>' : renderVistaPedidos());
+      ) : vistaActual==='encuestas' ? '<div id="cb-enc"><p style="text-align:center;color:#94A3B8;padding:30px">Cargando encuestas…</p></div>'
+        : vistaActual==='cierres' ? '<div id="cb-cie"><p style="text-align:center;color:#94A3B8;padding:30px">Cargando cierres de Operaciones…</p></div>'
+        : renderVistaPedidos());
 
     calcularCobradoMes(mesActual);
     if(vistaActual==='cuentas' && detalleId) window.__cbCargarDetalleAsync(detalleId);
     if(vistaActual==='pedidos') cargarYRenderPedidosGlobal();
     if(vistaActual==='encuestas') encCargar();
+    if(vistaActual==='cierres') cieCargar(false);
+  }
+
+  // ══════════════ CIERRES DE SERVICIO DE OPERACIONES (7-dic-2026) ══════════════
+  // Solo lectura. Los datos y documentos los arma operaciones.js (window.opsCb*): O.S., PDF del cierre,
+  // pedido(s), remisión/factura de Aspel, cotización y cobro capturados en Revisión de cierres.
+  function cieHoy(d){ var x=d||new Date(); return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0'); }
+  var cieF = (function(){ var d=new Date(); d.setDate(d.getDate()-30); return { desde:cieHoy(d), hasta:cieHoy(), cliente:'todos', revision:'todos', aspel:'todos', q:'' }; })();
+  var cieLista = [], cieCargando = false, cieError = '', cieClave = '', cieSel = {}, cieAbierto = null, cieEvid = {};
+  var CIE_REV = { por_revisar:['Por revisar','#B45309','#FEF3C7'], en_revision:['WORKING ON IT','#1D4ED8','#DBEAFE'], revisado:['DONE','#15803D','#DCFCE7'] };
+  var ICO_PDF = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>';
+  var ICO_DESC = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>';
+  var ICO_VER = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+
+  function cieNorm(t){ return String(t||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase(); }
+  function cieCargar(forzar){
+    if(typeof window.opsCbCierres!=='function'){ cieError='El módulo de Operaciones no está cargado. Recarga la página (Ctrl+Shift+R).'; cieRender(); return; }
+    var clave = cieF.desde+'|'+cieF.hasta;
+    if(!forzar && clave===cieClave && !cieError){ cieRender(); return; }
+    if(cieCargando) return;
+    cieCargando = true; cieError = ''; cieRender();
+    window.opsCbCierres({ desde:cieF.desde, hasta:cieF.hasta, forzar:!!forzar }).then(function(l){
+      cieLista = l||[]; cieClave = clave; cieSel = {};
+    }).catch(function(e){ cieError = 'No se pudieron leer los cierres: '+(e&&e.message||e); })
+      .then(function(){ cieCargando = false; cieRender(); });
+  }
+  function cieFiltrados(){
+    var partes = cieNorm(cieF.q).split(' ').filter(Boolean);
+    return cieLista.filter(function(x){
+      if(cieF.cliente!=='todos' && x.cliente!==cieF.cliente) return false;
+      if(cieF.revision!=='todos' && x.estatus!==cieF.revision) return false;
+      if(cieF.aspel==='con_remision' && !x.remisiones.length) return false;
+      if(cieF.aspel==='sin_remision' && x.remisiones.length) return false;
+      if(cieF.aspel==='sin_factura' && (!x.remisiones.length || x.remisiones.some(function(r){ return r.factura; }))) return false;
+      if(cieF.aspel==='con_cobro' && !(x.cobro&&x.cobro.si)) return false;
+      if(!partes.length) return true;
+      var t = cieNorm([x.os,x.idCliente,x.cliente,x.razonSocial,x.estacion,x.pl,x.tecnico,x.servicio,x.cotizacion,x.plaza,
+        x.pedidos.map(function(p){return p.folio;}).join(' '), x.remisiones.map(function(r){return [r.folio,r.factura,r.oc].join(' ');}).join(' ')].join(' '));
+      return partes.every(function(p){ return t.indexOf(p)>=0; });
+    });
+  }
+  window.__cieSet = function(k,v){
+    cieF[k]=v;
+    if(k==='desde'||k==='hasta'){ cieCargar(false); return; }
+    cieRender();
+    if(k==='q'){ var i=document.getElementById('cie-q'); if(i){ i.focus(); i.setSelectionRange(i.value.length,i.value.length); } }
+  };
+  window.__cieRecargar = function(){ cieCargar(true); };
+  window.__cieSel = function(id,v){ if(v) cieSel[id]=true; else delete cieSel[id]; cieRender(); };
+  window.__cieSelTodos = function(v){ cieSel={}; if(v) cieFiltrados().forEach(function(x){ cieSel[x.id]=true; }); cieRender(); };
+  window.__ciePdf = function(id, btn){
+    var t = btn ? btn.innerHTML : ''; if(btn){ btn.disabled=true; btn.textContent='Armando…'; }
+    window.opsCbPdf(id).catch(function(e){ alert('No se pudo armar el PDF: '+(e&&e.message||e)); })
+      .then(function(){ if(btn){ btn.disabled=false; btn.innerHTML=t; } });
+  };
+  window.__cieOS = function(id, btn){
+    var t = btn ? btn.innerHTML : ''; if(btn){ btn.disabled=true; btn.textContent='Bajando…'; }
+    window.opsCbDescargarOS(id).catch(function(e){ alert('No se pudo descargar la O.S.: '+(e&&e.message||e)); })
+      .then(function(){ if(btn){ btn.disabled=false; btn.innerHTML=t; } });
+  };
+  window.__cieRemision = function(pedido, folio){ window.opsCbRemision(pedido, folio); };
+  window.__cieRemFoto = function(surtidoId){ if(window.opsRemFotos) window.opsRemFotos(surtidoId); };
+  window.__cieDetalle = function(id){
+    cieAbierto = (cieAbierto===id) ? null : id; cieRender();
+    if(cieAbierto && !cieEvid[id]){
+      cieEvid[id] = { cargando:true };
+      window.opsCbEvidencias(id).then(function(r){ cieEvid[id]=r; }).catch(function(e){ cieEvid[id]={ error:(e&&e.message||String(e)) }; }).then(cieRender);
+    }
+  };
+  window.__cieZip = function(soloSel){
+    var lista = cieFiltrados().filter(function(x){ return !soloSel || cieSel[x.id]; });
+    if(!lista.length){ alert(soloSel ? 'Selecciona al menos un servicio.' : 'No hay servicios con estos filtros.'); return; }
+    if(!confirm('Se descargará un ZIP con '+lista.length+' servicio(s): PDF del cierre, foto de la O.S. y un Resumen.csv (abre en Excel) con pedido, remisión, factura y cotización de Aspel.\n\nPuede tardar unos minutos; no cierres la pestaña. ¿Continuar?')) return;
+    window.opsCbZip(lista.map(function(x){ return x.id; }), lista, 'Cierres_'+cieF.desde+'_al_'+cieF.hasta)
+      .catch(function(e){ alert('No se pudo armar el ZIP: '+(e&&e.message||e)); });
+  };
+  window.__cieExcel = function(){
+    var lista = cieFiltrados(); if(!lista.length){ alert('No hay servicios con estos filtros.'); return; }
+    var filas = lista.map(function(x){ return {
+      'Fecha de cierre':x.cierre.slice(0,10), 'O.S.':x.os, 'ID folio del cliente':x.idCliente, 'Cliente':x.cliente, 'Razón social':x.razonSocial,
+      'Estación':x.estacion, 'PL':x.pl, 'Plaza':x.plaza, 'Técnico':x.tecnico, 'Tipo':x.tipo, 'Servicio':x.servicio, 'Empresa':x.empresa,
+      'Revisión':x.estatusTxt, 'Revisó':x.revisadoPor, 'Se cobró':(x.cobro&&x.cobro.si)?'Sí':'No', 'Monto cobrado':(x.cobro&&x.cobro.monto)||'', 'Concepto':(x.cobro&&x.cobro.concepto)||'',
+      'Cotización Aspel':x.cotizacion, 'Total cotización':x.cotizacionAspel?x.cotizacionAspel.total:'',
+      'Pedido(s)':x.pedidos.map(function(p){return p.folio;}).join(' / '), 'Remisión(es) Aspel':x.remisiones.map(function(r){return r.folio;}).join(' / '),
+      'Fecha remisión':x.remisiones.map(function(r){return r.fecha;}).join(' / '), 'Total remisionado':x.remisiones.reduce(function(s,r){return s+(Number(r.total)||0);},0)||'',
+      'Factura(s)':x.remisiones.map(function(r){return r.factura;}).filter(Boolean).join(' / '), 'Liga PDF cliente':x.ligaCliente, 'Nota':x.nota }; });
+    var nom = 'Cierres_servicio_'+cieF.desde+'_al_'+cieF.hasta;
+    if(window.XLSX){ var ws=XLSX.utils.json_to_sheet(filas), wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'Cierres'); XLSX.writeFile(wb,nom+'.xlsx'); return; }
+    var cols=Object.keys(filas[0]); var csv=[cols.join(',')].concat(filas.map(function(r){ return cols.map(function(c){ return '"'+String(r[c]).replace(/"/g,'""')+'"'; }).join(','); })).join('\n');
+    var a=document.createElement('a'); a.href=URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv'})); a.download=nom+'.csv'; a.click();
+  };
+
+  function cieBtn(onclick, html, title, color){
+    return '<button onclick="'+onclick+'" title="'+esc(title||'')+'" style="display:inline-flex;align-items:center;gap:4px;border:none;background:'+(color||'#E9ECF5')+';color:'+(color?'#fff':'#1D2E73')+';border-radius:7px;padding:5px 9px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap">'+html+'</button>';
+  }
+  function cieDetalleHtml(x){
+    var ev = cieEvid[x.id] || { cargando:true };
+    var fila = function(k,v){ return v ? '<div style="display:flex;gap:10px;padding:4px 0"><div style="width:150px;flex-shrink:0;font-size:11px;color:#64748B;font-weight:700">'+esc(k)+'</div><div style="font-size:12px;color:#0A1628">'+v+'</div></div>' : ''; };
+    var miniaturas = function(arr, tit){
+      if(!arr || !arr.length) return '';
+      return '<div style="margin-top:8px"><div style="font-size:11px;font-weight:800;color:#64748B;text-transform:uppercase;margin-bottom:5px">'+tit+' ('+arr.length+')</div><div style="display:flex;flex-wrap:wrap;gap:6px">'+
+        arr.map(function(e){ var img = !/video/.test(e.tipo||'') && !/\.(pdf|mp4|mov)(\?|$)/i.test(e.ruta||e.url||'');
+          return '<a href="'+esc(e.url)+'" target="_blank" title="Abrir" style="display:block;width:92px;height:92px;border:1px solid #E2E8F0;border-radius:8px;overflow:hidden;background:#F8FAFC;text-align:center;line-height:92px;font-size:11px;color:#1D2E73;text-decoration:none">'+
+            (img ? '<img src="'+esc(e.url)+'" style="width:100%;height:100%;object-fit:cover">' : 'Abrir archivo')+'</a>'; }).join('')+'</div></div>';
+    };
+    return '<tr><td colspan="9" style="background:#F8FAFC;padding:12px 16px;border-bottom:1px solid #E2E8F0">'+
+      fila('Servicio', esc(x.servicio))+ fila('Qué se fue a hacer', esc(x.queSeFue))+ fila('Empresa', esc(x.empresa))+
+      fila('Razón social / PL', esc([x.razonSocial,x.pl].filter(Boolean).join(' · ')))+ fila('Plaza', esc(x.plaza))+
+      fila('Revisión de cierre', esc(x.estatusTxt)+(x.revisadoPor?' · '+esc(x.revisadoPor)+(x.revisadoEn?' ('+esc(fmtFechaHora(x.revisadoEn))+')':''):''))+
+      fila('Cobro', x.cobro&&x.cobro.si ? '<b>'+fmtMoney(x.cobro.monto)+'</b>'+(x.cobro.concepto?' · '+esc(x.cobro.concepto):'') : 'Sin cobro extra (póliza / incluido)')+
+      fila('Cotización Aspel', x.cotizacion ? esc(x.cotizacion)+(x.cotizacionAspel ? ' · '+fmtMoney(x.cotizacionAspel.total)+(x.cotizacionAspel.cancelada?' · <b style="color:#DC2626">CANCELADA</b>':'')+(x.cotizacionAspel.siguiente?' · pasó a '+esc(x.cotizacionAspel.siguiente):'') : ' <span style="color:#94A3B8">(no encontrada en Aspel)</span>') : '')+
+      fila('Liga del reporte para el cliente', x.ligaCliente ? '<a href="'+esc(x.ligaCliente)+'" target="_blank" style="color:#1D2E73">Abrir PDF público</a>' : '')+
+      fila('Nota de Operaciones', esc(x.nota))+ fila('Observaciones', esc(x.observaciones))+
+      (ev.cargando ? '<p style="font-size:12px;color:#94A3B8">Cargando evidencias…</p>' : ev.error ? '<p style="font-size:12px;color:#DC2626">No se pudieron leer las evidencias: '+esc(ev.error)+'</p>'
+        : (miniaturas(ev.ordenes,'Orden de servicio')+miniaturas(ev.fotos,'Fotos de evidencia')+miniaturas(ev.otras,'Otros archivos')) || '<p style="font-size:12px;color:#94A3B8">Sin evidencias.</p>')+
+    '</td></tr>';
+  }
+  function cieRender(){
+    var box = document.getElementById('cb-cie'); if(!box) return;
+    var lista = cieFiltrados();
+    var clientesUnicos = cieLista.map(function(x){ return x.cliente; }).filter(function(v,i,a){ return a.indexOf(v)===i; }).sort(function(a,b){ return a.localeCompare(b,'es'); });
+    var totRem = lista.reduce(function(s,x){ return s+x.remisiones.reduce(function(t,r){ return t+(Number(r.total)||0); },0); },0);
+    var totCob = lista.reduce(function(s,x){ return s+((x.cobro&&x.cobro.si&&Number(x.cobro.monto))||0); },0);
+    var sinRem = lista.filter(function(x){ return !x.remisiones.length; }).length;
+    var nSel = Object.keys(cieSel).length;
+    var aspel = (typeof window.opsCbEstadoAspel==='function') ? window.opsCbEstadoAspel() : {};
+    var sel = function(k, ops){ return '<select onchange="window.__cieSet(\''+k+'\',this.value)" style="padding:8px 10px;border:1px solid #E2E8F0;border-radius:8px;font-size:12px">'+ops.map(function(o){ return '<option value="'+esc(o[0])+'"'+(cieF[k]===o[0]?' selected':'')+'>'+esc(o[1])+'</option>'; }).join('')+'</select>'; };
+    var kpi = function(t,v,c,b){ return '<div style="flex:1;min-width:130px;padding:0 16px;'+(b?'border-left:1px solid #E2E8F0':'')+'"><p style="font-size:11px;color:#94A3B8;margin:0 0 4px">'+t+'</p><p style="font-size:20px;font-weight:700;margin:0;color:'+c+'">'+v+'</p></div>'; };
+    var filas = lista.slice(0,300).map(function(x){
+      var r = CIE_REV[x.estatus] || [x.estatusTxt,'#475569','#F1F5F9'];
+      var remHtml = x.remisiones.length ? x.remisiones.map(function(m){
+        return '<div style="white-space:nowrap"><b style="color:#15803D">'+esc(m.folio||'Remisionado')+'</b>'+(m.fecha?' <span style="color:#94A3B8;font-size:10.5px">'+esc(fmtFecha(m.fecha))+'</span>':'')+
+          (m.fuente==='aspel' ? ' '+cieBtn("window.__cieRemision('"+escAttr(m.pedido)+"','"+escAttr(m.folio)+"')",'Ver','Hoja de remisión con datos de Aspel') : '')+
+          (m.surtidoId ? ' '+cieBtn("window.__cieRemFoto('"+escAttr(m.surtidoId)+"')",'Firmada','Foto de la remisión firmada que subió Almacén') : '')+
+          (m.factura?'<div style="font-size:11px;color:#1D2E73">Factura <b>'+esc(m.factura)+'</b></div>':'')+
+          (m.total?'<div style="font-size:11px;color:#475569">'+fmtMoney(m.total)+'</div>':'')+'</div>';
+      }).join('') : (x.pedidos.length ? '<span style="color:#B45309;font-size:11.5px">Pedido '+esc(x.pedidos.map(function(p){return p.folio;}).join(', '))+' sin remisión</span>' : '<span style="color:#94A3B8;font-size:11.5px">Sin pedido ligado</span>');
+      return '<tr style="border-bottom:1px solid #F1F5F9">'+
+        '<td style="padding:8px"><input type="checkbox" '+(cieSel[x.id]?'checked':'')+' onchange="window.__cieSel(\''+escAttr(x.id)+'\',this.checked)"></td>'+
+        '<td style="padding:8px;white-space:nowrap;font-size:12px">'+esc(fmtFecha(x.cierre.slice(0,10)))+'</td>'+
+        '<td style="padding:8px;font-size:12px"><b>'+esc(x.os||'—')+'</b>'+(x.idCliente?'<div style="font-size:10.5px;color:#64748B">ID cliente '+esc(x.idCliente)+'</div>':'')+'</td>'+
+        '<td style="padding:8px;font-size:12px"><b style="color:#0A1628">'+esc(x.estacion||'—')+'</b><div style="font-size:11px;color:#64748B">'+esc(x.cliente)+(x.plaza?' · '+esc(x.plaza):'')+'</div></td>'+
+        '<td style="padding:8px;font-size:12px">'+esc(x.tipo)+'<div style="font-size:11px;color:#64748B">'+esc(x.tecnico||'')+'</div></td>'+
+        '<td style="padding:8px"><span style="background:'+r[2]+';color:'+r[1]+';border-radius:999px;padding:3px 9px;font-size:10.5px;font-weight:800;white-space:nowrap">'+esc(r[0])+'</span></td>'+
+        '<td style="padding:8px;font-size:12px">'+(x.cobro&&x.cobro.si?'<b>'+fmtMoney(x.cobro.monto)+'</b>':'<span style="color:#94A3B8">—</span>')+(x.cotizacion?'<div style="font-size:10.5px;color:#64748B">Cot. '+esc(x.cotizacion)+'</div>':'')+'</td>'+
+        '<td style="padding:8px;font-size:12px">'+remHtml+'</td>'+
+        '<td style="padding:8px;white-space:nowrap">'+
+          cieBtn("window.__ciePdf('"+escAttr(x.id)+"',this)",ICO_PDF+'PDF','PDF completo del cierre (datos, fotos, O.S. y firma)','#1D2E73')+' '+
+          cieBtn("window.__cieOS('"+escAttr(x.id)+"',this)",ICO_DESC+'O.S.','Descargar la foto de la orden de servicio')+' '+
+          cieBtn("window.__cieDetalle('"+escAttr(x.id)+"')",ICO_VER+(cieAbierto===x.id?'Cerrar':'Detalle'),'Ver evidencias y datos de cobro')+
+        '</td></tr>'+(cieAbierto===x.id ? cieDetalleHtml(x) : '');
+    }).join('');
+    box.innerHTML =
+      '<div style="background:#fff;border-radius:14px;padding:18px 22px;box-shadow:0 1px 3px rgba(10,22,40,.08)">'+
+        '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:12px">'+
+          '<div><h3 style="margin:0;font-size:16px;color:#0A1628">Cierres de servicio de Operaciones</h3>'+
+          '<p style="margin:3px 0 0;font-size:12px;color:#64748B;max-width:640px">Servicios terminados por los técnicos, con su orden de servicio, PDF del cierre y los documentos de Aspel (pedido, remisión, factura y cotización). Solo consulta: los cambios se hacen en Operaciones → Revisión de cierres.</p>'+
+          '<p style="margin:3px 0 0;font-size:11px;color:'+(aspel.error?'#DC2626':'#94A3B8')+'">'+(aspel.error?'Aspel no respondió: '+esc(aspel.error)+' (se muestran las remisiones marcadas por Almacén)':aspel.hasta?'Aspel consultado '+new Date(aspel.hasta-300000).toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit'}):'')+' · <a href="javascript:window.__cieRecargar()" style="color:#1D2E73">actualizar</a></p></div>'+
+          '<div style="display:flex;gap:6px;flex-wrap:wrap">'+
+            cieBtn('window.__cieExcel()',ICO_DESC+'Excel','Resumen en Excel con los filtros actuales')+
+            cieBtn('window.__cieZip(true)',ICO_DESC+'ZIP seleccionados ('+nSel+')','PDF + O.S. de los servicios marcados','#0F766E')+
+            cieBtn('window.__cieZip(false)',ICO_DESC+'ZIP de todo lo filtrado','PDF + O.S. de todos los servicios de la lista','#1D2E73')+
+          '</div>'+
+        '</div>'+
+        '<div style="display:flex;flex-wrap:wrap;margin-bottom:14px">'+
+          kpi('Servicios cerrados',String(lista.length),'#0A1628',false)+ kpi('Cobro extra capturado',fmtMoney(totCob),'#1473E6',true)+
+          kpi('Total remisionado (Aspel)',fmtMoney(totRem),'#16A34A',true)+ kpi('Sin remisión',String(sinRem),sinRem?'#DC2626':'#16A34A',true)+
+        '</div>'+
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center">'+
+          '<label style="font-size:11px;color:#64748B">Del <input type="date" value="'+esc(cieF.desde)+'" onchange="window.__cieSet(\'desde\',this.value)" style="padding:6px 8px;border:1px solid #E2E8F0;border-radius:8px;font-size:12px"></label>'+
+          '<label style="font-size:11px;color:#64748B">al <input type="date" value="'+esc(cieF.hasta)+'" onchange="window.__cieSet(\'hasta\',this.value)" style="padding:6px 8px;border:1px solid #E2E8F0;border-radius:8px;font-size:12px"></label>'+
+          sel('cliente',[['todos','Todos los clientes']].concat(clientesUnicos.map(function(c){ return [c,c]; })))+
+          sel('revision',[['todos','Toda revisión'],['revisado','DONE'],['en_revision','WORKING ON IT'],['por_revisar','Por revisar']])+
+          sel('aspel',[['todos','Todo Aspel'],['con_remision','Con remisión'],['sin_remision','Sin remisión'],['sin_factura','Remisionado sin factura'],['con_cobro','Con cobro extra']])+
+          '<input id="cie-q" placeholder="Buscar O.S., estación, cliente, remisión, factura…" value="'+esc(cieF.q)+'" oninput="window.__cieSet(\'q\',this.value)" style="padding:8px 12px;border:1px solid #E2E8F0;border-radius:8px;font-size:12px;min-width:240px;flex:1">'+
+        '</div>'+
+        (cieCargando ? '<p style="text-align:center;color:#94A3B8;padding:30px">Cargando cierres de Operaciones…</p>'
+          : cieError ? '<p style="text-align:center;color:#DC2626;padding:30px">'+esc(cieError)+'</p>'
+          : !lista.length ? '<p style="text-align:center;color:#94A3B8;padding:30px;font-size:13px">No hay cierres con estos filtros.</p>'
+          : '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;min-width:980px">'+
+              '<thead><tr style="background:#F8FAFC;text-align:left;font-size:11px;color:#64748B;text-transform:uppercase">'+
+                '<th style="padding:8px"><input type="checkbox" title="Seleccionar todos" onchange="window.__cieSelTodos(this.checked)" '+(nSel&&nSel===lista.length?'checked':'')+'></th>'+
+                '<th style="padding:8px">Cierre</th><th style="padding:8px">O.S.</th><th style="padding:8px">Estación / cliente</th><th style="padding:8px">Tipo / técnico</th>'+
+                '<th style="padding:8px">Revisión</th><th style="padding:8px">Cobro</th><th style="padding:8px">Pedido · remisión · factura (Aspel)</th><th style="padding:8px">Documentos</th>'+
+              '</tr></thead><tbody>'+filas+'</tbody></table></div>'+
+            (lista.length>300 ? '<p style="font-size:11.5px;color:#64748B;margin-top:8px">Se muestran 300 de '+lista.length+'. Usa los filtros o el buscador; el Excel y el ZIP sí incluyen todos.</p>' : ''))+
+      '</div>';
   }
 
   // ══════════════ ENCUESTA POSTVENTA (2-nov-2026) ══════════════
