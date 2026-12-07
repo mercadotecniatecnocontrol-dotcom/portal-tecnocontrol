@@ -18072,6 +18072,131 @@
             w.document.close();
         } catch (e) { alert("No se pudo abrir: " + (e.message || e)); }
     };
+
+    // ═══ Cierres de servicio para Cobranza (7-dic-2026, Glen) ═══
+    // Cobranza (cobranza.js) ve el resumen de cierres de Operaciones con sus documentos: O.S., PDF del
+    // cierre, pedido(s), remisión y factura de Aspel, cotización y cobro. SOLO LECTURA: aquí no se escribe
+    // nada. Si Operaciones no se ha abierto en la sesión, se cargan los folios y pedidos una sola vez.
+    let opsCbCargando = null;
+    async function opsCbAsegurarDatos(forzar) {
+        if (opsCbCargando) return opsCbCargando;
+        opsCbCargando = (async () => {
+            if (forzar || !cacheFolios.length) {
+                const { db, fs } = await opsGetFB();
+                const snap = await fs.getDocs(fs.collection(db, COL_FOLIOS));
+                cacheFolios = snap.docs.map(d => opsNormalizarFolio({ id: d.id, ...d.data() }));
+            }
+            if ((forzar || !(cacheSurtidos || []).length) && typeof window.tcSbListarTodosSurtidos === "function") {
+                try { cacheSurtidos = (await window.tcSbListarTodosSurtidos()) || []; } catch (e) { console.warn("[Cobranza ← Operaciones] pedidos:", e); }
+            }
+            await opsRemCargarAspel(!!forzar);
+        })();
+        try { await opsCbCargando; } finally { opsCbCargando = null; }
+    }
+    // Cotizaciones de Aspel (documento C). Aspel guarda CVE_DOC con relleno; se compara sin espacios.
+    async function opsCbCotizaciones(nums) {
+        const out = {}; nums = [...new Set(nums.map(x => String(x || "").trim()).filter(Boolean))];
+        if (!nums.length || typeof window.tcSbSesion !== "function") return out;
+        try {
+            const sb = await window.tcSbSesion();
+            const variantes = [...new Set(nums.flatMap(n => [n, n.padStart(10, " "), n.padStart(20, " ")]))];
+            for (let i = 0; i < variantes.length; i += 150) {
+                const r = await sb.from("aspel_documentos").select("empresa,cve_doc,status,fecha_doc,fecha_cancela,total,tip_doc_sig,doc_sig")
+                    .eq("tip_doc", "C").in("cve_doc", variantes.slice(i, i + 150));
+                (r.data || []).forEach(d => { out[String(d.cve_doc || "").trim()] = d; });
+            }
+        } catch (e) { console.warn("[Cobranza ← Operaciones] cotizaciones:", e); }
+        return out;
+    }
+    window.opsCbCierres = async function (opc) {
+        opc = opc || {};
+        await opsCbAsegurarDatos(!!opc.forzar);
+        const desde = opc.desde || "0000", hasta = opc.hasta || "9999";
+        const base = cacheFolios.filter(f => !f.cancelado && !f.esTareaExtra && f.tipoAlta !== "gestoria" && opsRevFechaCierre(f))
+            .filter(f => { const d = opsRevFechaCierre(f).slice(0, 10); return d >= desde && d <= hasta; });
+        const cot = await opsCbCotizaciones(base.map(f => (f.revisionCierre || {}).cotizacion));
+        const EST = { por_revisar: "Por revisar", en_revision: "WORKING ON IT", revisado: "DONE" };
+        return base.map(f => {
+            const rc = f.revisionCierre || {}, peds = opsRemPedidosDe(f), rem = peds.flatMap(opsRemDePedido);
+            const c = rc.cotizacion ? cot[String(rc.cotizacion).trim()] : null;
+            return {
+                id: f.id, cierre: opsRevFechaCierre(f), os: opsRevOS(f), idCliente: f.folioClienteId || "",
+                cliente: opsRevCliente(f), razonSocial: f.estacionRazonSocial || "", estacion: f.estacion || "", pl: f.estacionPermiso || "",
+                plaza: f.plaza || "", tecnico: opsTecnicoDelFolio(f), tipo: opsRevEsPoliza(f) ? "Póliza" : "Servicio técnico",
+                servicio: (typeof opsCalTipoTexto === "function" ? opsCalTipoTexto(f) : "") || opsRevQueSeFue(f) || "",
+                queSeFue: opsRevQueSeFue(f), empresa: opsEmpresaNombreFolio(f) || "",
+                estatus: rc.estatus || "por_revisar", estatusTxt: EST[rc.estatus || "por_revisar"] || rc.estatus,
+                revisadoPor: rc.revisadoPor || "", revisadoEn: rc.revisadoEn || "",
+                cobro: rc.cobro || { si: false }, cotizacion: rc.cotizacion || "", nota: rc.nota || "", observaciones: rc.observaciones || "",
+                cotizacionAspel: c ? { folio: String(c.cve_doc).trim(), fecha: c.fecha_doc, total: Number(c.total) || 0, cancelada: c.status === "C" || !!c.fecha_cancela, siguiente: c.doc_sig ? (c.tip_doc_sig || "") + " " + String(c.doc_sig).trim() : "" } : null,
+                ligaCliente: rc.ligaCliente || "",
+                pedidos: peds.map(p => ({ id: p.id, folio: opsRemFolioPed(p) || p.folio || "", estatus: p.estatus || p.estado || "" })),
+                remisiones: rem.map(r => ({ folio: r.folio, fecha: String(r.fecha || "").slice(0, 10), total: r.total, factura: r.factura, oc: r.oc, pedido: r.pedido, fuente: r.fuente, surtidoId: r.p && r.p.id })),
+            };
+        }).sort((a, b) => b.cierre.localeCompare(a.cierre));
+    };
+    window.opsCbEstadoAspel = function () { return Object.assign({}, opsRemAspelEst); };
+    // PDF completo del cierre (el mismo que baja Revisión de cierres).
+    window.opsCbPdf = async function (id) {
+        await opsCbAsegurarDatos(false);
+        const f = cacheFolios.find(x => x.id === id); if (!f) throw new Error("No se encontró el servicio.");
+        const { doc } = await opsRevArmarPdf(f, 31536000);
+        doc.save(opsRevNombreArchivo(f, "pdf"));
+    };
+    // Evidencias del cierre con ligas firmadas (1 h): { ordenes: [...], fotos: [...], otras: [...] }.
+    window.opsCbEvidencias = async function (id) {
+        await opsCbAsegurarDatos(false);
+        const f = cacheFolios.find(x => x.id === id); if (!f) throw new Error("No se encontró el servicio.");
+        const ev = (await opsRevEvidencias(f, 3600)).filter(e => e.url);
+        return { ordenes: ev.filter(e => e.tipo === "orden_servicio"), fotos: ev.filter(e => e.tipo === "foto"), otras: ev.filter(e => e.tipo !== "orden_servicio" && e.tipo !== "foto") };
+    };
+    // Descarga la(s) foto(s) de la orden de servicio física.
+    window.opsCbDescargarOS = async function (id) {
+        const { ordenes } = await window.opsCbEvidencias(id);
+        const f = cacheFolios.find(x => x.id === id);
+        if (!ordenes.length) { alert("Este servicio no tiene foto de la orden de servicio."); return; }
+        let k = 0;
+        for (const e of ordenes) {
+            const b = await (await fetch(e.url)).blob(); k++;
+            const a = document.createElement("a"); a.href = URL.createObjectURL(b);
+            a.download = opsRevNombreArchivo(f, "jpg").replace(/\.jpg$/, (k > 1 ? "_" + k : "") + "." + (/png/.test(b.type) ? "png" : /pdf/.test(b.type) ? "pdf" : "jpg"));
+            a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+        }
+    };
+    // Hoja de remisión de Aspel (ventana nueva) — reutiliza la de "Servicios remisionados".
+    window.opsCbRemision = async function (pedido, folio) { await opsCbAsegurarDatos(false); return window.opsRemHoja(pedido, folio); };
+    // ZIP con lo seleccionado: Resumen.csv + por cliente → carpeta por servicio con PDF del cierre y O.S.
+    window.opsCbZip = async function (ids, filas, nombre) {
+        if (!ids || !ids.length) { alert("No hay servicios para descargar."); return; }
+        await opsCbAsegurarDatos(false);
+        const JSZip = await opsRevCargarZip(), zip = new JSZip();
+        const q = v => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"';
+        const csv = [["Fecha de cierre", "O.S.", "ID folio del cliente", "Cliente", "Razón social", "Estación", "PL", "Plaza", "Técnico", "Tipo", "Servicio", "Revisión", "Se cobró", "Monto cobrado", "Concepto", "Cotización Aspel", "Pedido(s)", "Remisión(es) Aspel", "Total remisionado", "Factura(s)", "Liga del PDF para el cliente", "Nota"]];
+        const porId = new Map((filas || []).map(x => [x.id, x]));
+        let n = 0;
+        for (const id of ids) {
+            const f = cacheFolios.find(x => x.id === id); if (!f) continue;
+            const x = porId.get(id) || {};
+            n++; opsRevExpAviso("Armando el ZIP " + n + " de " + ids.length + "…<br><span style='font-weight:500;font-size:11.5px;opacity:.85;'>" + opsEsc(opsRevOS(f)) + " · " + opsEsc(f.estacion || "") + "</span>");
+            const dir = zip.folder(opsRevExpLimpio(opsRevCliente(f), 50)).folder(opsRevExpLimpio((opsRevOS(f) ? "OS-" + opsRevOS(f) + "_" : "") + (f.estacion || "estacion") + "_" + opsRevFechaCierre(f).slice(0, 10), 90));
+            try {
+                const { doc, ev } = await opsRevArmarPdf(f, 31536000);
+                dir.file(opsRevNombreArchivo(f, "pdf"), doc.output("blob"));
+                let k = 0;
+                for (const e of ev.filter(y => y.tipo === "orden_servicio" && y.url)) { try { const b = await (await fetch(e.url)).blob(); k++; dir.file("Orden_de_servicio" + (k > 1 ? "_" + k : "") + "." + opsRevExpExt(e, b), b); } catch (er) {} }
+            } catch (e) { dir.file("ERROR.txt", "No se pudo armar el PDF: " + (e.message || e)); }
+            const rem = x.remisiones || [];
+            csv.push([opsRevFechaCierre(f).slice(0, 10), opsRevOS(f), f.folioClienteId || "", opsRevCliente(f), f.estacionRazonSocial || "", f.estacion || "", f.estacionPermiso || "", x.plaza || "", opsTecnicoDelFolio(f), x.tipo || "", x.servicio || "",
+                x.estatusTxt || "", (x.cobro || {}).si ? "Sí" : "No", (x.cobro || {}).monto || "", (x.cobro || {}).concepto || "", x.cotizacion || "", (x.pedidos || []).map(p => p.folio).join(" / "),
+                rem.map(r => r.folio).join(" / "), rem.reduce((s, r) => s + (Number(r.total) || 0), 0) || "", rem.map(r => r.factura).filter(Boolean).join(" / "), x.ligaCliente || "", x.nota || ""]);
+        }
+        zip.file("Resumen.csv", "﻿" + csv.map(r => r.map(q).join(",")).join("\r\n"));
+        opsRevExpAviso("Comprimiendo…");
+        const blob = await zip.generateAsync({ type: "blob" });
+        opsRevExpAviso(null);
+        const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = (nombre || "Cierres_Cobranza") + ".zip"; a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    };
     // Sección "Documentos del servicio" al final del panel: pedido(s), remisión de Aspel y evidencias.
     async function opsPanelDocsPintar(f) {
         const box = document.getElementById("ops-panel-docs"); if (!box || box.dataset.folio !== f.id) return;
