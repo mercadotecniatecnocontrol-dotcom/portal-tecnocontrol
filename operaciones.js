@@ -9454,7 +9454,7 @@
 
         if (f.cancelado) return { ...base, diasTexto: "Cancelado", estado: "CANCELADO", semaforo: "gris" };
         // 2) Solución existe → cierra el folio definitivamente, sin importar lo demás
-        if (f.fechaSolucion) return { ...base, fechaLimite: f.fechaSolucion, diasTexto: "Solucionado", estado: "SOLUCIONADO", semaforo: "verde" };
+        if (f.fechaSolucion) return { ...base, fechaLimite: f.fechaSolucion, diasTexto: "Solucionado", estado: "SOLUCIONADO", semaforo: "verde" }; const stHoja = opsEstatusHoja(f); /* 7-dic-2026 (Glen): en folios de la hoja el vencimiento depende del ESTATUS de la hoja */ if (stHoja === "RESUELTO") return { ...base, diasTexto: "Resuelto (hoja)", estado: "SOLUCIONADO", semaforo: "verde" }; if (stHoja === "NO CORRESPONDE") return { ...base, diasTexto: "No corresponde (hoja)", estado: "NO CORRESPONDE", semaforo: "gris" };
 
         // 3) Plazo activo: atención (compromiso interno) tiene prioridad sobre vencimiento (SLA cliente)
         const fechaLimite = f.fechaAtencion || f.vencimiento;
@@ -9472,7 +9472,7 @@
 
         return { fechaLimite, horas, diasTexto, estado, semaforo, motivo: null, enAtencion };
     }
-    window.opsCalcularSemaforoFolio = opsCalcularSemaforoFolio;
+    window.opsCalcularSemaforoFolio = opsCalcularSemaforoFolio; /* 7-dic-2026: estatus y comentarios que llegan de la hoja de folios (TRUE/FALSE es una casilla, no un estatus) */ function opsEstatusHoja(f) { if (!f || f.origen !== "hoja-folios") return ""; const s = String(f.hojaEstatus == null ? "" : f.hojaEstatus).normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/\s+/g, " ").trim(); return (s === "TRUE" || s === "FALSE" || s === "NULL") ? "" : s; } function opsComentarioHoja(f) { return f && f.origen === "hoja-folios" ? String(f.hojaComentarios || "").trim() : ""; } function opsHojaEstatusHTML(f) { const st = opsEstatusHoja(f), com = opsComentarioHoja(f); if (!st && !com) return ""; const col = st === "RESUELTO" ? ["#dcfce7", "#166534"] : st === "NO CORRESPONDE" ? ["#e5e7eb", "#374151"] : st === "TRABAJANDO EN FOLIO" ? ["#ede9fe", "#6d28d9"] : ["#fef3c7", "#92400e"]; return '<div style="margin-top:5px;max-width:240px;">' + (st ? '<span title="Estatus en la hoja de folios" style="display:inline-block;background:' + col[0] + ';color:' + col[1] + ';font-size:9.5px;font-weight:800;padding:2px 7px;border-radius:6px;">HOJA · ' + opsEsc(st) + '</span>' : "") + (com ? '<div title="' + opsEsc(com) + '" style="font-size:10.5px;color:#475569;margin-top:3px;line-height:1.3;white-space:normal;"><b>Comentario:</b> ' + opsEsc(com.length > 140 ? com.slice(0, 140) + "..." : com) + '</div>' : "") + '</div>'; }
 
     function opsBadgeSemaforoFolio(info) {
         const c = OPS_SEMAFORO[info.semaforo] || OPS_SEMAFORO.gris;
@@ -10013,7 +10013,7 @@
         if (opsAccLimitado()) return;
         const ahora = Date.now();
         for (const f of cacheFolios) {
-            if (f.source === OPS_DEMO_SOURCE || f.cancelado || f.fechaSolucion || !opsEsFolioCliente(f)) continue;
+            if (f.source === OPS_DEMO_SOURCE || f.cancelado || f.fechaSolucion || !opsEsFolioCliente(f)) continue; if (["RESUELTO", "NO CORRESPONDE"].includes(opsEstatusHoja(f))) continue; /* 7-dic-2026: resuelto en la hoja = ya no alarma */
             const v = opsFolioVenceMs(f); if (!v) continue;
             const falta = (v - ahora) / 60000;
             // La alarma que toca es la más cercana que ya se cruzó (20 min gana a 60 min).
@@ -10277,7 +10277,7 @@
         let filtrados = calc.filter(({ f, info }) => {
             if (filtroFolioSemaforo !== "todos" && info.semaforo !== filtroFolioSemaforo) return false;
             if (!partesQ.length) return true;
-            const t = opsNormalizaTexto([f.estacion, f.estacionNombreComercial, f.estacionRazonSocial, f.estacionPermiso, f.comentarios, f.tareaFolio, opsResponsableFolio(f), f.folioOS, f.osTecnico, f.folioClienteId, f.clienteNombre].join(" "));
+            const t = opsNormalizaTexto([f.estacion, f.estacionNombreComercial, f.estacionRazonSocial, f.estacionPermiso, f.comentarios, f.hojaComentarios, f.hojaEstatus, f.tareaFolio, opsResponsableFolio(f), f.folioOS, f.osTecnico, f.folioClienteId, f.clienteNombre].join(" "));
             return partesQ.every(p => t.includes(p));
         });
         filtrados.sort(opsOrdenFolios);
@@ -10389,7 +10389,7 @@
                 ${info.enAtencion ? `<div style="font-size:9.5px;font-weight:700;color:#7c3aed;text-transform:uppercase;letter-spacing:.3px;">Plazo de atención</div>` : ""}
                 ${opsEsc(info.diasTexto)}
             </td>
-            <td style="padding:8px 10px;">${opsBadgeSemaforoFolio(info)}</td>
+            <td style="padding:8px 10px;">${opsBadgeSemaforoFolio(info)}${opsHojaEstatusHTML(f)}</td>
             <td style="padding:8px 10px;text-align:right;" onclick="event.stopPropagation()">${gestion ? `<button onclick="opsAbrirModalFolio('${f.id}')" style="background:#eef2f7;border:none;color:#1f2937;padding:5px 10px;border-radius:7px;cursor:pointer;font-size:11px;font-weight:600;">Editar</button>` : ""}${ctrlOrden}</td>
         </tr>`;
     }
@@ -22856,7 +22856,7 @@
                     <div><div style="font-size:11px;color:#94a3b8;font-weight:600;">${opsEsc(f.folioOS || "Sin N.º de O.S.")}</div><div style="font-size:16px;font-weight:700;color:#1e293b;">${opsEsc(f.estacion)}</div></div>
                     <button onclick="document.getElementById('ops-panel-wrap').innerHTML=''" style="background:#f1f5f9;border:none;width:28px;height:28px;border-radius:7px;cursor:pointer;">${ICON.close}</button>
                 </div>
-                <div style="margin-bottom:8px;">${opsBadgeSemaforoFolio(info)} ${info.enAtencion ? `<span style="font-size:9.5px;font-weight:700;color:#7c3aed;text-transform:uppercase;letter-spacing:.3px;margin-left:6px;">Plazo de atención</span>` : ""}</div>
+                <div style="margin-bottom:8px;">${opsBadgeSemaforoFolio(info)} ${info.enAtencion ? `<span style="font-size:9.5px;font-weight:700;color:#7c3aed;text-transform:uppercase;letter-spacing:.3px;margin-left:6px;">Plazo de atención</span>` : ""}${opsHojaEstatusHTML(f)}</div>
                 <div style="font-size:12.5px;color:#334155;line-height:1.9;">
                     <div><strong>Cliente:</strong> ${opsEsc(f.clienteNombre || "—")} ${f.prioridad ? `(${opsEsc(f.prioridad)})` : ""}</div>
                     <div><strong>Fecha de solicitud:</strong> ${opsFmtFechaCorta(f.fechaSolicitud)}</div>
