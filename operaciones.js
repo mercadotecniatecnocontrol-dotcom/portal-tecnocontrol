@@ -4151,12 +4151,14 @@
                 <input id="ops-in-uso" value="${opsEsc(h?.uso || "")}" placeholder="Ej. Apriete de tuercas hidráulicas" style="width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:8px 10px;font-size:13px;margin:4px 0 10px;">
                 ${id ? "" : `<label style="font-size:11.5px;color:#64748b;font-weight:600;">¿A qué almacén se carga?</label>
                 <select id="ops-in-almacen-alta" onchange="opsAltaAlmacenCambio(this)" style="width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:8px 10px;font-size:13px;margin:4px 0 4px;">
+                    ${opsSoloCustodio() ? cacheAlmacenes.filter(a => a.activo !== false && opsCustodiosDe(a.id).length && opsEsCustodioDe(a.id)).map(a => `<option value="${opsEsc(a.id)}">${opsEsc(a.nombre)} (${opsEsc(opsPrefijoAlmacen(a.id))})</option>`).join("") : `
                     <option value="">Almacén General (HT)</option>
                     ${cacheAlmacenes.filter(a => a.tipo === "ubicacion" && a.activo !== false).sort((a, b) => String(a.nombre || "").localeCompare(String(b.nombre || ""), "es")).map(a => `<option value="${opsEsc(a.id)}">${opsEsc(a.nombre)} (${opsEsc(opsPrefijoAlmacen(a.id))})${a.requiereAutorizacion ? " · requiere autorización" : ""}</option>`).join("")}
                     <optgroup label="Almacén de una persona (se le asigna con responsiva)">
                     ${tecnicosActivos.map(t => `<option value="tec:${opsEsc(t.id)}">${opsEsc(opsPersonalHerrEtiqueta(t))}</option>`).join("")}
-                    </optgroup>
+                    </optgroup>`}
                 </select>
+                ${opsSoloCustodio() ? `<div style="font-size:11px;color:#64748b;margin:0 0 10px;">Solo puedes dar de alta en el almacén que tienes a tu cargo. Para entregarla a alguien, préstala o asígnala desde ahí.</div>` : ""}
                 <label style="font-size:11.5px;color:#64748b;font-weight:600;">¿Con qué folio sale?</label>
                 <select id="ops-in-serie-alta" onchange="opsAltaFolioPrev()" style="width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:8px 10px;font-size:13px;margin:4px 0 4px;">
                     <option value="auto">Automático, según el almacén elegido</option>
@@ -4385,6 +4387,8 @@
             const folioManual = serieAlta === "manual" ? opsFolioManualLimpio((document.getElementById("ops-in-folio-manual") || {}).value) : null;
             if (serieAlta === "manual" && !folioManual) { alert("Escribe el folio con el que va a salir la pieza."); throw new Error("__cancel"); }
             if (folioManual && opsFolioOcupado(folioManual)) { alert(`El folio ${folioManual} ya lo tiene otra pieza. Elige otro.`); throw new Error("__cancel"); }
+            // 7-dic-2026: quien solo es responsable de un almacén no puede dar de alta en Almacén General ni en el almacén de una persona.
+            if (opsSoloCustodio() && !(almAltaObj && opsEsCustodioDe(almAltaObj.id))) { alert("Solo puedes dar de alta piezas en el almacén que tienes a tu cargo (" + (cacheAlmacenes.filter(a => opsCustodiosDe(a.id).length && opsEsCustodioDe(a.id)).map(a => a.nombre).join(", ") || "tu almacén") + ")."); const bg = document.getElementById("ops-pieza-btn-guardar"); if (bg) { bg.disabled = false; bg.textContent = "Generar folio y guardar"; } return; }
             if (almAltaObj && !opsPuedeMeterEn(almAltaObj)) { alert(almAltaObj.nombre + " requiere autorización: solo los autorizadores pueden dar de alta piezas ahí."); const bg = document.getElementById("ops-pieza-btn-guardar"); if (bg) { bg.disabled = false; bg.textContent = "Generar folio y guardar"; } return; }
             const pieza = {
                 almacenId: almacenAltaId,
