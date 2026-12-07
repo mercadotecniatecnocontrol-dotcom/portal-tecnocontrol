@@ -9533,7 +9533,40 @@ window.fmGarEnviar=async function(){
 const FMV_SB_URL='https://vlbyjoqessxcmkejcujp.supabase.co';
 const FMV_SB_KEY='sb_publishable_18A7j06AwZqdw3gmqUDJHQ_Twu0t2a8';
 const FMV_BUCKET='viaticos-comprobantes';
-const FMV_CATS={alimentos:'Alimentos',hospedaje:'Hospedaje',gasolina:'Gasolina',casetas:'Casetas',otros:'Otros'};
+// 7-dic-2026: botones grandes y fáciles; se agregó Taxi / Uber / Autobús (categoría «transporte» del portal).
+const FMV_CATS={alimentos:'Comida',hospedaje:'Hotel',transporte:'Taxi / Uber / Autobús',gasolina:'Gasolina',casetas:'Casetas',otros:'Otro gasto'};
+const FMV_ICO={alimentos:'M3 2v7a3 3 0 0 0 6 0V2M6 2v20M17 2c-2 2-3 5-3 8h6V22',hospedaje:'M2 20V8M22 20v-6a3 3 0 0 0-3-3H10v6M2 14h20M6 11a2 2 0 1 0 0-.01',transporte:'M5 17h14M6 17l1.5-6h9L18 17M7 17v3M17 17v3M9 7h6',gasolina:'M3 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18M3 10h12M15 8h2a2 2 0 0 1 2 2v7a2 2 0 0 0 4 0V9l-3-3',casetas:'M4 20V9l8-5 8 5v11M9 20v-6h6v6',otros:'M12 5v14M5 12h14'};
+function fmvIco(k,c){ return '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="'+(c||'currentColor')+'" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="'+(FMV_ICO[k]||FMV_ICO.otros)+'"/></svg>'; }
+// Lectura del QR de la factura (CFDI) desde la foto: llena solo el total, el RFC y el folio fiscal (UUID).
+let _fmvJsQR=null;
+function fmvCargarJsQR(){ if(window.jsQR) return Promise.resolve(window.jsQR); if(_fmvJsQR) return _fmvJsQR;
+  _fmvJsQR=new Promise(function(ok,ko){ const sc=document.createElement('script'); sc.src='https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js'; sc.onload=function(){ok(window.jsQR);}; sc.onerror=function(){_fmvJsQR=null;ko(new Error('No se pudo cargar el lector de QR'));}; document.head.appendChild(sc); });
+  return _fmvJsQR; }
+function fmvParseQR(t){ const g=function(k){ const m=String(t||'').match(new RegExp('[?&]'+k+'=([^&]+)','i')); return m?decodeURIComponent(m[1]).trim():''; };
+  const uuid=g('id').toUpperCase(); if(!/^[0-9A-F-]{30,40}$/.test(uuid)) return null;
+  return {uuid:uuid,emisorRfc:g('re').toUpperCase(),receptorRfc:g('rr').toUpperCase(),total:Number(String(g('tt')).replace(/[^0-9.]/g,''))||0}; }
+async function fmvLeerQR(file){
+  try{ const jsQR=await fmvCargarJsQR(); const url=URL.createObjectURL(file);
+    const img=await new Promise(function(ok,ko){const i=new Image(); i.onload=function(){ok(i);}; i.onerror=ko; i.src=url;});
+    const tams=[1800,1200,800];
+    for(let i=0;i<tams.length;i++){ const k=Math.min(1,tams[i]/Math.max(img.width,img.height)), w=Math.round(img.width*k), h=Math.round(img.height*k);
+      const cv=document.createElement('canvas'); cv.width=w; cv.height=h; const cx=cv.getContext('2d'); cx.drawImage(img,0,0,w,h);
+      const q=jsQR(cx.getImageData(0,0,w,h).data,w,h,{inversionAttempts:'attemptBoth'}); if(q&&q.data){ const r=fmvParseQR(q.data); if(r){ URL.revokeObjectURL(url); return r; } } }
+    URL.revokeObjectURL(url);
+  }catch(e){ console.warn('[Viáticos app] QR',e); }
+  return null; }
+async function fmvRevisarQR(){ const u=fmvUI, q=u.qr; if(!q) return; u.qrDup=''; u.qrAviso='';
+  const rfcs=(fmvCfg.rfcsReceptor||[]).map(function(x){return String(x).toUpperCase();});
+  if(rfcs.length&&q.receptorRfc&&rfcs.indexOf(q.receptorRfc)<0) u.qrAviso='Ojo: la factura está a nombre de '+q.receptorRfc+', no de la empresa. Pide que la corrijan.';
+  try{ const sb=await fmvSb(); const r=await sb.from('ops_viaticos_comprobantes').select('id,viatico_folio,tecnico_nombre').eq('uuid',q.uuid).neq('estatus','Rechazado').limit(1);
+    if(r.data&&r.data.length) u.qrDup='Esta factura ya se subió en '+(r.data[0].viatico_folio||'otro viático')+(r.data[0].tecnico_nombre?' ('+r.data[0].tecnico_nombre+')':'')+'. No se puede comprobar dos veces.';
+  }catch(e){}
+  if(fmvUI===u&&u.modo==='nuevo') renderFlotViaticos(); }
+// El viático que corresponde a la fecha del gasto (un día de margen antes y después del viaje).
+function fmvPorFecha(f){ if(!f) return null; const mas=function(d,n){const x=new Date(d+'T12:00:00'); x.setDate(x.getDate()+n); return x.toISOString().slice(0,10);};
+  return fmvActivos().find(function(s){ return s.fecha_salida&&f>=mas(s.fecha_salida,-1)&&f<=mas(s.fecha_regreso||s.fecha_salida,1); })||null; }
+function fmvFueraDeViaje(s,f){ if(!s||!f||!s.fecha_salida) return false; const mas=function(d,n){const x=new Date(d+'T12:00:00'); x.setDate(x.getDate()+n); return x.toISOString().slice(0,10);};
+  return f<mas(s.fecha_salida,-2)||f>mas(s.fecha_regreso||s.fecha_salida,2); }
 const FMV_SAT={'01':'Efectivo','02':'Cheque','03':'Transferencia','04':'Tarjeta de crédito','05':'Monedero electrónico','28':'Tarjeta de débito','29':'Tarjeta de servicios','99':'Por definir'};
 const FMV_FORMAS_DEF=[{forma_entrega:'tarjeta_nomina',etiqueta:'Tarjeta de nómina (débito)',formas_pago:['28']},{forma_entrega:'efectivo',etiqueta:'Efectivo',formas_pago:['01']}];
 let _fmvSbP=null, _fmvCli=null;
@@ -9717,7 +9750,9 @@ function fmvRenderLista(body){
       return '<div style="display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-top:1px solid #F1F5F9">'+
         '<div style="min-width:0"><div style="font-size:12px;font-weight:700;color:#0A1628">'+esc(FMV_CATS[c.categoria]||'Gasto')+' · '+fmvDin(c.total)+'</div>'+
         '<div style="font-size:10.5px;color:#64748B;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(c.tipo==='cfdi'?(c.emisor_nombre||'Factura'):c.tipo==='factura_archivo'?('Factura'+(c.emisor_nombre?' · '+c.emisor_nombre:'')):'No deducible: '+(c.concepto||''))+'</div>'+
-        (c.estatus==='Rechazado'&&c.motivo_rechazo?'<div style="font-size:10.5px;color:#B91C1C;font-weight:700">Motivo: '+esc(c.motivo_rechazo)+'</div>':'')+'</div>'+
+        (c.estatus==='Rechazado'&&c.motivo_rechazo?'<div style="font-size:10.5px;color:#B91C1C;font-weight:700">Motivo: '+esc(c.motivo_rechazo)+'</div>':'')+
+        ((c.validacion||{}).comentario?'<div style="font-size:10.5px;color:#475569;font-style:italic">“'+esc(c.validacion.comentario)+'”</div>':'')+
+        (((c.validacion||{}).comentarios||[]).length?'<div style="font-size:10.5px;color:#6D28D9">Contabilidad: '+esc(c.validacion.comentarios[c.validacion.comentarios.length-1].texto||'')+'</div>':'')+'</div>'+
         '<div style="flex-shrink:0">'+fmvChip(c.estatus)+'</div></div>';
     }).join('');
     return '<div style="background:#fff;border:1.5px solid '+(E.estado==='Vencida'?'#FCA5A5':'#E2E8F0')+';border-radius:14px;padding:13px;margin-bottom:12px">'+
@@ -9733,9 +9768,10 @@ function fmvRenderLista(body){
       '</div>'+
       '<div style="height:7px;background:#F1F5F9;border-radius:9px;overflow:hidden;display:flex"><div style="width:'+pct+'%;background:#15803D"></div><div style="width:'+pctR+'%;background:#A78BFA"></div></div>'+
       '<div style="font-size:10.5px;color:#64748B;margin:5px 0 4px">'+lim+(E.rev?' · '+fmvDin(E.rev)+' en revisión':'')+'</div>'+
+      fmvLoQueFalta(s,E)+
       docs+
       (!s.cierre?'<button onclick="fmvExtraAbrir('+s.id+')" style="width:100%;margin-top:10px;padding:10px;background:#fff;border:1.5px solid #EA580C;border-radius:10px;color:#C2410C;font-family:inherit;font-size:12.5px;font-weight:800;cursor:pointer">Me falta dinero: pedir más viático</button>':'')+
-      (!s.cierre&&E.estado!=='Comprobada'?'<button onclick="fmViaNuevo('+s.id+')" style="width:100%;margin-top:10px;padding:11px;background:#15803D;border:none;border-radius:10px;color:#fff;font-family:inherit;font-size:13px;font-weight:800;cursor:pointer">+ Agregar comprobante</button>':'')+
+      (!s.cierre&&E.estado!=='Comprobada'?'<button onclick="fmViaNuevo('+s.id+')" style="width:100%;margin-top:10px;padding:11px;background:#15803D;border:none;border-radius:10px;color:#fff;font-family:inherit;font-size:13px;font-weight:800;cursor:pointer">+ Subir foto de un gasto</button>':'')+
     '</div>';
   };
   body.innerHTML=
@@ -9782,6 +9818,17 @@ window.fmvExtraEnviar=async function(id){
 };
 window.fmvRecargar=function(){fmViaCargar().then(function(){renderFlotViaticos();});};
 
+// Lista de palomitas: qué te falta por cada concepto que te depositaron (7-dic-2026).
+function fmvLoQueFalta(s,E){ if(s.cierre) return '';
+  const comp=function(cats){ return E.comps.filter(function(c){return c.estatus!=='Rechazado'&&cats.indexOf(c.categoria)>=0;}).reduce(function(a,c){return a+fmvNum(c.total);},0); };
+  const filas=[['alimentos','Comida',fmvNum(s.alimentos),comp(['alimentos'])],['hospedaje','Hotel',fmvNum(s.hospedaje),comp(['hospedaje'])]].filter(function(x){return x[2]>0||x[3]>0;});
+  const tr=comp(['transporte','gasolina','casetas','otros']); if(tr>0) filas.push(['transporte','Traslados y otros',0,tr]);
+  if(!filas.length) return '';
+  return '<div style="background:#F8FAFD;border-radius:10px;padding:8px 10px;margin:6px 0 4px"><div style="font-size:10.5px;font-weight:800;color:#475569;margin-bottom:4px">LO QUE TE FALTA</div>'+filas.map(function(x){
+    const falta=Math.max(0,x[2]-x[3]), ok=x[2]>0?falta<=0.5:true;
+    return '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:12px;padding:3px 0"><span style="display:flex;gap:7px;align-items:center;font-weight:700;color:#0A1628">'+
+      '<span style="width:18px;height:18px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;background:'+(ok?'#15803D':'#fff')+';border:2px solid '+(ok?'#15803D':'#CBD5E1')+'">'+(ok?'<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>':'')+'</span>'+x[1]+'</span>'+
+      '<span style="color:'+(ok?'#15803D':'#B91C1C')+';font-weight:800">'+(x[2]>0?(ok?'Listo · '+fmvDin(x[3]):'Te faltan '+fmvDin(falta)):fmvDin(x[3])+' subidos')+'</span></div>'; }).join('')+'</div>'; }
 // Sugerencia: el viático con la fecha límite más próxima que aún tenga saldo por comprobar.
 function fmvSugerido(){
   const c=fmvActivos().filter(function(s){return fmvEstado(s).falta>0.5;}).sort(function(a,b){return String(a.fecha_limite_comprobacion||'9').localeCompare(String(b.fecha_limite_comprobacion||'9'));});
@@ -9789,13 +9836,14 @@ function fmvSugerido(){
 }
 window.fmViaNuevo=function(id){
   const sug=id?fmvLista.find(function(s){return s.id===id;}):fmvSugerido();
-  fmvUI={modo:'nuevo',viaticoId:sug?sug.id:null,sugeridoAuto:!id,tipo:'factura_archivo',archivos:[],fa:{monto:'',fecha:fmvHoy(),negocio:''},xml:null,xmlData:null,val:null,pdf:null,foto:null,categoria:'',nd:{monto:'',fecha:fmvHoy(),concepto:'',motivo:''},enviando:false,error:''};
+  fmvUI={modo:'nuevo',viaticoId:sug?sug.id:null,sugeridoAuto:!id,tipo:'factura_archivo',archivos:[],fa:{monto:'',fecha:fmvHoy(),negocio:''},xml:null,xmlData:null,val:null,pdf:null,foto:null,categoria:'',nd:{monto:'',fecha:fmvHoy(),concepto:'',motivo:''},enviando:false,error:'',qr:null,qrDup:'',qrAviso:'',qrLeyendo:0,comentario:''};
   const t=document.getElementById('fm-flot-title'); if(t)t.textContent='Nuevo comprobante';
   renderFlotViaticos();
 };
 window.fmvVolver=function(){fmvUI={modo:'lista'};const t=document.getElementById('fm-flot-title');if(t)t.textContent='Comprobar viáticos';renderFlotViaticos();};
 window.fmvSet=function(k,v){fmvUI[k]=v; if(k==='viaticoId'){fmvUI.viaticoId=Number(v); fmvUI.sugeridoAuto=false; if(fmvUI.xmlData) fmvRevalidar();} renderFlotViaticos();};
 window.fmvSetND=function(k,v){fmvUI.nd[k]=v;};
+window.fmvSetCom=function(v){fmvUI.comentario=v;};
 
 function fmvRenderNuevo(body){
   const u=fmvUI;
@@ -9806,21 +9854,27 @@ function fmvRenderNuevo(body){
   const lbl=function(t){return '<div style="font-size:11px;font-weight:800;color:#475569;margin:12px 0 5px;text-transform:uppercase">'+t+'</div>';};
   const inp='width:100%;box-sizing:border-box;border:1.5px solid #CBD5E1;border-radius:10px;padding:10px;font-family:inherit;font-size:14px;background:#fff';
   const tabB=function(v,t){return '<button onclick="fmvSet(\'tipo\',\''+v+'\')" style="flex:1;padding:10px;border:none;border-radius:9px;font-family:inherit;font-size:12.5px;font-weight:800;cursor:pointer;background:'+(u.tipo===v?'#1D2E73':'transparent')+';color:'+(u.tipo===v?'#fff':'#475569')+'">'+t+'</button>';};
-  const cats='<div style="display:flex;flex-wrap:wrap;gap:6px">'+Object.keys(FMV_CATS).map(function(k){return '<button onclick="fmvSet(\'categoria\',\''+k+'\')" style="padding:8px 12px;border-radius:999px;border:1.5px solid '+(u.categoria===k?'#1D2E73':'#CBD5E1')+';background:'+(u.categoria===k?'#1D2E73':'#fff')+';color:'+(u.categoria===k?'#fff':'#334155')+';font-family:inherit;font-size:12px;font-weight:700;cursor:pointer">'+FMV_CATS[k]+'</button>';}).join('')+'</div>';
+  const cats='<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">'+Object.keys(FMV_CATS).map(function(k){const on=u.categoria===k; return '<button onclick="fmvSet(\'categoria\',\''+k+'\')" style="padding:12px 4px;border-radius:14px;border:2px solid '+(on?'#1D2E73':'#E2E8F0')+';background:'+(on?'#1D2E73':'#fff')+';color:'+(on?'#fff':'#334155')+';font-family:inherit;font-size:11.5px;font-weight:800;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px;line-height:1.15">'+fmvIco(k)+FMV_CATS[k]+'</button>';}).join('')+'</div>';
   let h='<button onclick="fmvVolver()" style="background:none;border:none;color:#1D4ED8;font-family:inherit;font-size:12.5px;font-weight:700;padding:0;margin-bottom:8px;cursor:pointer">← Mis viáticos</button>';
   h+=lbl('¿A qué viático corresponde?')+'<select onchange="fmvSet(\'viaticoId\',this.value)" style="'+inp+'">'+opciones.map(function(o){const Eo=fmvEstado(o);return '<option value="'+o.id+'" '+(o.id===u.viaticoId?'selected':'')+'>'+esc(o.folio+' · '+(o.destino||'').slice(0,26)+' · falta '+fmvDin(Eo.falta))+'</option>';}).join('')+'</select>';
   if(u.sugeridoAuto) h+='<div style="font-size:11px;color:#15803D;font-weight:700;margin-top:4px">Sugerido: es el que vence primero'+(s.folio_servicio?' (servicio '+esc(s.folio_servicio)+')':'')+'.</div>';
   h+='<div style="font-size:11px;color:#1D2E73;background:#EEF2FF;border-radius:8px;padding:7px 9px;margin-top:8px;font-weight:600">'+esc(fmvFormaTxt(s.forma_entrega)||'Aún no se registra cómo se entregó.')+' · Falta '+fmvDin(E.falta)+'</div>';
-  h+=lbl('Tipo de comprobante')+'<div style="display:flex;gap:4px;background:#E2E8F0;padding:3px;border-radius:11px">'+tabB('factura_archivo','Con factura')+tabB('no_deducible','Sin factura')+'</div>';
+  h+=lbl('1. ¿Qué pagaste?')+cats;
+  h+=lbl('2. ¿Te dieron factura?')+'<div style="display:flex;gap:4px;background:#E2E8F0;padding:3px;border-radius:11px">'+tabB('factura_archivo','Sí, tengo factura')+tabB('no_deducible','No, solo ticket')+'</div>';
   // 29-oct-2026: el técnico ya no sube XML; sube fotos o PDF de la factura. Contabilidad baja el XML del SAT.
   if(u.tipo==='factura_archivo'){
     const n=(u.archivos||[]).length;
-    h+=lbl('Fotos o PDF de la factura (obligatorio)')+'<label style="display:block;border:2px dashed '+(n?'#86EFAC':'#CBD5E1')+';background:'+(n?'#F0FDF4':'#fff')+';border-radius:12px;padding:14px;text-align:center;cursor:pointer;font-size:12.5px;font-weight:700;color:#334155">'+
+    h+=lbl('3. Tómale foto a la factura')+'<label style="display:block;border:2px dashed '+(n?'#86EFAC':'#CBD5E1')+';background:'+(n?'#F0FDF4':'#fff')+';border-radius:12px;padding:14px;text-align:center;cursor:pointer;font-size:12.5px;font-weight:700;color:#334155">'+
       (n?n+' archivo(s) listo(s) · toca para agregar más':'Toca para tomar foto o elegir PDF')+'<input type="file" accept="image/*,application/pdf" multiple style="display:none" onchange="fmvAgregarArchivos(this)"></label>'+
       (n?'<div style="margin-top:6px">'+u.archivos.map(function(f,i){return '<div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#334155;padding:5px 2px;border-bottom:1px solid #F1F5F9"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(f.name||('Foto '+(i+1)))+'</span><button onclick="fmvQuitarArchivo('+i+')" style="border:none;background:#FEF2F2;color:#B91C1C;border-radius:7px;padding:3px 9px;font-family:inherit;font-weight:800">Quitar</button></div>';}).join('')+'</div>':'')+
-      '<div style="font-size:10.5px;color:#94A3B8;margin-top:4px">Que se lea bien el total, la fecha y el nombre del negocio. Si la factura tiene varias hojas, sube todas.</div>';
-    h+=lbl('Total de la factura')+'<input type="number" inputmode="decimal" min="0" step="0.01" value="'+esc(u.fa.monto)+'" oninput="fmvSetFA(\'monto\',this.value)" style="'+inp+'">';
-    h+=lbl('Fecha de la factura')+'<input type="date" value="'+esc(u.fa.fecha)+'" onchange="fmvSetFA(\'fecha\',this.value)" style="'+inp+'">';
+      '<div style="font-size:10.5px;color:#94A3B8;margin-top:4px">Que se vea bien el <b>código QR</b> (el cuadrito de la factura): la app lee solita el total. Si tiene varias hojas, sube todas.</div>'+
+      (u.qrLeyendo?'<div style="font-size:12px;color:#1D4ED8;font-weight:700;margin-top:8px">Leyendo el código QR…</div>':'')+
+      (u.qr?'<div style="font-size:12px;color:#15803D;background:#F0FDF4;border:1px solid #BBF7D0;border-radius:10px;padding:8px 10px;margin-top:8px;font-weight:700">Leímos la factura: total '+fmvDin(u.qr.total)+(u.qr.emisorRfc?' · RFC '+esc(u.qr.emisorRfc):'')+'</div>':(n&&!u.qrLeyendo?'<div style="font-size:11px;color:#B45309;margin-top:6px">No se pudo leer el QR. No pasa nada: escribe el total abajo.</div>':''))+
+      (u.qrAviso?'<div style="font-size:12px;color:#B45309;font-weight:700;margin-top:6px">'+esc(u.qrAviso)+'</div>':'')+
+      (u.qrDup?'<div style="font-size:12.5px;color:#B91C1C;background:#FEF2F2;border:1px solid #FECACA;border-radius:10px;padding:8px 10px;margin-top:8px;font-weight:800">'+esc(u.qrDup)+'</div>':'');
+    h+=lbl('4. Total que pagaste')+'<input type="number" inputmode="decimal" min="0" step="0.01" value="'+esc(u.fa.monto)+'" oninput="fmvSetFA(\'monto\',this.value)" style="'+inp+'">';
+    h+=lbl('5. ¿Qué día fue?')+'<input type="date" value="'+esc(u.fa.fecha)+'" onchange="fmvSetFA(\'fecha\',this.value)" style="'+inp+'">'+
+      '<div id="fmv-fecha-aviso" style="display:'+(fmvFueraDeViaje(s,u.fa.fecha)?'block':'none')+';font-size:11.5px;color:#B45309;font-weight:700;margin-top:4px">Esa fecha no cae en las fechas de este viaje. Revisa que sea el viático correcto.</div>';
     h+=lbl('Negocio (opcional)')+'<input type="text" value="'+esc(u.fa.negocio)+'" oninput="fmvSetFA(\'negocio\',this.value)" placeholder="Ej. Hotel Plaza, Gasolinera Pemex" style="'+inp+'">';
   }else if(u.tipo==='cfdi'){
     h+=lbl('XML de la factura (obligatorio)')+'<label style="display:block;border:2px dashed '+(u.xml?'#86EFAC':'#CBD5E1')+';background:'+(u.xml?'#F0FDF4':'#fff')+';border-radius:12px;padding:14px;text-align:center;cursor:pointer;font-size:12.5px;font-weight:700;color:#334155">'+
@@ -9836,8 +9890,8 @@ function fmvRenderNuevo(body){
     h+=lbl('¿Por qué no hay factura?')+'<input type="text" value="'+esc(u.nd.motivo)+'" oninput="fmvSetND(\'motivo\',this.value)" placeholder="Ej. el negocio no factura" style="'+inp+'">';
     h+=lbl('Foto del ticket o nota (obligatoria)')+'<label style="display:block;border:2px dashed '+(u.foto?'#86EFAC':'#CBD5E1')+';background:'+(u.foto?'#F0FDF4':'#fff')+';border-radius:12px;padding:14px;text-align:center;cursor:pointer;font-size:12.5px;font-weight:700;color:#334155">'+(u.foto?esc(u.foto.name||'Foto lista'):'Tomar o elegir foto')+'<input type="file" accept="image/*" style="display:none" onchange="fmvElegirArchivo(this,\'foto\')"></label>';
   }
-  h+=lbl('Concepto del gasto')+cats;
-  const bloq=(u.tipo==='cfdi'&&(!u.xmlData||(u.val&&u.val.bloq.length)||!u.val))||(u.tipo==='factura_archivo'&&(!(u.archivos||[]).length||!(fmvNum(u.fa.monto)>0)));
+  h+=lbl('Comentario (opcional)')+'<textarea rows="2" oninput="fmvSetCom(this.value)" placeholder="Ej. dormimos 2 en el mismo cuarto; el taxi fue del aeropuerto al hotel" style="'+inp+';resize:vertical">'+esc(u.comentario||'')+'</textarea>';
+  const bloq=(u.tipo==='cfdi'&&(!u.xmlData||(u.val&&u.val.bloq.length)||!u.val))||(u.tipo==='factura_archivo'&&(!(u.archivos||[]).length||!(fmvNum(u.fa.monto)>0)||!!u.qrDup));
   h+=(u.error?'<div style="font-size:12px;color:#B91C1C;background:#FEF2F2;border:1px solid #FECACA;border-radius:10px;padding:9px 11px;margin-top:12px">'+esc(u.error)+'</div>':'');
   h+='<button onclick="fmvEnviar()" '+(bloq||u.enviando?'disabled':'')+' style="width:100%;margin-top:16px;padding:14px;background:'+(bloq?'#94A3B8':'#15803D')+';border:none;border-radius:12px;color:#fff;font-family:inherit;font-size:14px;font-weight:900;cursor:'+(bloq?'not-allowed':'pointer')+'">'+(u.enviando?'Enviando…':u.tipo==='cfdi'&&u.val&&u.val.bloq.length?'No se puede enviar esta factura':'Enviar comprobante')+'</button>';
   body.innerHTML=h;
@@ -9916,10 +9970,16 @@ window.fmvAgregarArchivos=function(input){
   const grandes=fs.filter(function(f){return f.size>10*1024*1024;});
   fmvUI.archivos=(fmvUI.archivos||[]).concat(fs.filter(function(f){return f.size<=10*1024*1024;}));
   fmvUI.error=grandes.length?'Algún archivo pesa más de 10 MB; tómale otra foto o sube un PDF más ligero.':'';
+  // Lee el QR de la foto para llenar el total solo y detectar facturas repetidas.
+  const fotos=fs.filter(function(f){return f.size<=10*1024*1024&&/^image\//.test(f.type||'');});
+  if(fotos.length&&!fmvUI.qr){ const u=fmvUI; u.qrLeyendo=(u.qrLeyendo||0)+fotos.length;
+    fotos.forEach(function(f){ fmvLeerQR(f).then(function(q){ u.qrLeyendo=Math.max(0,(u.qrLeyendo||1)-1);
+      if(q&&!u.qr){ u.qr=q; if(!(fmvNum(u.fa.monto)>0)&&q.total) u.fa.monto=String(q.total); fmvRevisarQR(); }
+      else if(fmvUI===u&&u.modo==='nuevo') renderFlotViaticos(); }); }); }
   renderFlotViaticos();
 };
 window.fmvQuitarArchivo=function(i){ (fmvUI.archivos||[]).splice(i,1); renderFlotViaticos(); };
-window.fmvSetFA=function(k,v){ fmvUI.fa[k]=v; const b=document.querySelector('button[onclick="fmvEnviar()"]'); if(b){ const ok=(fmvUI.archivos||[]).length&&fmvNum(fmvUI.fa.monto)>0; b.disabled=!ok; b.style.background=ok?'#15803D':'#94A3B8'; b.style.cursor=ok?'pointer':'not-allowed'; } };
+window.fmvSetFA=function(k,v){ fmvUI.fa[k]=v; if(k==='fecha'){ const p=fmvPorFecha(v); if(p&&fmvUI.sugeridoAuto&&p.id!==fmvUI.viaticoId){ fmvUI.viaticoId=p.id; renderFlotViaticos(); return; } const w=document.getElementById('fmv-fecha-aviso'); if(w){ const s=fmvLista.find(function(x){return x.id===fmvUI.viaticoId;}); w.style.display=fmvFueraDeViaje(s,v)?'block':'none'; } } const b=document.querySelector('button[onclick="fmvEnviar()"]'); if(b){ const ok=(fmvUI.archivos||[]).length&&fmvNum(fmvUI.fa.monto)>0; b.disabled=!ok; b.style.background=ok?'#15803D':'#94A3B8'; b.style.cursor=ok?'pointer':'not-allowed'; } };
 window.fmvElegirXML=function(input){
   const f=input.files&&input.files[0]; if(!f) return;
   fmvUI.error=''; fmvUI.xml=f; fmvUI.xmlData=null; fmvUI.val=null;
@@ -9991,6 +10051,13 @@ window.fmvEnviar=async function(){
       fila.foto_path=await fmvSubirArchivo(sb,s.id,u.foto,'ticket');
       Object.assign(fila,{total:fmvNum(u.nd.monto),fecha_comprobante:u.nd.fecha||null,concepto:u.nd.concepto.trim(),validacion:{avisos:['Sin factura: '+u.nd.motivo.trim()],ok:[]}});
     }
+    if(u.tipo==='factura_archivo'&&u.qr){
+      if(u.qrDup) throw new Error(u.qrDup);
+      Object.assign(fila,{uuid:u.qr.uuid,emisor_rfc:u.qr.emisorRfc||null,receptor_rfc:u.qr.receptorRfc||null});
+      fila.validacion=Object.assign({},fila.validacion||{},{qr:{uuid:u.qr.uuid,total:u.qr.total,emisorRfc:u.qr.emisorRfc,receptorRfc:u.qr.receptorRfc}});
+      if(u.qr.total&&Math.abs(u.qr.total-fmvNum(fila.total))>0.5) fila.validacion.avisos=(fila.validacion.avisos||[]).concat(['El QR dice '+fmvDin(u.qr.total)+' y se capturó '+fmvDin(fila.total)+'.']);
+    }
+    if(String(u.comentario||'').trim()) fila.validacion=Object.assign({},fila.validacion||{},{comentario:String(u.comentario).trim()});
     const r=await sb.from('ops_viaticos_comprobantes').insert(fila).select().single();
     if(r.error){
       const m=String(r.error.message||'');
