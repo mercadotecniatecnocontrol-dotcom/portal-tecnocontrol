@@ -509,7 +509,7 @@
     return null;
   };
   // Revisa y acomoda cada renglón importado
-  N.prepararImportacion = function (regs, existentes) {
+  N.prepararImportacion = function (regs, existentes, empresaId) {
     var porCurp = {}, salida = [];
     (existentes || []).forEach(function (t) { porCurp[t.curp] = t; });
     var vistos = {};
@@ -533,7 +533,10 @@
       if (vistos[v.curp]) { vistos[v.curp].estado = 'repetido'; vistos[v.curp].motivo = 'Se repite más abajo (se usa el último)'; }
       vistos[v.curp] = r;
       var ex = porCurp[v.curp];
-      r.estado = !ex ? 'nuevo' : (ex.nombre === r.nombre && (ex.puesto || null) === r.puesto ? 'igual' : 'actualiza');
+      var mismaEmp = !empresaId || ex && ex.empresa_id === empresaId;
+      r.estado = !ex ? 'nuevo' : (ex.nombre === r.nombre && (ex.puesto || null) === r.puesto && ex.activo !== false && mismaEmp ? 'igual' : 'actualiza');
+      if (ex && ex.activo === false) r.avisos.push('Estaba dado de baja: se reactiva');
+      else if (ex && !mismaEmp) r.avisos.push('Estaba en otra empresa: se cambia a la elegida');
       salida.push(r);
     });
     return salida;
@@ -1103,36 +1106,113 @@
   // ═════════════ PERSONAL ═════════════
   function vPersonal(main) {
     var q = h('input', { type: 'search', placeholder: 'Buscar por nombre, CURP, puesto o división', maxlength: 60, 'aria-label': 'Buscar personal' });
-    var fe = h('select', { class: 'filtro', 'aria-label': 'Empresa' }, opciones(S.empresas.map(function (e) { return [e.id, e.razon_social]; }), '', 'Todas las empresas'));
-    var verBajas = h('input', { type: 'checkbox' });
-    var cuerpo = h('div'), limite = 300;
+    var fe = h('select', { class: 'filtro', 'aria-label': 'Empresa' }, opciones(S.empresas.map(function (e) { return [e.id, e.razon_social]; }), S.filtroP || '', 'Todas las empresas'));
+    var verBajas = h('input', { type: 'checkbox', checked: !!S.verBajasP });
+    var cuerpo = h('div'), barra = h('div'), limite = 300;
+    if (!S.selP) S.selP = {};
     var empNom = {}; S.empresas.forEach(function (e) { empNom[e.id] = e.razon_social; });
     main.appendChild(h('div', { class: 'panel' },
       h('div', { class: 'panel-cab' }, h('h2', { text: 'Personal (' + S.trabajadores.length + ')' }),
         puedeEditar() ? h('button', { class: 'btn', onclick: importar }, ico('subir'), 'Subir Excel') : null,
         puedeEditar() ? h('button', { class: 'btn azul', onclick: function () { editarTrabajador(null); } }, ico('mas'), 'Agregar persona') : null),
       h('div', { class: 'fila-acc', style: 'margin-bottom:12px' }, h('div', { class: 'buscar' }, ico('buscar', 16), q), fe, h('label', { class: 'check' }, verBajas, 'Ver también dados de baja')),
-      cuerpo));
+      barra, cuerpo));
+    function visibles() {
+      var txt = N.limpiar(q.value);
+      return S.trabajadores.filter(function (t) { return (verBajas.checked || t.activo) && (!fe.value || t.empresa_id === fe.value) && coincide([t.nombre, t.curp, t.puesto, t.division, t.region, t.numero_personal].join(' '), txt); });
+    }
+    function elegidos() { return S.trabajadores.filter(function (t) { return S.selP[t.id]; }); }
+    function pintarBarra(v) {
+      vaciar(barra);
+      if (!puedeEditar()) return;
+      var n = elegidos().length;
+      var acc = h('div', { class: 'fila-acc', style: 'margin-bottom:12px;padding:10px 12px;border:1px solid #d7dfeb;border-radius:12px;background:' + (n ? '#eef2fb' : '#f8fafc') },
+        h('button', { class: 'btn chico', onclick: function () { v.forEach(function (t) { S.selP[t.id] = true; }); pintarT(); } }, 'Elegir todos los de la lista (' + v.length + ')'),
+        n ? h('button', { class: 'btn chico suave', onclick: function () { S.selP = {}; pintarT(); } }, 'Quitar selección') : null,
+        h('span', { class: 'contador' }, 'Elegidos: ', h('b', { text: String(n) })));
+      barra.appendChild(acc);
+      if (!n) return;
+      var selE = h('select', { class: 'filtro', style: 'width:auto;flex:0 1 320px', 'aria-label': 'Pasar a la empresa' }, opciones(S.empresas.filter(function (e) { return e.activo; }).map(function (e) { return [e.id, e.razon_social]; }), '', 'Pasar a la empresa…'));
+      selE.addEventListener('change', function () {
+        var emp = S.empresas.find(function (e) { return e.id === selE.value; }); if (!emp) return;
+        masivo('Pasar ' + n + ' personas a ' + emp.razon_social, { empresa_id: emp.id }, 'Se pasaron a ' + emp.razon_social).then(function () { selE.value = ''; });
+      });
+      acc.appendChild(selE);
+      acc.appendChild(h('button', { class: 'btn chico', onclick: function () { masivo('Reactivar a ' + n + ' personas', { activo: true }, 'Reactivados'); } }, 'Reactivar'));
+      acc.appendChild(h('button', { class: 'btn chico', onclick: function () { masivo('Dar de baja a ' + n + ' personas', { activo: false }, 'Dados de baja'); } }, 'Dar de baja'));
+      if (S.rol === 'admin') acc.appendChild(h('button', { class: 'btn chico peligro', onclick: borrarElegidos }, 'Borrar'));
+    }
+    async function masivo(titulo, cambio, listo) {
+      var ids = elegidos().map(function (t) { return t.id; });
+      if (!ids.length) return;
+      if (!(await confirmar(titulo, '¿Confirmas el cambio para las ' + ids.length + ' personas elegidas?', 'Sí, aplicar'))) return;
+      var pr = progreso('Guardando cambios'), hechos = 0;
+      try {
+        for (var i = 0; i < ids.length; i += 200) {
+          pr.poner('Guardando ' + Math.min(i + 200, ids.length) + ' de ' + ids.length + '…', 100 * (i + 200) / ids.length);
+          var r = await S.sb.from('dc3_trabajadores').update(cambio).in('id', ids.slice(i, i + 200)).select('id');
+          if (r.error) throw r.error;
+          hechos += (r.data || []).length;
+        }
+        S.trabajadores = alfa(await todo('dc3_trabajadores', 'nombre'), 'nombre');
+        pr.cerrar();
+        if (hechos < ids.length) aviso('Cambio incompleto', 'Solo se guardaron ' + hechos + ' de ' + ids.length + '. Puede ser falta de permiso.', 'er');
+        else aviso(listo, hechos + ' personas', 'ok');
+        S.selP = {}; pintar();
+      } catch (e) { pr.cerrar(); aviso('No se guardó', errTxt(e), 'er'); }
+    }
+    async function borrarElegidos() {
+      var lista = elegidos(); if (!lista.length) return;
+      var ej = lista.slice(0, 5).map(function (t) { return '· ' + t.nombre; }).join('\n') + (lista.length > 5 ? '\n… y ' + (lista.length - 5) + ' más' : '');
+      if (!(await confirmar('Borrar ' + lista.length + ' personas', 'Se borran del catálogo para siempre (no se puede deshacer). Las constancias ya generadas en el Historial NO se borran.\n\n' + ej + '\n\nSi solo ya no trabajan ahí, mejor usa "Dar de baja".', 'Sí, borrar para siempre', true))) return;
+      var ids = lista.map(function (t) { return t.id; });
+      var pr = progreso('Borrando personal'), hechos = 0;
+      try {
+        for (var i = 0; i < ids.length; i += 200) {
+          pr.poner('Borrando ' + Math.min(i + 200, ids.length) + ' de ' + ids.length + '…', 100 * (i + 200) / ids.length);
+          var r = await S.sb.from('dc3_trabajadores').delete().in('id', ids.slice(i, i + 200)).select('id');
+          if (r.error) throw r.error;
+          hechos += (r.data || []).length;
+        }
+        S.trabajadores = alfa(await todo('dc3_trabajadores', 'nombre'), 'nombre');
+        pr.cerrar();
+        if (!hechos) aviso('No se borró nadie', 'La base de datos no permite borrar personal con tu cuenta. Usa "Dar de baja" o pide el permiso de borrado.', 'er');
+        else if (hechos < ids.length) aviso('Borrado incompleto', 'Se borraron ' + hechos + ' de ' + ids.length + '.', 'er');
+        else aviso('Personal borrado', hechos + ' personas', 'ok');
+        ids.forEach(function (id) { delete S.sel[id]; });
+        S.selP = {}; pintar();
+      } catch (e) {
+        pr.cerrar();
+        aviso('No se borró', /foreign key|23503|violates/i.test((e && e.message) || '') ? 'Algunas personas están ligadas a constancias del Historial. Dalas de baja en lugar de borrarlas.' : errTxt(e), 'er');
+      }
+    }
     function pintarT() {
       vaciar(cuerpo);
-      var txt = N.limpiar(q.value);
-      var v = S.trabajadores.filter(function (t) { return (verBajas.checked || t.activo) && (!fe.value || t.empresa_id === fe.value) && coincide([t.nombre, t.curp, t.puesto, t.division, t.region, t.numero_personal].join(' '), txt); });
+      var v = visibles();
+      pintarBarra(v);
       if (!v.length) { cuerpo.appendChild(h('div', { class: 'vacio-msg' }, h('b', { text: S.trabajadores.length ? 'Nadie coincide' : 'Aún no hay personal' }), S.trabajadores.length ? 'Prueba con otra búsqueda.' : 'Sube el Excel con nombres y CURP, o agrega a alguien a mano.')); return; }
       var tb = h('tbody');
+      var todosV = v.every(function (t) { return S.selP[t.id]; });
+      var cTodos = h('input', { type: 'checkbox', checked: todosV, 'aria-label': 'Elegir todos los de la lista', style: 'width:18px;height:18px;accent-color:#1f2a5a' });
+      cTodos.addEventListener('change', function () { v.forEach(function (t) { if (cTodos.checked) S.selP[t.id] = true; else delete S.selP[t.id]; }); pintarT(); });
       v.slice(0, limite).forEach(function (t) {
         var vc = N.validarCurp(t.curp), nm = N.ordenarNombre(t.nombre, t.curp);
-        tb.appendChild(h('tr', null,
+        var cb = h('input', { type: 'checkbox', checked: !!S.selP[t.id], 'aria-label': 'Elegir a ' + t.nombre, style: 'width:18px;height:18px;accent-color:#1f2a5a' });
+        cb.addEventListener('change', function () { if (cb.checked) S.selP[t.id] = true; else delete S.selP[t.id]; pintarBarra(v); cTodos.checked = v.every(function (x) { return S.selP[x.id]; }); });
+        tb.appendChild(h('tr', S.selP[t.id] ? { style: 'background:#f3f6fc' } : null,
+          puedeEditar() ? h('td', { style: 'width:34px' }, cb) : null,
           h('td', null, h('b', { text: t.nombre }), t.activo ? null : h('span', { class: 'etq gr', style: 'margin-left:6px', text: 'Baja' }),
             nm.estado === 'no_coincide' ? h('div', null, h('span', { class: 'etq av', text: 'El nombre no coincide con la CURP' })) : null),
           h('td', { class: 'mono' }, t.curp, !vc.ok ? h('div', null, h('span', { class: 'etq er', text: vc.motivo })) : vc.aviso ? h('div', null, h('span', { class: 'etq av', text: 'Revisar último dígito' })) : null),
           h('td', { text: t.puesto || '—' }), h('td', { text: empNom[t.empresa_id] || '—' }), h('td', { text: [t.division, t.region].filter(Boolean).join(' · ') || '—' }),
           h('td', null, puedeEditar() ? h('button', { class: 'btn chico suave', onclick: function () { editarTrabajador(t); } }, 'Editar') : null)));
       });
-      cuerpo.appendChild(h('div', { class: 'tabla-c' }, h('table', null, h('thead', null, h('tr', null, ['Nombre', 'CURP', 'Puesto', 'Empresa', 'División / región', ''].map(function (x) { return h('th', { text: x }); }))), tb)));
+      cuerpo.appendChild(h('div', { class: 'tabla-c' }, h('table', null, h('thead', null, h('tr', null, puedeEditar() ? h('th', null, cTodos) : null, ['Nombre', 'CURP', 'Puesto', 'Empresa', 'División / región', ''].map(function (x) { return h('th', { text: x }); }))), tb)));
       if (v.length > limite) cuerpo.appendChild(h('div', { class: 'mas' }, h('button', { class: 'btn chico suave', onclick: function () { limite += 500; pintarT(); } }, 'Mostrar más (' + (v.length - limite) + ')')));
     }
     var tq; q.addEventListener('input', function () { clearTimeout(tq); tq = setTimeout(function () { limite = 300; pintarT(); }, 150); });
-    fe.addEventListener('change', pintarT); verBajas.addEventListener('change', pintarT);
+    fe.addEventListener('change', function () { S.filtroP = fe.value; pintarT(); });
+    verBajas.addEventListener('change', function () { S.verBajasP = verBajas.checked; pintarT(); });
     pintarT();
   }
 
@@ -1191,7 +1271,7 @@
     var archivo = h('input', { type: 'file', accept: '.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     var iEmp = h('select', null, opciones(S.empresas.filter(function (e) { return e.activo; }).map(function (e) { return [e.id, e.razon_social]; }), S.form.empresa_id || '', '— Elige la empresa —'));
     var res = h('div'), btn = h('button', { class: 'btn azul', disabled: true }, 'Guardar en el catálogo');
-    var prep = null;
+    var prep = null, leido = null;
     var d = dialogo('Subir personal desde Excel', [
       h('p', { style: 'margin:0 0 12px;color:#5b6b82', text: 'El Excel debe tener una columna con el nombre y otra con la CURP. También se leen, si vienen: puesto (o "Descripción de posición"), RFC, región, división y número de personal. Si alguien ya existe (misma CURP), se actualiza.' }),
       h('div', { class: 'rejilla r2' }, campo('Archivo .xlsx', archivo, 'máximo 8 MB'), campo('¿De qué empresa es este personal?', iEmp)), res], [
@@ -1207,7 +1287,15 @@
         var hojas = await N.leerXlsx(bytes);
         var it = N.interpretar(hojas);
         if (!it) throw new Error('No encontré las columnas de nombre y CURP en ninguna hoja.');
-        prep = N.prepararImportacion(it.registros, S.trabajadores);
+        leido = it;
+        mostrar();
+      } catch (e) { vaciar(res); res.appendChild(h('div', { class: 'nota er', text: e.message || String(e) })); }
+    });
+    iEmp.addEventListener('change', function () { if (leido) mostrar(); });
+    function mostrar() {
+      var it = leido;
+      try {
+        prep = N.prepararImportacion(it.registros, S.trabajadores, iEmp.value || null);
         vaciar(res);
         var cuenta = { nuevo: 0, actualiza: 0, igual: 0, error: 0, repetido: 0, avisos: 0 };
         cuenta.reord = 0;
@@ -1233,7 +1321,7 @@
         if (prep.length > muestra.length) res.appendChild(h('p', { class: 'contador', text: 'Se muestran ' + muestra.length + ' de ' + prep.length + ' renglones (primero los que necesitan atención).' }));
         btn.disabled = !(cuenta.nuevo + cuenta.actualiza);
       } catch (e) { vaciar(res); res.appendChild(h('div', { class: 'nota er', text: e.message || String(e) })); }
-    });
+    }
     btn.addEventListener('click', async function () {
       if (!prep) return;
       if (!iEmp.value) { aviso('Elige la empresa', 'Indica de qué empresa es este personal.', 'er'); return; }
@@ -1313,6 +1401,19 @@
     var iAct = h('input', { type: 'checkbox', checked: e ? e.activo : true });
     var d = dialogo(e ? 'Editar empresa' : 'Nueva empresa', h('div', { class: 'rejilla' }, campo('Razón social', iR), campo('RFC con homoclave', iF, '12 o 13 caracteres'),
       h('div', { class: 'rejilla r2' }, campo('Patrón o representante legal', iP), campo('Representante de los trabajadores', iT, 'si tiene más de 50')), h('label', { class: 'check' }, iAct, 'Activa')), [
+      e && S.rol === 'admin' ? h('button', { class: 'btn peligro', style: 'margin-right:auto', onclick: async function () {
+        var n = S.trabajadores.filter(function (t) { return t.empresa_id === e.id; }).length;
+        if (n) { aviso('No se puede borrar', 'Tiene ' + n + ' personas. Primero pásalas a otra empresa (o bórralas) desde Personal.', 'er'); return; }
+        if (!(await confirmar('Borrar empresa', 'Se borra ' + e.razon_social + ' para siempre. Las constancias ya generadas no se tocan.', 'Sí, borrar', true))) return;
+        try {
+          var r = await S.sb.from('dc3_empresas').delete().eq('id', e.id).select('id');
+          if (r.error) throw r.error;
+          if (!r.data || !r.data.length) { aviso('No se borró', 'La base de datos no permite borrar empresas con tu cuenta. Desactívala en su lugar.', 'er'); return; }
+          S.empresas = S.empresas.filter(function (x) { return x.id !== e.id; });
+          if (S.form.empresa_id === e.id) { S.form.empresa_id = ''; tomarEmpresa(); }
+          d.close(); aviso('Empresa borrada', e.razon_social, 'ok'); pintar();
+        } catch (x) { aviso('No se borró', /foreign key|23503|violates/i.test(x.message || '') ? 'La empresa está ligada a otros registros. Desactívala en su lugar.' : errTxt(x), 'er'); }
+      } }, 'Borrar empresa') : null,
       h('button', { class: 'btn suave', onclick: function () { d.close(); } }, 'Cancelar'),
       h('button', { class: 'btn azul', onclick: async function () {
         var rv = N.validarRfcEmpresa(iF.value);
