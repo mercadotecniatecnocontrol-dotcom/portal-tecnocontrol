@@ -9664,7 +9664,7 @@
     function opsClienteFolioNombre(f) { return f.clienteNombre || (cacheClientes.find(c => c.id === f.clienteId) || {}).nombre || ""; }
     // 7-nov-2026: de la hoja de Magali solo cuenta BORRADOR (igual que "Folios por programar"); los de las
     // pestañas de mes/cliente ya no salen en el aviso de "sin técnico" ni en la mesa de folios.
-    function opsFolioHojaIgnorado(f) { return !!f && f.origen === "hoja-folios" && !!f.hojaPestana && String(f.hojaPestana).toUpperCase() !== "BORRADOR"; }
+    function opsFolioHojaIgnorado(f) { return !!f && f.origen === "hoja-folios" && ((!!f.hojaPestana && String(f.hojaPestana).toUpperCase() !== "BORRADOR") || ["RESUELTO", "NO CORRESPONDE"].includes(opsEstatusHoja(f))); }
     function opsFolioSinTecnico(f) { return !opsFolioHojaIgnorado(f) && !(f.tecnicosAsignadosIds || []).length && !f.tecnicoResponsableId; }
     function opsTecPorId(id) { return cacheTec.find(t => t.id === id) || null; }
     // Quién atiende folios un día: { dia: [{tec, clientes, origenId}], guardia: [{tec, fuente}] }
@@ -14461,7 +14461,7 @@
     // Regla 6-nov-2026: de la hoja de Magali solo cuenta la pestaña BORRADOR.
     function opsFpEsPorProgramar(f) {
         if (!f || f.cancelado || f.fechaProgramada || f.fechaSolucion) return false;
-        if (f.origen === "hoja-folios" && f.hojaPestana && String(f.hojaPestana).toUpperCase() !== "BORRADOR") return false;
+        if (f.origen === "hoja-folios" && f.hojaPestana && String(f.hojaPestana).toUpperCase() !== "BORRADOR") return false; if (["RESUELTO", "NO CORRESPONDE"].includes(opsEstatusHoja(f))) return false;
         return true;
     }
     const OPS_FP_RANGO_SEM = { rojo: 0, naranja: 1, amarillo: 2, verde: 3, gris: 4 };
