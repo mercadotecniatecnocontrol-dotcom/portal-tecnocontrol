@@ -27851,7 +27851,7 @@
     // Cambia montos, fechas, depósito, cobro al cliente y empresas de una solicitud que todavía no se cierra.
     // Recalcula el total y deja en tarifas.correcciones qué cambió (antes → después), quién y cuándo.
     // 2-dic-2026: Nayra Gutiérrez (Contabilidad) también corrige montos de viáticos.
-    const OPS_VIA_CORRIGEN = ["c.acosta@tecnocontrol.com.mx", "contabilidad@tecnocontrol.com.mx"];
+    const OPS_VIA_CORRIGEN = ["c.acosta@tecnocontrol.com.mx", "contabilidad@tecnocontrol.com.mx", "ricardo.t@tecnocontrol.com.mx"]; // 7-dic-2026: Ricardo Torres también corrige viáticos
     function opsViaPuedeCorregir() { const c = opsUsuarioActual(); return OPS_VIA_CORRIGEN.includes(String(c).toLowerCase().trim()) || !!(window.esAdminTotal && window.esAdminTotal(c)); }
     const OPS_VIA_CAMPOS_COR = [["fecha_salida", "Sale", "date"], ["fecha_regreso", "Regresa", "date"], ["integrantes", "Integrantes", "text"], ["destino", "Destino", "text"],
         ["alimentos", "Alimentos", "num"], ["hospedaje", "Hospedaje", "num"], ["gasolina", "Gasolina", "num"], ["casetas", "Casetas", "num"], ["otros", "Otros", "num"],
