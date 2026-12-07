@@ -1302,6 +1302,8 @@ window.__vp2Detalle=async function(id,desde){
     (t.correcciones||[]).forEach(z=>tl.push(['#7c3aed','Corregido por <b>'+esc(z.por||'')+'</b>: '+esc((z.cambios||[]).join('; '))+(z.motivo?' — Motivo: '+esc(z.motivo):'')+' · '+fh(z.en)]));
     comps.forEach(cp=>((cp.validacion||{}).historial||[]).forEach(h=>tl.push(['#7c3aed','Comprobante de '+din(cp.total)+' editado por <b>'+esc(h.por||'')+'</b>: '+esc((h.cambios||[]).join('; '))+(h.comentario?' — “'+esc(h.comentario)+'”':'')+' · '+fh(h.en)])));
     (t.comprobantesEliminados||[]).forEach(z=>{ const k2=z.comprobante||{}; tl.push(['#dc2626','Factura de <b>'+din(k2.total)+'</b> ('+esc(CATS[k2.categoria]||k2.categoria||'')+(k2.emisor_nombre?', '+esc(k2.emisor_nombre):'')+') eliminada por <b>'+esc(z.por||'')+'</b>'+(z.comentario?' — “'+esc(z.comentario)+'”':'')+' · '+fh(z.en)]); });
+    (t.ocultoHist||[]).forEach(h=>tl.push(['#475569',esc(h.accion||'')+' por <b>'+esc(h.por||'')+'</b>'+(h.motivo?' — Motivo: “'+esc(h.motivo)+'”':'')+' · '+fh(h.en)]));
+    (t.comprobantesMovidos||[]).forEach(z=>tl.push(['#0891b2','Factura de <b>'+din(z.total)+'</b> ('+esc(CATS[z.categoria]||z.categoria||'')+(z.emisor?', '+esc(z.emisor):'')+') '+(z.hacia?'movida a <b>'+esc(z.hacia)+'</b>':'recibida de <b>'+esc(z.desde||'otro viático')+'</b>')+' por <b>'+esc(z.por||'')+'</b>'+(z.comentario?' — “'+esc(z.comentario)+'”':'')+' · '+fh(z.en)]));
     ((t.sobrante||{}).historial||[]).forEach(h=>tl.push(['#0e7490','Sobrante: '+esc((h.cambios||[]).join('; '))+' por <b>'+esc(h.por||'')+'</b>'+(h.comentario?' — “'+esc(h.comentario)+'”':'')+' · '+fh(h.en)]));
     if(s.cierre) tl.push(['#15803d','Cerrado · '+esc((s.cierre&&(s.cierre.por||s.cierre.cerradoPor))||'')+' '+fh(s.cierre&&(s.cierre.en||s.cierre.fecha))]);
     const bA=(ruta,txt)=>ruta?'<button class="vp2-btn" style="height:30px;font-size:11.5px" onclick="window.__vp2Archivo(\''+esc(ruta)+'\')">'+txt+'</button>':'';
@@ -1330,11 +1332,12 @@ window.__vp2Detalle=async function(id,desde){
         (s.motivo||s.notas||s.comentario_pagos?'<div class="vp2-sec" style="margin-top:14px">Notas</div><div style="font-size:12.5px;color:#374151;line-height:1.55;background:#f9fafb;border-radius:12px;padding:10px 12px">'+
           (s.motivo?'<div><b>Motivo:</b> '+esc(s.motivo)+'</div>':'')+(s.notas?'<div><b>Notas:</b> '+esc(s.notas)+'</div>':'')+(s.comentario_pagos?'<div><b>Pagos:</b> '+esc(s.comentario_pagos)+'</div>':'')+'</div>':'')+
         '</div>'+
-        '<div><div class="vp2-sec">Pago y comprobación</div>'+
+        '<div><div class="vp2-sec">Pago y comprobación</div>'+(t.oculto?'<div style="background:#f1f5f9;border:1px dashed #94a3b8;border-radius:10px;padding:8px 11px;font-size:12px;color:#334155;margin-bottom:8px"><b>Oculto de la vista</b> por '+esc(t.oculto.porNombre||t.oculto.por||'')+' · '+fh(t.oculto.en)+(t.oculto.motivo?'<br>Motivo: '+esc(t.oculto.motivo):'')+'<br><span style="color:#64748b">No se borró nada: sigue en el Excel y en el historial.</span></div>':'')+
           (s.entregado_en?'<div class="vp2-f" style="margin-bottom:8px"><div class="vp2-k">Depositado</div><div class="vp2-v" style="font-size:18px;color:#15803d;font-weight:800">'+din(s.monto_entregado)+'</div><div style="font-size:11.5px;color:#6b7280">'+fh(s.entregado_en)+' · '+esc(s.pagado_por_nombre||'')+'<br>'+esc(FORMAS[s.forma_entrega]||s.forma_entrega||'')+(s.referencia_pago?' · ref. '+esc(s.referencia_pago):'')+'</div>'+
             '<button class="vp2-btn" style="height:30px;font-size:11.5px;margin-top:6px" onclick="window.__vp2VerDeposito('+s.id+')">'+IC.doc+' Ver evidencia del depósito</button></div>'
             :'<div class="vp2-f" style="margin-bottom:8px"><div class="vp2-k">Depósito</div><div class="vp2-v" style="color:#b91c1c">Todavía no se deposita</div></div>')+
           (ec?'<div class="vp2-gr" style="grid-template-columns:1fr 1fr 1fr;margin:0 0 8px"><div class="vp2-f"><div class="vp2-k">Comprobado</div><div class="vp2-v" style="color:#15803d">'+din(ec.comprobado)+'</div></div><div class="vp2-f"><div class="vp2-k">Falta</div><div class="vp2-v" style="color:'+(ec.falta>0.5?'#b91c1c':'#15803d')+'">'+din(ec.falta)+'</div></div><div class="vp2-f"><div class="vp2-k">Límite</div><div class="vp2-v">'+fc(s.fecha_limite_comprobacion)+'</div></div></div>':'')+
+          (ec?avanceHTML([s],'Avance por concepto',true):'')+
           (comps.length?comps.map(cp=>{ const arch=((cp.validacion||{}).archivos||[]);
             return '<div style="border:1px solid #e5e7eb;border-radius:12px;padding:9px 11px;margin-bottom:7px"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b style="font-size:12.5px">'+din(cp.total)+' · '+esc(CATS[cp.categoria]||cp.categoria||'')+'</b>'+
               pill(cp.estatus,cp.estatus==='Aceptado'?'#15803d':cp.estatus==='Rechazado'?'#b91c1c':'#1d4ed8',cp.estatus==='Aceptado'?'#dcfce7':cp.estatus==='Rechazado'?'#fee2e2':'#dbeafe')+'</div>'+
@@ -1345,6 +1348,7 @@ window.__vp2Detalle=async function(id,desde){
               (desde==='conta'&&!s.cierre&&cp.estatus!=='Aceptado'?'<button class="vp2-btn pri" style="height:30px;font-size:11.5px" onclick="window.__vp2Revisar('+cp.id+','+s.id+',\'Aceptado\')">Aceptar</button>':'')+
               (desde==='conta'&&!s.cierre&&cp.estatus!=='Rechazado'?'<button class="vp2-btn" style="height:30px;font-size:11.5px;color:#b91c1c" onclick="window.__vp2Revisar('+cp.id+','+s.id+',\'Rechazado\')">Rechazar</button>':'')+
               (desde==='conta'&&esConta()?'<button class="vp2-btn" style="height:30px;font-size:11.5px;border-color:#7c3aed;color:#7c3aed" onclick="window.__vp2CompEditar('+cp.id+','+s.id+',\'conta\')">'+IC.nota+' Editar / eliminar</button>':'')+
+              (desde==='conta'&&esConta()&&!s.cierre?'<button class="vp2-btn" title="Si esta factura es de otro técnico o de otro viático, pásala allá sin volver a capturarla" style="height:30px;font-size:11.5px;border-color:#0891b2;color:#0891b2" onclick="window.__vp2CompMover('+cp.id+','+s.id+')">'+svgP('M5 12h14M13 6l6 6-6 6')+' Mover a otro viático</button>':'')+
               (((cp.validacion||{}).historial||[]).length?'<span style="font-size:10.5px;color:#7c3aed;font-weight:700;align-self:center">Editado '+cp.validacion.historial.length+' vez/veces</span>':'')+'</div></div>'; }).join('')
             :(s.entregado_en?'<div style="font-size:12px;color:#9ca3af">El técnico todavía no sube comprobantes.</div>':''))+
         '</div></div>'+
@@ -1358,6 +1362,7 @@ window.__vp2Detalle=async function(id,desde){
         (desde==='conta'&&esConta()&&s.entregado_en&&(t.sobrante||sobranteDe(s,comps).exc>0.5)?'<button class="vp2-btn" style="border-color:#0e7490;color:#0e7490" onclick="window.__vp2Sobrante('+s.id+',\'conta\')">'+IC.dinero+(t.sobrante?' Sobrante '+din(t.sobrante.monto)+' · '+esc(t.sobrante.estatus):' Capturar sobrante '+din(sobranteDe(s,comps).exc))+'</button>':'')+
         (ED?'<button class="vp2-btn" style="border-color:#7c3aed;color:#7c3aed" onclick="window.__vp2Editar('+s.id+')">'+IC.nota+' Editar / corregir</button>':'')+
         (s.estatus==='Pendiente'&&desde==='pagos'?'<button class="vp2-btn pri" onclick="window.__vp2Deposito('+s.id+')">'+IC.dinero+' Registrar depósito</button>':'')+
+        (desde==='conta'&&esConta()?(t.oculto?'<button class="vp2-btn" title="Vuelve a poner este viático en las listas" style="border-color:#475569;color:#475569" onclick="window.__vp2Mostrar('+s.id+')">'+svgP('M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z')+' Volver a mostrar</button>':'<button class="vp2-btn" title="Quita este viático de las listas sin borrarlo: sigue en el Excel y en el historial" style="border-color:#475569;color:#475569" onclick="window.__vp2Ocultar('+s.id+')">'+svgP('M17.94 17.94A10 10 0 0 1 12 20c-7 0-11-8-11-8a18 18 0 0 1 5.06-5.94M9.9 4.24A9 9 0 0 1 12 4c7 0 11 8 11 8a18 18 0 0 1-2.16 3.19M1 1l22 22')+' Ocultar de la vista</button>'):'')+
         '<button class="vp2-btn" title="La hoja «Solicitud de viáticos» de este folio, lista para imprimir o guardar en PDF" style="border-color:#1D2E73;color:#1D2E73" onclick="window.__vp2PDFSolicitud('+s.id+')">'+svgP('M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z')+' Imprimir PDF</button>'+
         '<button class="vp2-btn" onclick="window.__vp2Cerrar()">Cerrar</button></div>');
   }catch(e){ modal('<div style="padding:20px;color:#b91c1c">No se pudo cargar: '+esc(e.message||e)+'</div><div style="text-align:right"><button class="vp2-btn" onclick="window.__vp2Cerrar()">Cerrar</button></div>',true); }
@@ -1781,7 +1786,7 @@ function cssConta(){ if(document.getElementById('vp2c-css')) return; const st=do
 `; document.head.appendChild(st); }
 function pintarConta(){ const p=contConta(); if(!p) return; cssConta(); const q=norm(C.q);
   if(!C.secc) C.secc='inicio';
-  const todos=C.lista.map(s=>({s,e:estConta(s)})); const pasaF=(x,f)=>f==='todos'||(f==='pend'&&(x.e.k==='pend'||x.e.k==='vencido'))||x.e.k===f;
+  const todosT=C.lista.map(s=>({s,e:estConta(s)})), ocultosL=todosT.filter(x=>ocultoDe(x.s)), todos=todosT.filter(x=>!ocultoDe(x.s)); const pasaF=(x,f)=>f==='todos'||(f==='pend'&&(x.e.k==='pend'||x.e.k==='vencido'))||x.e.k===f;
   const pasaQ=x=>!q||norm([x.s.folio,x.s.integrantes,x.s.responsable_nombre,x.s.destino,x.s.cliente,x.s.referencia_pago,x.s.empresa_entrega].join(' ')).includes(q);
   const cnt=f=>todos.filter(x=>pasaF(x,f)).length, falta=f=>todos.filter(x=>pasaF(x,f)).reduce((a,x)=>a+x.e.falta,0);
   const prox=todos.filter(x=>x.e.k==='pend'&&x.s.fecha_limite_comprobacion&&x.s.fecha_limite_comprobacion<=sumar(hoy(),7));
@@ -1799,7 +1804,7 @@ function pintarConta(){ const p=contConta(); if(!p) return; cssConta(); const q=
   if(C.secc==='inicio'){
     titulo='Contabilidad'; sub='Resumen de lo que requiere tu atención: comprobación de viáticos, conciliación bancaria y el puente con Aspel y CONTPAQi.';
     const ult=(C.concil||[])[0];
-    cuerpo='<div class="vp2-sec">Pendientes en los próximos 7 días</div>'+tarjetas+
+    cuerpo='<div class="vp2-sec">Pendientes en los próximos 7 días</div>'+tarjetas+avanceHTML(todos.filter(x=>!x.s.cierre).map(x=>x.s),'Avance general de comprobación · viáticos abiertos')+
       '<div class="vp2-sec">Conexiones contables</div><div class="vp2c-int">'+
         '<div><div style="display:flex;justify-content:space-between;align-items:center"><b>Aspel SAE / COI</b><span class="vp2c-tag" style="background:#fef9c3;color:#a16207">Por archivo</span></div><div style="font-size:12px;color:#6b7280;margin:6px 0 10px">El portal arma las pólizas de viáticos en un archivo para importar. Aspel sigue siendo la contabilidad oficial.</div><button class="vp2-btn" onclick="window.__vp2C(\'secc\',\'polizas\')">Ir a pólizas</button></div>'+
         '<div><div style="display:flex;justify-content:space-between;align-items:center"><b>CONTPAQi</b><span class="vp2c-tag" style="background:#fef9c3;color:#a16207">Por archivo</span></div><div style="font-size:12px;color:#6b7280;margin:6px 0 10px">Mismo archivo de pólizas, con el catálogo de cuentas que captures aquí.</div><button class="vp2-btn" onclick="window.__vp2C(\'secc\',\'polizas\')">Configurar cuentas</button></div>'+
@@ -1809,9 +1814,9 @@ function pintarConta(){ const p=contConta(); if(!p) return; cssConta(); const q=
       (todos.filter(x=>x.e.k==='vencido'||x.e.k==='revisar').slice(0,5).map(({s,e})=>filaViatico(s,e,'<div><div class="vp2-k">Falta</div><div class="vp2-saldo" style="color:'+(e.k==='vencido'?'#dc2626':'#1d4ed8')+'"><i style="background:'+e.c+'"></i>'+din(e.falta)+'</div></div>','window.__vp2Detalle('+s.id+',\'conta\')')).join('')||'<div class="vp2-empty">Nada urgente. ¡Todo al corriente!</div>');
   } else if(C.secc==='viaticos'){
     titulo='Viáticos'; sub='Todo viático que Pagos deposita llega aquí con su evidencia. Revisa si el técnico ya comprobó, cuánto falta y si ya se venció. Si hay una urgencia, puedes comprobar tú desde la ficha del viático.';
-    const l=todos.filter(x=>pasaF(x,C.filtro)&&pasaQ(x));
+    const l=(C.filtro==='ocultos'?ocultosL:todos).filter(x=>(C.filtro==='ocultos'||pasaF(x,C.filtro))&&pasaQ(x));
     const chip=(f,t)=>'<button class="vp2-chip'+(C.filtro===f?' on':'')+'" onclick="window.__vp2C(\'filtro\',\''+f+'\')">'+t+' ('+cnt(f)+')</button>';
-    cuerpo=tarjetas+barra(true)+'<div class="vp2-chips">'+chip('pend','Pendientes')+chip('vencido','Vencidos')+chip('revisar','Por revisar')+chip('comprobado','Comprobados')+chip('cerrado','Cerrados')+chip('todos','Todos')+'</div>'+
+    cuerpo=tarjetas+avanceHTML(l.map(x=>x.s),C.filtro==='ocultos'?'Avance de los viáticos ocultos':'Avance de comprobación · lo que ves en la lista de abajo')+barra(true)+'<div class="vp2-chips">'+chip('pend','Pendientes')+chip('vencido','Vencidos')+chip('revisar','Por revisar')+chip('comprobado','Comprobados')+chip('cerrado','Cerrados')+chip('todos','Todos')+(ocultosL.length||C.filtro==='ocultos'?'<button class="vp2-chip'+(C.filtro==='ocultos'?' on':'')+'" title="Viáticos que un administrador quitó de la vista. Siguen en el Excel y en el historial." onclick="window.__vp2C(\'filtro\',\'ocultos\')">Ocultos ('+ocultosL.length+')</button>':'')+'</div>'+
       (l.length?l.map(({s,e})=>filaViatico(s,e,'<div><div class="vp2-k">Falta comprobar</div><div class="vp2-saldo" style="color:'+(e.falta>0.5?(e.k==='vencido'?'#dc2626':'#111827'):'#15803d')+'"><i style="background:'+e.c+'"></i>'+din(e.falta)+'</div><div style="font-size:11px;color:#9ca3af">de '+din(e.dep)+' · límite '+fc(s.fecha_limite_comprobacion)+'</div></div>','window.__vp2Detalle('+s.id+',\'conta\')')).join('')
         :'<div class="vp2-empty">No hay viáticos en este filtro.</div>');
   } else if(C.secc==='calendario'){
@@ -2081,8 +2086,8 @@ window.__vp2GuardarUrgente=async function(id){ const s=C.lista.find(x=>x.id===id
     toast('Comprobante guardado y aceptado.'); await window.__vp2Detalle(s.id,'conta'); pintarConta();
   }catch(e){ err.textContent='No se pudo guardar: '+(e.message||e); btn.disabled=false; btn.textContent='Guardar comprobante'; } };
 
-window.__vp2ExportC=function(){ csv('viaticos_comprobacion',[['Folio','Responsable','Integrantes','Destino','Cliente','Empresa','Pagado el','Pagó','Forma','Referencia','Depositado','Comprobado','Falta','Límite','Estado','Comprobantes']]
-  .concat(C.lista.map(s=>{ const e=estConta(s); return [s.folio,s.responsable_nombre,s.integrantes,s.destino,s.cliente,s.empresa_entrega,s.entregado_en?String(s.entregado_en).slice(0,10):'',s.pagado_por_nombre,FORMAS[s.forma_entrega]||s.forma_entrega,s.referencia_pago||'',e.dep,e.comprobado,e.falta,s.fecha_limite_comprobacion,e.t,e.n]; }))); };
+window.__vp2ExportC=function(){ csv('viaticos_comprobacion',[['Folio','Responsable','Integrantes','Destino','Cliente','Empresa','Pagado el','Pagó','Forma','Referencia','Depositado','Comprobado','Falta','Límite','Estado','Comprobantes','% comprobado','Comidas asignado','Comidas comprobado','Hospedaje asignado','Hospedaje comprobado','Traslados asignado','Traslados comprobado','Otros asignado','Otros comprobado','Oculto de la vista','Motivo oculto']]
+  .concat(C.lista.map(s=>{ const e=estConta(s); return [s.folio,s.responsable_nombre,s.integrantes,s.destino,s.cliente,s.empresa_entrega,s.entregado_en?String(s.entregado_en).slice(0,10):'',s.pagado_por_nombre,FORMAS[s.forma_entrega]||s.forma_entrega,s.referencia_pago||'',e.dep,e.comprobado,e.falta,s.fecha_limite_comprobacion,e.t,e.n].concat(colsAvance(s)); }))); };
 window.__vp2Revisar=async function(compId,viaId,est){ let mot=null; if(est==='Rechazado'){ mot=prompt('¿Por qué se rechaza? (le llega al técnico)',''); if(mot===null) return; mot=mot.trim(); if(!mot){ alert('Escribe el motivo.'); return; } }
   try{ const c=await sb(), u=yo(); const r=await c.from('ops_viaticos_comprobantes').update({estatus:est,motivo_rechazo:mot,revisado_por:u.nombre||u.correo,revisado_en:new Date().toISOString()}).eq('id',compId); if(r.error) throw r.error;
     const x=(COMPS[viaId]||[]).find(k=>k.id===compId); const s=C.lista.find(k=>k.id===viaId);
@@ -2121,6 +2126,82 @@ window.__vp2Reabrir=async function(id){ if(!confirm('¿Reabrir esta comprobació
     const s=C.lista.find(x=>x.id===id); if(s) s.cierre=null; toast('Comprobación reabierta.'); await window.__vp2Detalle(id,'conta'); pintarConta();
   }catch(e){ alert('No se pudo reabrir: '+(e.message||e)); } };
 
+// ───────────── Avance por concepto, ocultar de la vista y mover comprobantes (7-dic-2026) ─────────────
+// · Avance: cuánto se ha comprobado de lo depositado, en total y por concepto (comidas, hospedaje, traslados, otros).
+//   Lo asignado sale de la solicitud; lo comprobado, de los comprobantes que no están rechazados.
+// · Ocultar: solo administradores y Contabilidad. No borra nada; se guarda en tarifas.oculto y el viático
+//   sigue en el Excel, en el historial y en Sobrantes. Se ve en el filtro «Ocultos» y se puede volver a mostrar.
+// · Mover: pasa un comprobante al viático correcto (con archivos y estatus) y lo anota en el historial de los dos.
+const ocultoDe=s=>!!(((s&&s.tarifas)||{}).oculto);
+const GRUPOS_AV=[
+  {k:'comidas',t:'Comidas',cats:['alimentos'],asig:s=>Number(s.alimentos)||0,c:'#f59e0b'},
+  {k:'hospedaje',t:'Hospedaje',cats:['hospedaje'],asig:s=>Number(s.hospedaje)||0,c:'#6366f1'},
+  {k:'traslados',t:'Traslados',cats:['transporte','gasolina','casetas'],asig:s=>Number(s.gasolina)||0,c:'#0ea5e9'},
+  {k:'otros',t:'Otros',cats:['otros'],asig:s=>Number(s.otros)||0,c:'#64748b'}];
+const grupoDeCat=cat=>GRUPOS_AV.find(g=>g.cats.includes(cat))||GRUPOS_AV[3];
+const pctAv=(a,b)=>b>0?Math.round(a/b*1000)/10:(a>0?100:0);
+function sumarAvance(lista){ const R={dep:0,acep:0,rev:0,falta:0,n:lista.length,g:{}}; GRUPOS_AV.forEach(g=>{ R.g[g.k]={asig:0,acep:0,rev:0}; });
+  lista.forEach(s=>{ const e=estConta(s); R.dep+=e.dep; R.falta+=e.falta; GRUPOS_AV.forEach(g=>{ R.g[g.k].asig+=g.asig(s); });
+    (COMPS[s.id]||[]).forEach(cp=>{ if(cp.estatus==='Rechazado') return; const g=R.g[grupoDeCat(cp.categoria).k], m=Number(cp.total)||0; if(cp.estatus==='Aceptado'){ g.acep+=m; R.acep+=m; } else { g.rev+=m; R.rev+=m; } }); });
+  return R; }
+function barraAv(acep,rev,base,color,alto){ const b=base>0?base:Math.max(acep+rev,1), pa=Math.min(100,acep/b*100), pr=Math.max(0,Math.min(100-pa,rev/b*100));
+  return '<div style="height:'+(alto||10)+'px;border-radius:99px;background:#eef0f3;overflow:hidden;display:flex" title="Sólido: aceptado · Claro: por revisar"><span style="width:'+pa.toFixed(1)+'%;background:'+color+'"></span><span style="width:'+pr.toFixed(1)+'%;background:'+color+';opacity:.38"></span></div>'; }
+function avanceHTML(lista,titulo,corto){ if(!lista||!lista.length) return ''; const R=sumarAvance(lista), comp=R.acep+R.rev, p=pctAv(comp,R.dep), col=p>=95?'#15803d':p>=60?'#1d4ed8':'#b91c1c';
+  if(!corto) C.avIds=lista.map(s=>s.id);
+  const dato=(k,v,c)=>'<div style="min-width:118px"><div class="vp2-k">'+k+'</div><div style="font-size:15px;font-weight:800;color:'+(c||'#111827')+'">'+v+'</div></div>';
+  const fila=g=>{ const x=R.g[g.k], cmp=x.acep+x.rev, falta=Math.max(0,x.asig-cmp), exc=Math.max(0,cmp-x.asig); if(!x.asig&&!cmp) return '';
+    return '<div style="padding:7px 0;border-top:1px solid #f3f4f6"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px;margin-bottom:5px"><span style="font-weight:700;display:flex;gap:7px;align-items:center"><span style="width:10px;height:10px;border-radius:3px;background:'+g.c+'"></span>'+g.t+'</span>'+
+      '<span style="color:#4b5563"><b style="color:#111827">'+(x.asig?pctAv(cmp,x.asig)+'%':'sin asignar')+'</b> · '+din(cmp)+' de '+din(x.asig)+(x.rev>0.5?' · <span style="color:#1d4ed8">'+din(x.rev)+' por revisar</span>':'')+(falta>0.5?' · <span style="color:#b91c1c">falta '+din(falta)+'</span>':'')+(exc>0.5?' · <span style="color:#a16207" title="Se comprobó más de lo asignado a este concepto">excede '+din(exc)+'</span>':'')+'</span></div>'+barraAv(x.acep,x.rev,x.asig,g.c)+'</div>'; };
+  const cuerpo='<div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:6px 0 10px"><div style="font-size:'+(corto?'22':'30')+'px;font-weight:900;color:'+col+';min-width:'+(corto?'70':'96')+'px">'+p+'%</div><div style="flex:1;min-width:160px">'+barraAv(R.acep,R.rev,R.dep,col,corto?10:14)+
+      '<div style="font-size:11px;color:#6b7280;margin-top:4px">'+din(comp)+' comprobado de '+din(R.dep)+' depositado'+(R.n>1?' · '+R.n+' viáticos':'')+'</div></div></div>'+
+    (corto?'':'<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:6px">'+dato('Depositado',din(R.dep))+dato('Comprobado · aceptado',din(R.acep),'#15803d')+dato('Por revisar',din(R.rev),'#1d4ed8')+dato('Falta comprobar',din(R.falta),R.falta>0.5?'#b91c1c':'#15803d')+'</div>')+
+    GRUPOS_AV.map(fila).join('')+
+    '<div style="font-size:10.5px;color:#9ca3af;margin-top:6px;line-height:1.45">Barra sólida = aceptado · clara = por revisar. Lo que no se compruebe se le cobra al técnico. Traslados junta taxis, Uber, autobús, gasolina y casetas; lo asignado es la gasolina de la solicitud (las casetas no se depositan).</div>';
+  if(corto) return '<div style="border:1px solid #e5e7eb;border-radius:12px;padding:9px 11px;margin-bottom:8px"><div class="vp2-k">'+esc(titulo||'Avance')+'</div>'+cuerpo+'</div>';
+  return '<div style="background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:14px 16px;margin:12px 0"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div style="font-size:13.5px;font-weight:800;color:#111827">'+esc(titulo||'Avance de comprobación')+'</div>'+
+    '<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="vp2-btn" style="height:30px;font-size:11.5px" title="Muestra solo los viáticos que ya pasaron su fecha límite" onclick="window.__vp2C(\'ver\',\'vencido\')">Ver vencidos</button><button class="vp2-btn" style="height:30px;font-size:11.5px" title="Muestra los comprobantes que esperan tu revisión" onclick="window.__vp2C(\'ver\',\'revisar\')">Ver por revisar</button><button class="vp2-btn" style="height:30px;font-size:11.5px" title="Descarga este avance por viático y por concepto" onclick="window.__vp2ExportAvance()">'+IC.exp+' Exportar avance</button></div></div>'+cuerpo+'</div>'; }
+function colsAvance(s){ const R=sumarAvance([s]), comp=R.acep+R.rev, o=(s.tarifas||{}).oculto; const out=[pctAv(comp,R.dep)+'%'];
+  GRUPOS_AV.forEach(g=>{ const x=R.g[g.k]; out.push(r2(x.asig),r2(x.acep+x.rev)); }); out.push(o?'Sí':'No',o?(o.motivo||''):''); return out; }
+window.__vp2ExportAvance=function(){ const ids=C.avIds||[], l=C.lista.filter(s=>ids.includes(s.id)); if(!l.length){ alert('No hay viáticos en la vista.'); return; }
+  csv('avance_viaticos',[['Folio','Responsable','Destino','Depositado','Comprobado','Falta','% comprobado','Comidas asignado','Comidas comprobado','Hospedaje asignado','Hospedaje comprobado','Traslados asignado','Traslados comprobado','Otros asignado','Otros comprobado','Oculto de la vista','Motivo oculto']]
+    .concat(l.map(s=>{ const e=estConta(s); return [s.folio,s.responsable_nombre,s.destino,e.dep,r2(e.comprobado),e.falta].concat(colsAvance(s)); }))); };
+window.__vp2Ocultar=async function(id){ if(!esConta()){ alert('Solo administradores y Contabilidad pueden ocultar viáticos.'); return; }
+  const mot=prompt('¿Por qué lo quitas de la vista? (queda en el historial)\n\nNo se borra nada: sigue en el Excel y en el historial. Lo encuentras en el filtro «Ocultos» y lo puedes volver a mostrar.',''); if(mot===null) return;
+  try{ const u=yo(), en=new Date().toISOString(), m=mot.trim()||null;
+    await tarifasMerge(id,t=>{ t.oculto={por:u.correo,porNombre:u.nombre||u.correo,en,motivo:m}; t.ocultoHist=(t.ocultoHist||[]).concat([{accion:'Ocultado de la vista',por:u.nombre||u.correo,correo:u.correo,en,motivo:m}]); });
+    modal(''); toast('Viático oculto. Lo encuentras en el filtro «Ocultos».'); pintarConta();
+  }catch(e){ alert('No se pudo ocultar: '+(e.message||e)); } };
+window.__vp2Mostrar=async function(id){ if(!esConta()){ alert('Solo administradores y Contabilidad pueden hacer esto.'); return; }
+  try{ const u=yo(), en=new Date().toISOString();
+    await tarifasMerge(id,t=>{ delete t.oculto; t.ocultoHist=(t.ocultoHist||[]).concat([{accion:'Volvió a mostrarse',por:u.nombre||u.correo,correo:u.correo,en}]); });
+    toast('El viático vuelve a verse en las listas.'); await window.__vp2Detalle(id,'conta'); pintarConta();
+  }catch(e){ alert('No se pudo mostrar: '+(e.message||e)); } };
+window.__vp2CompMover=function(compId,viaId){ if(!esConta()){ alert('Solo administradores y Contabilidad pueden mover comprobantes.'); return; }
+  const x=(COMPS[viaId]||[]).find(k=>k.id===compId), o=C.lista.find(s=>s.id===viaId)||C.det; if(!x){ alert('No se encontró el comprobante; recarga la página e intenta de nuevo.'); return; }
+  const ops=C.lista.filter(s=>s.id!==viaId).slice().sort((a,b)=>String(a.responsable_nombre||a.integrantes||'').localeCompare(String(b.responsable_nombre||b.integrantes||''),'es')||String(a.folio||'').localeCompare(String(b.folio||'')));
+  modal('<div style="display:flex;justify-content:space-between;gap:10px"><div><div style="font-size:18px;font-weight:800">Mover comprobante a otro viático</div><div style="font-size:12.5px;color:#6b7280">'+din(x.total)+' · '+esc(CATS[x.categoria]||x.categoria||'')+(x.emisor_nombre?' · '+esc(x.emisor_nombre):'')+' · hoy está en '+esc((o&&o.folio)||x.viatico_folio||'')+'</div></div><button class="vp2-ib" onclick="window.__vp2Detalle('+viaId+',\'conta\')">'+IC.cerrar+'</button></div>'+
+    '<div style="font-size:12px;color:#374151;background:#ecfeff;border-radius:10px;padding:8px 11px;margin:10px 0;line-height:1.5">Úsalo cuando una factura quedó en el viático equivocado (por ejemplo, la de un técnico se cargó en el viático de otro). Se mueve tal cual, con sus archivos y su estatus, y queda anotado en el historial de los dos viáticos.</div>'+
+    '<label class="vp2-lb">Busca el viático correcto<input id="vp2m-q" class="vp2-fi" placeholder="Nombre, folio o destino" oninput="window.__vp2MovFiltrar(this.value)"></label>'+
+    '<select id="vp2m-sel" class="vp2-fi" size="8" style="height:auto;margin-top:6px">'+ops.map(s=>'<option value="'+s.id+'" data-q="'+esc(norm([s.responsable_nombre,s.integrantes,s.folio,s.destino].join(' ')))+'">'+esc((s.responsable_nombre||s.integrantes||'Sin responsable')+' · '+s.folio+' · '+(s.destino||''))+'</option>').join('')+'</select>'+
+    '<label class="vp2-lb" style="margin-top:8px">Comentario (opcional)<textarea id="vp2m-com" class="vp2-fi" rows="2" placeholder="Ej. es la factura de Alan, se cargó por error aquí"></textarea></label>'+
+    '<div id="vp2m-err" style="font-size:12px;color:#b91c1c;font-weight:700;min-height:16px"></div>'+
+    '<div style="display:flex;gap:8px;justify-content:flex-end"><button class="vp2-btn" onclick="window.__vp2Detalle('+viaId+',\'conta\')">Cancelar</button><button id="vp2m-btn" class="vp2-btn pri" onclick="window.__vp2CompMoverOk('+compId+','+viaId+')">Mover aquí</button></div>',true); };
+window.__vp2MovFiltrar=function(q){ const t=norm(q), sel=document.getElementById('vp2m-sel'); if(!sel) return; [...sel.options].forEach(op=>{ op.hidden=!!t&&!String(op.dataset.q||'').includes(t); }); };
+window.__vp2CompMoverOk=async function(compId,viaId){ if(!esConta()) return; const sel=document.getElementById('vp2m-sel'), err=document.getElementById('vp2m-err'), btn=document.getElementById('vp2m-btn'), com=(document.getElementById('vp2m-com')||{}).value||'';
+  const dest=Number(sel&&sel.value), x=(COMPS[viaId]||[]).find(k=>k.id===compId), d=C.lista.find(s=>s.id===dest);
+  if(!dest||!d){ err.textContent='Elige el viático al que va la factura.'; return; } if(!x){ err.textContent='No se encontró el comprobante; recarga la página.'; return; }
+  btn.disabled=true; btn.textContent='Moviendo…';
+  try{ const c=await sb(), u=yo(), ahora=new Date().toISOString(), deF=x.viatico_folio||((C.lista.find(s=>s.id===viaId)||{}).folio)||null;
+    const val=JSON.parse(JSON.stringify(x.validacion||{})); val.historial=(val.historial||[]).concat([{en:ahora,por:u.nombre||u.correo,correo:u.correo,cambios:['Movido de '+(deF||'otro viático')+' a '+d.folio],comentario:com.trim()||null}]);
+    const r=await c.from('ops_viaticos_comprobantes').update({viatico_id:dest,viatico_folio:d.folio,validacion:val}).eq('id',compId).select('id');
+    if(r.error) throw r.error; if(!(r.data||[]).length) throw new Error('La base de datos no dejó guardar (sin permiso).');
+    const reg={en:ahora,por:u.nombre||u.correo,correo:u.correo,comentario:com.trim()||null,total:x.total,categoria:x.categoria,emisor:x.emisor_nombre||null};
+    try{ await tarifasMerge(viaId,t=>{ t.comprobantesMovidos=(t.comprobantesMovidos||[]).concat([Object.assign({},reg,{hacia:d.folio})]); });
+      await tarifasMerge(dest,t=>{ t.comprobantesMovidos=(t.comprobantesMovidos||[]).concat([Object.assign({},reg,{desde:deF})]); }); }
+    catch(e){ alert('Se movió, pero no se pudo anotar en el historial: '+(e.message||e)); }
+    toast('Comprobante movido a '+d.folio+'.'); await trasCambio(viaId,'conta');
+  }catch(e){ err.textContent='No se pudo mover: '+(e.message||e); btn.disabled=false; btn.textContent='Mover aquí'; } };
+
 // ───────────── Comprobantes: edición total, borrado, sobrantes y seguimiento (19-nov-2026) ─────────────
 // · Solo Contabilidad (contabilidad@) edita todo un comprobante o lo borra. Cada cambio queda en el historial,
 //   con comentario opcional: ediciones en validacion.historial del comprobante; borrados en
@@ -2129,7 +2210,9 @@ window.__vp2Reabrir=async function(id){ if(!confirm('¿Reabrir esta comprobació
 //   y Contabilidad lo destina a una cuenta de acreedor (sección Sobrantes). No requiere tablas nuevas.
 // · Seguimiento: las vistas de Operaciones que no existían en Contabilidad (por etapa, quién debe, por empresa).
 const CORREO_CONTA='contabilidad@tecnocontrol.com.mx';
-const esConta=()=>yo().correo===CORREO_CONTA;
+// 7-dic-2026: los administradores generales (ADMIN_EMAILS) también pueden editar, mover, eliminar y ocultar en Contabilidad.
+const esAdminViat=()=>{ const e=yo().correo; return !!(e&&Array.isArray(window.ADMIN_EMAILS)&&window.ADMIN_EMAILS.map(x=>String(x).toLowerCase()).includes(e)); };
+const esConta=()=>yo().correo===CORREO_CONTA||esAdminViat();
 window.__vp2EsConta=esConta;
 const r2=n=>Math.round((Number(n)||0)*100)/100;
 const TIPOS_COMP={cfdi:'Factura (XML)',factura_archivo:'Factura en foto o PDF',no_deducible:'Sin factura (no deducible)'};
@@ -2333,7 +2416,7 @@ function segHTML(){ if(!C.todas){ cargarTodas(); return '<div class="vp2-empty">
         return filaViatico(s,{t:et[1],c:et[2],bg:et[3]},der,'window.__vp2Detalle('+s.id+',\'conta\')'); }).join('')+(l.length>N?'<div style="text-align:center"><button class="vp2-btn" onclick="window.__vp2C(\'segN\','+(N+50)+')">Ver más ('+(l.length-N)+')</button></div>':'')
       :'<div class="vp2-empty">Nada en esta etapa.</div>';
   } else if(T2==='personas'){ const por={};
-    C.lista.filter(s=>!s.cierre&&pasaQ(s)).forEach(s=>{ const e=estConta(s); if(e.falta<=0.5) return; const k=s.responsable_nombre||s.responsable_email||'Sin responsable'; const p=por[k]||(por[k]={nombre:k,falta:0,n:0,venc:0}); p.falta+=e.falta; p.n++; if(e.k==='vencido') p.venc++; });
+    C.lista.filter(s=>!s.cierre&&!ocultoDe(s)&&pasaQ(s)).forEach(s=>{ const e=estConta(s); if(e.falta<=0.5) return; const k=s.responsable_nombre||s.responsable_email||'Sin responsable'; const p=por[k]||(por[k]={nombre:k,falta:0,n:0,venc:0}); p.falta+=e.falta; p.n++; if(e.k==='vencido') p.venc++; });
     const l=Object.values(por).sort((a,b)=>a.nombre.localeCompare(b.nombre,'es')), tot=l.reduce((a,p)=>a+p.falta,0);
     h+='<div class="vp2-s" style="margin-bottom:10px">'+l.length+' persona(s) deben comprobar '+din(tot)+'. Haz clic en una persona para ver sus viáticos.</div>'+
       (l.length?'<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:9px">'+l.map(p=>'<div class="vp2-card" style="padding:11px 13px;border-color:'+(p.venc?'#fecaca':'#e5e7eb')+';background:'+(p.venc?'#fef2f2':'#fff')+'" onclick="window.__vp2C(\'persona\',\''+esc(p.nombre).replace(/&#39;/g,'\\&#39;')+'\')"><div style="font-size:13px;font-weight:800;color:#111827">'+esc(p.nombre)+'</div><div style="font-size:12px;color:'+(p.venc?'#b91c1c':'#4b5563')+';margin-top:2px">'+din(p.falta)+' · '+p.n+' viático(s)'+(p.venc?' · '+p.venc+' vencido(s)':'')+'</div></div>').join('')+'</div>'
