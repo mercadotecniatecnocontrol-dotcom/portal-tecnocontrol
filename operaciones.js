@@ -11267,7 +11267,7 @@
         const box = document.getElementById("ops-cal-derivados"); if (!box) return;
         opsTDSuscribir();
         const pri = { urgente: 0, alta: 1, normal: 2 };
-        const l = cacheDerivados.filter(d => !["resuelto", "descartado", "programado"].includes(d.estatus))
+        const l = cacheDerivados.filter(d => !["resuelto", "descartado", "cerrado", "programado"].includes(d.estatus))
             .sort((a, b) => (pri[a.prioridad] ?? 3) - (pri[b.prioridad] ?? 3) || String(b.reportadoEn || "").localeCompare(String(a.reportadoEn || "")));
         if (!l.length) { box.innerHTML = ""; opsCalAjustarLado(); return; }
         const gestiona = opsPuedeGestionar();
@@ -11280,7 +11280,7 @@
                   <span style="font-size:10.5px;font-weight:800;color:${col};">${opsEsc((d.prioridad || "normal").toUpperCase())}</span>
                   <span style="font-size:10.5px;font-weight:800;color:${e[1]};background:${e[2]};border-radius:6px;padding:1px 7px;">${opsEsc(e[0])}</span>
                   <span style="font-size:11.5px;color:#64748b;">${opsEsc(d.reportadoPor || "")} · ${opsEsc(opsFmtFechaCorta(d.reportadoEn))}${(d.fotos || []).length ? " · " + d.fotos.length + " foto(s)" : ""}</span>
-                  ${gestiona ? `<span style="margin-left:auto;display:flex;gap:6px;"><button onclick="opsTDProgramar('${d.id}')" style="border:none;background:#0e7490;color:#fff;border-radius:7px;padding:5px 10px;font-size:11.5px;font-weight:800;cursor:pointer;">Programar servicio</button><button onclick="opsCambiarTab('derivados')" style="border:1px solid #cbd5e1;background:#fff;color:#334155;border-radius:7px;padding:5px 10px;font-size:11.5px;font-weight:700;cursor:pointer;">Ver detalle</button></span>` : ""}</div>
+                  ${gestiona ? `<span style="margin-left:auto;display:flex;gap:6px;"><button onclick="opsTDProgramar('${d.id}')" style="border:none;background:#0e7490;color:#fff;border-radius:7px;padding:5px 10px;font-size:11.5px;font-weight:800;cursor:pointer;">Programar servicio</button><button onclick="opsCambiarTab('derivados')" style="border:1px solid #cbd5e1;background:#fff;color:#334155;border-radius:7px;padding:5px 10px;font-size:11.5px;font-weight:700;cursor:pointer;">Ver detalle</button><button onclick="opsTDCerrar('${d.id}','cerrado')" title="Ya no se le hará nada más: se cierra, sale de esta lista y queda en el historial con tu nombre" style="border:none;background:#fee2e2;color:#b91c1c;border-radius:7px;padding:5px 10px;font-size:11.5px;font-weight:800;cursor:pointer;">Cerrar servicio</button></span>` : ""}</div>
                 <div style="font-size:12px;color:#334155;margin-top:2px;">${opsEsc(d.descripcion || "")}</div>
               </div>`; }).join("")}
         </div>`;
@@ -19173,7 +19173,9 @@
         reportado: ["Reportado por el técnico", "#b45309", "#fef3c7"], diagnostico: ["En diagnóstico", "#1d4ed8", "#dbeafe"],
         cotizando: ["Por cotizar / cotizado", "#7c3aed", "#ede9fe"], programado: ["Programado", "#0e7490", "#cffafe"],
         resuelto: ["Resuelto", "#15803d", "#dcfce7"], descartado: ["Descartado", "#64748b", "#f1f5f9"],
+        cerrado: ["Cerrado · sin más trabajo", "#475569", "#e2e8f0"],
     };
+    const OPS_TD_CERRADOS = ["resuelto", "descartado", "cerrado"];
     const OPS_SH_EST = {
         solicitada: ["Solicitada", "#b45309", "#fef3c7"], aprobada_almacen: ["Aprobada · la entrega Almacén", "#1d4ed8", "#dbeafe"],
         aprobada_compras: ["Aprobada · en Compras", "#7c3aed", "#ede9fe"], entregada: ["Entregada", "#15803d", "#dcfce7"],
@@ -19232,7 +19234,7 @@
     function opsRenderDerivados() {
         const el = document.getElementById("ops-tab-content"); if (!el) return; opsTDSuscribir();
         const gest = opsPuedeGestionar(), partes = opsNormalizaTexto(opsTDFiltro.q).split(" ").filter(Boolean);
-        const lista = cacheDerivados.filter(d => opsTDFiltro.est === "todos" ? true : opsTDFiltro.est === "abiertos" ? !["resuelto", "descartado"].includes(d.estatus) : d.estatus === opsTDFiltro.est)
+        const lista = cacheDerivados.filter(d => opsTDFiltro.est === "todos" ? true : opsTDFiltro.est === "abiertos" ? !OPS_TD_CERRADOS.includes(d.estatus) : d.estatus === opsTDFiltro.est)
             .filter(d => !partes.length || partes.every(p => opsNormalizaTexto([d.estacion, d.descripcion, d.reportadoPor, d.folioOrigenTxt, d.cotizacion].join(" ")).includes(p)))
             .sort((a, b) => ({ urgente: 0, alta: 1, normal: 2 }[a.prioridad] ?? 3) - ({ urgente: 0, alta: 1, normal: 2 }[b.prioridad] ?? 3) || String(b.reportadoEn || "").localeCompare(String(a.reportadoEn || "")));
         const n = k => cacheDerivados.filter(d => d.estatus === k).length;
@@ -19256,12 +19258,16 @@
                   ${d.cotizacion ? `<div style="font-size:11.5px;color:#7c3aed;margin-top:2px;"><b>Cotización Aspel:</b> ${opsEsc(d.cotizacion)}${d.fueraPoliza ? " · fuera de póliza" : ""}</div>` : ""}
                   ${opsTDFotosHTML(d.fotos, "td")}
                   <div style="font-size:11px;margin-top:6px;">${orig ? `<a href="#" onclick="event.preventDefault();opsAbrirPanelFolio('${orig.id}')" style="color:#1D2E73;font-weight:700;">Servicio original</a>` : `<span style="color:#94a3b8;">${opsEsc(d.folioOrigenTxt || "")}</span>`}${nuevo ? ` · <a href="#" onclick="event.preventDefault();opsAbrirPanelFolio('${nuevo.id}')" style="color:#0e7490;font-weight:700;">Servicio programado ${opsEsc(opsFmtFechaCorta(nuevo.fechaProgramada))}</a>` : ""}</div>
-                  ${gest && !["resuelto", "descartado"].includes(d.estatus) ? `<div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:8px;">
+                  ${OPS_TD_CERRADOS.includes(d.estatus) ? (() => { const u = [...(d.historial || [])].reverse().find(h => OPS_TD_CERRADOS.includes(h.accion)) || {};
+                    return `<div style="margin-top:8px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:7px 9px;font-size:11.5px;color:#334155;"><b>Cerrado por:</b> ${opsEsc(d.cerradoPor || u.por || "—")} · ${opsEsc(opsFmtFechaCorta(d.cerradoEn || u.en))}${d.cierreNota ? `<div style="margin-top:2px;"><b>Motivo:</b> ${opsEsc(d.cierreNota)}</div>` : ""}</div>`; })() : ""}
+                  ${(d.historial || []).length ? `<details style="margin-top:6px;font-size:11px;color:#475569;"><summary style="cursor:pointer;font-weight:700;color:#1D2E73;">Historial (${d.historial.length})</summary>${d.historial.map(h => `<div style="border-top:1px dashed #e2e8f0;padding:3px 0;"><b>${opsEsc((OPS_TD_EST[h.accion] || [h.accion])[0] || "")}</b> · ${opsEsc(h.por || "")} · ${opsEsc(opsFmtFechaCorta(h.en))}${h.nota ? " — " + opsEsc(h.nota) : ""}</div>`).join("")}</details>` : ""}
+                  ${gest && !OPS_TD_CERRADOS.includes(d.estatus) ? `<div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:8px;">
                     <button onclick="opsTDDiagnostico('${d.id}')" style="border:none;background:#dbeafe;color:#1d4ed8;border-radius:7px;padding:5px 9px;font-size:11.5px;font-weight:700;cursor:pointer;">Diagnóstico</button>
                     <button onclick="opsTDCotizacion('${d.id}')" style="border:none;background:#ede9fe;color:#7c3aed;border-radius:7px;padding:5px 9px;font-size:11.5px;font-weight:700;cursor:pointer;">Cotización</button>
                     ${!d.folioNuevoId ? `<button onclick="opsTDProgramar('${d.id}')" style="border:none;background:#0e7490;color:#fff;border-radius:7px;padding:5px 9px;font-size:11.5px;font-weight:800;cursor:pointer;">Programar servicio</button>` : ""}
                     <button onclick="opsTDCerrar('${d.id}','resuelto')" style="border:none;background:#dcfce7;color:#15803d;border-radius:7px;padding:5px 9px;font-size:11.5px;font-weight:700;cursor:pointer;">Resuelto</button>
-                    <button onclick="opsTDCerrar('${d.id}','descartado')" style="border:none;background:#f1f5f9;color:#64748b;border-radius:7px;padding:5px 9px;font-size:11.5px;font-weight:700;cursor:pointer;">Descartar</button></div>` : ""}
+                    <button onclick="opsTDCerrar('${d.id}','descartado')" style="border:none;background:#f1f5f9;color:#64748b;border-radius:7px;padding:5px 9px;font-size:11.5px;font-weight:700;cursor:pointer;">Descartar</button>
+                    <button onclick="opsTDCerrar('${d.id}','cerrado')" title="Ya no se le hará nada más" style="border:none;background:#fee2e2;color:#b91c1c;border-radius:7px;padding:5px 9px;font-size:11.5px;font-weight:800;cursor:pointer;">Cerrar servicio</button></div>` : ""}
                 </div>`; }).join("") || `<div style="color:#94a3b8;font-size:12.5px;padding:20px;">Sin trabajos derivados con este filtro.</div>`}
             </div></div>`;
     }
@@ -19283,8 +19289,8 @@
     };
     window.opsTDCerrar = async function (id, est) {
         const d = cacheDerivados.find(x => x.id === id); if (!d) return;
-        const t = prompt(est === "resuelto" ? "¿Cómo se resolvió?" : "¿Por qué se descarta?", ""); if (t === null || !t.trim()) return;
-        try { await opsTDActualizar(COL_DERIVADOS, id, { estatus: est, cierreNota: t.trim() }, est, t.trim()); opsTDAvisarTecnico(d.reportadoCorreo, `El daño que reportaste en ${d.estacion || ""} quedó ${est === "resuelto" ? "RESUELTO" : "descartado"}: ${t.trim()}`); opsRenderDerivados(); } catch (e) { alert("No se pudo guardar: " + (e.message || e)); }
+        const t = prompt(est === "resuelto" ? "¿Cómo se resolvió?" : est === "cerrado" ? `Cerrar "${d.estacion || ""}": ya no se le hará nada más y sale de la lista.\nEscribe el motivo (queda en el historial con tu nombre):` : "¿Por qué se descarta?", ""); if (t === null || !t.trim()) return;
+        try { await opsTDActualizar(COL_DERIVADOS, id, { estatus: est, cierreNota: t.trim(), cerradoPor: opsNombreActual(), cerradoEn: new Date().toISOString() }, est, t.trim()); opsTDAvisarTecnico(d.reportadoCorreo, `El daño que reportaste en ${d.estacion || ""} quedó ${est === "resuelto" ? "RESUELTO" : est === "cerrado" ? "CERRADO (ya no se le hará nada más)" : "descartado"}: ${t.trim()}`); opsRenderDerivados(); try { opsCalPintarDerivados(); } catch (e) {} } catch (e) { alert("No se pudo guardar: " + (e.message || e)); }
     };
     window.opsTDProgramar = function (id) {
         const d = cacheDerivados.find(x => x.id === id); if (!d) return;
@@ -19626,7 +19632,7 @@
                 concepto: c.concepto || "Concepto fuera de póliza", monto: Number(c.monto) || 0, cotizacion: (f.revisionCierre || {}).cotizacion || "", grupoOxxo: c.grupoOxxo || "A" });
         });
         cacheDerivados.forEach(t => {
-            if (!t.fueraPoliza || t.estatus === "descartado") return;
+            if (!t.fueraPoliza || t.estatus === "descartado" || t.estatus === "cerrado") return;
             const d = String(t.reportadoEn || "").slice(0, 10); if (d < semana || d > fin) return;
             const f = t.folioOrigenId && cacheFolios.find(x => x.id === t.folioOrigenId);
             out.push({ key: "d:" + t.id, origen: "derivado", derivadoId: t.id, folioId: t.folioOrigenId || null, fecha: d, estacion: t.estacion || "", os: f ? (opsRevOS(f) || "") : "", idCliente: f ? (f.folioClienteId || "") : "",
