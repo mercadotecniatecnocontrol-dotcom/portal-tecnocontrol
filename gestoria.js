@@ -4771,6 +4771,20 @@
         zip.file(ruta, xml, { createFolders: false });
     }
 
+    // Hojas "bailando" de un lado a otro: varios machotes (todas las
+    // Bitácoras y F-07-01/02/03 de SASISOPA) traen activado "Márgenes
+    // simétricos" (mirrorMargins) + margen de encuadernación. Con eso Word
+    // alterna el margen izquierdo entre páginas pares e impares y la
+    // tabla de una hoja queda corrida respecto a la siguiente. Se quita
+    // esa opción para que todas las hojas usen el mismo margen.
+    async function quitarMargenesSimetricosDocx(zip) {
+        const archivo = zip.file('word/settings.xml');
+        if (!archivo) return;
+        const xml = await archivo.async('string');
+        const limpio = xml.replace(/<w:mirrorMargins(?:\s[^>]*)?\/>/g, '');
+        if (limpio !== xml) zip.file('word/settings.xml', limpio, { createFolders: false });
+    }
+
     // Tablas "bailando": muchos machotes (p.ej. F-07-01, F-07-03, F-07-04,
     // la tabla de firmas de P-07/M-07) venían con ajuste automático, así
     // que Word recalcula el ancho de cada columna según el texto que se
@@ -4813,6 +4827,7 @@
         const ctxImagen = { contador: 0 };
 
         await procesarMetadatosDocx(zip, datos);
+        await quitarMargenesSimetricosDocx(zip);
 
         const rutasXml = Object.keys(zip.files).filter(p => /^word\/(document|header\d*|footer\d*)\.xml$/i.test(p));
         for (const ruta of rutasXml) {
