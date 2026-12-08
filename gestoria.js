@@ -4771,6 +4771,42 @@
         zip.file(ruta, xml, { createFolders: false });
     }
 
+    // Tablas "bailando": muchos machotes (p.ej. F-07-01, F-07-03, F-07-04,
+    // la tabla de firmas de P-07/M-07) venían con ajuste automático, así
+    // que Word recalcula el ancho de cada columna según el texto que se
+    // escribe (nombres, puestos) y las columnas se mueven. Aquí se fija
+    // cada tabla a los anchos de su cuadrícula original (<w:gridCol>):
+    // diseño fijo + ancho total en dxa en lugar de "auto".
+    function fijarAnchoTablasDocx(xmlDoc) {
+        const ORDEN_DESPUES = ['tblCellMar', 'tblLook', 'tblCaption', 'tblDescription'];
+        Array.from(xmlDoc.getElementsByTagNameNS(NS_W, 'tbl')).forEach(tbl => {
+            const hijos = Array.from(tbl.childNodes).filter(n => n.nodeType === 1);
+            const tblPr = hijos.find(n => n.localName === 'tblPr');
+            const grid = hijos.find(n => n.localName === 'tblGrid');
+            if (!tblPr || !grid) return;
+            const cols = Array.from(grid.childNodes).filter(n => n.nodeType === 1 && n.localName === 'gridCol');
+            const total = cols.reduce((a, c) => a + (parseInt(c.getAttributeNS(NS_W, 'w'), 10) || 0), 0);
+            if (!total) return;
+            const hijosPr = () => Array.from(tblPr.childNodes).filter(n => n.nodeType === 1);
+            // Ancho total: si viene en "auto" o 0, se fija a la suma de columnas.
+            let tblW = hijosPr().find(n => n.localName === 'tblW');
+            const tipoW = tblW ? tblW.getAttributeNS(NS_W, 'type') : '';
+            const valW = tblW ? parseInt(tblW.getAttributeNS(NS_W, 'w'), 10) || 0 : 0;
+            if (tblW && (tipoW === 'auto' || !valW)) {
+                tblW.setAttributeNS(NS_W, 'w:w', String(total));
+                tblW.setAttributeNS(NS_W, 'w:type', 'dxa');
+            }
+            // Diseño fijo (respetando el orden del esquema OOXML).
+            let layout = hijosPr().find(n => n.localName === 'tblLayout');
+            if (!layout) {
+                layout = xmlDoc.createElementNS(NS_W, 'w:tblLayout');
+                const sig = hijosPr().find(n => ORDEN_DESPUES.includes(n.localName));
+                tblPr.insertBefore(layout, sig || null);
+            }
+            layout.setAttributeNS(NS_W, 'w:type', 'fixed');
+        });
+    }
+
     async function procesarDocx(arrayBuffer, nombreArchivo, datos, stats, zip) {
         const parser = new DOMParser();
         const serializer = new XMLSerializer();
@@ -5083,6 +5119,9 @@
             }
             if (ruta === 'word/document.xml' && _seccionActual === 'sgm') {
                 procesarTablaPatronesSGM(xmlDoc, datos, stats);
+            }
+            if (_seccionActual === 'sasisopa') {
+                fijarAnchoTablasDocx(xmlDoc);
             }
             // Barrido final de seguridad: cualquier resaltado amarillo que
             // haya sobrevivido a todo lo anterior (placeholder sin catalogar,
