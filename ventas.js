@@ -6555,9 +6555,14 @@ function ventasRenderGridProductos(){
         return;
     }
     const res = ventasCatalogoProductos.filter(p => (p.desc||'').toLowerCase().includes(q) || (p.clave||'').toLowerCase().includes(q)).slice(0,24);
-    if(!res.length){ grid.innerHTML=''; hint.style.display='block'; hint.textContent='Sin resultados para "'+ventasEsc(document.getElementById('vsm-buscarprod').value.trim())+'".'; return; }
+    const txtPro = document.getElementById('vsm-buscarprod').value.trim();
+    // PRO (9-dic-2026): si el producto no está en sistema, se agrega lo escrito como PRO y lo compra Compras.
+    const btnPro = `<div style="grid-column:1/-1;background:#fff7ed;border:1px dashed #b45309;border-radius:10px;padding:8px 10px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <div style="font-size:11px;color:#7c2d12;line-height:1.35;"><b>¿No está en el sistema?</b> Agrégalo como <b>PRO</b>: Compras lo consigue con el proveedor.</div>
+            <button onclick="ventasAgregarPro()" title="Agregar como producto PRO (sobre pedido)" style="flex-shrink:0;background:#b45309;color:#fff;border:none;border-radius:7px;font-weight:700;font-size:11px;padding:6px 10px;cursor:pointer;">+ Agregar como PRO</button></div>`;
+    if(!res.length){ hint.style.display='block'; hint.textContent='Sin resultados para "'+txtPro+'".'; grid.innerHTML=btnPro; return; }
     hint.style.display = 'none';
-    grid.innerHTML = res.map(p=>{
+    grid.innerHTML = btnPro + res.map(p=>{
         const k = (p.clave||'')+'|'+(p.desc||'');
         const enCarrito = ventasSolicitudCarrito[k];
         return `<div style="background:#fff;border:1px solid ${enCarrito?'#F26B21':'#e2e8f0'};border-radius:10px;padding:8px;text-align:center;">
@@ -6580,6 +6585,11 @@ window.ventasAgregarProductoCarrito = function(clave, desc){
     ventasSolicitudCarrito[k].cant += 1;
     ventasRenderGridProductos();
     ventasRenderCarritoSolicitud();
+};
+window.ventasAgregarPro = function(){
+    const d = (document.getElementById('vsm-buscarprod').value||'').trim();
+    if(d.length < 3){ alert('Escribe la descripción del producto (marca, modelo, medida).'); return; }
+    ventasAgregarProductoCarrito('PRO', d.toUpperCase());
 };
 window.ventasCambiarCantCarrito = function(k, delta){
     if(!ventasSolicitudCarrito[k]) return;
