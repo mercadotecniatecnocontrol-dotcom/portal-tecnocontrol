@@ -581,7 +581,9 @@
     _proUnsub = window.tcSbSuscribirSurtidos(function(arr){
       var hace30 = Date.now() - 30*86400000;
       _proLista = (arr||[]).filter(function(p){
-        if(p.clasificacion!=='pro' && p.clasificacion!=='pro_mixto' && p.clasificacion!=='sobre_stock') return false;
+        // (9-dic-2026) También pedidos de Operaciones (servicio con piezas) que traen partidas PRO.
+        var traePro = Array.isArray(p.productos) && p.productos.some(function(x){ return x && x.tipo==='pro'; });
+        if(p.clasificacion!=='pro' && p.clasificacion!=='pro_mixto' && p.clasificacion!=='sobre_stock' && !traePro) return false;
         if(p.estado==='cancelado' || p.eliminada) return false;
         if(proPaso(p)==='recibido'){ var t=Date.parse(p.compraRecibidoEn||'')||0; return t>=hace30; }
         return true;
