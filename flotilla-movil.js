@@ -6613,7 +6613,11 @@ window.matBuscarProductos=function(){
     return;
   }
   const res=(_matCatalogo||[]).filter(it=>(it.desc||'').toLowerCase().includes(q)||(it.clave||'').toLowerCase().includes(q)).slice(0,15);
-  grid.innerHTML=res.length?res.map(it=>{
+  // PRO (9-dic-2026): producto que no está en sistema → se agrega lo escrito como PRO y lo compra Compras.
+  const btnPro=`<div style="background:#FFF7ED;border:1px dashed #B45309;border-radius:9px;padding:8px 10px;display:flex;align-items:center;justify-content:space-between;gap:8px">
+      <div style="font-size:11.5px;color:#7C2D12;line-height:1.35"><b>¿No está en el sistema?</b> Agrégalo como <b>PRO</b>: Compras lo consigue.</div>
+      <button onclick="matAgregarPro()" style="flex-shrink:0;padding:6px 10px;background:#B45309;color:#fff;border:none;border-radius:7px;font-size:11.5px;font-weight:700;cursor:pointer">+ Agregar como PRO</button></div>`;
+  grid.innerHTML=btnPro+(res.length?res.map(it=>{
     const k=it.clave||it.desc;
     const enCarrito=window.matState.carrito[k];
     return `<div style="display:flex;align-items:center;justify-content:space-between;background:#fff;border:1px solid #E2E8F0;border-radius:9px;padding:8px 10px">
@@ -6622,7 +6626,14 @@ window.matBuscarProductos=function(){
         ? `<div style="display:flex;align-items:center;gap:8px"><button onclick="matCant('${esc(k)}',-1)" style="width:26px;height:26px;border-radius:7px;border:1px solid #E2E8F0;background:#F8FAFD;cursor:pointer">−</button><span style="font-weight:800;font-size:13px;min-width:16px;text-align:center">${enCarrito.cant} ${esc(enCarrito.unidad||'pza')}</span><button onclick="matCant('${esc(k)}',1)" style="width:26px;height:26px;border-radius:7px;border:1px solid #E2E8F0;background:#F8FAFD;cursor:pointer">+</button></div>`
         : `<button onclick='matAgregar(${JSON.stringify(it)})' style="padding:6px 10px;background:#2563EB;color:#fff;border:none;border-radius:7px;font-size:11.5px;font-weight:700;cursor:pointer">+ Agregar</button>`}
     </div>`;
-  }).join(''):'<div style="font-size:12px;color:#94A3B8;padding:6px 2px">Sin resultados para "'+esc(document.getElementById('mat-search').value)+'".</div>';
+  }).join(''):'<div style="font-size:12px;color:#94A3B8;padding:6px 2px">Sin resultados para "'+esc(document.getElementById('mat-search').value)+'".</div>');
+};
+window.matAgregarPro=function(){
+  const d=(document.getElementById('mat-search')?.value||'').trim().toUpperCase();
+  if(d.length<3){ alert('Escribe la descripción del producto (marca, modelo, medida).'); return; }
+  window.matState.carrito['PRO|'+d]={clave:'PRO',desc:d,cant:1,unidad:_matUnidadSugerida(d),pro:true};
+  _draftSave(_DRAFT.MAT,window.matState);
+  window.renderFlotMaterial();
 };
 window.matAgregar=function(it){
   const k=it.clave||it.desc;
