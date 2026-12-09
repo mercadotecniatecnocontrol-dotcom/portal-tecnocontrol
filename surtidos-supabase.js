@@ -71,6 +71,14 @@
   // es la que escribió quien pide, nunca se reemplaza por la de Aspel.
   function _esPro(it) { return !!it && (it.pro === true || it.tipo === 'pro' || _normClave(it.clave) === 'PRO'); }
   window.tcEsPro = _esPro;
+  // Insumos que Almacén SÍ tiene aunque no estén dados de alta en Aspel (9-dic-2026, pedido de Paloma).
+  // Se piden a Almacén como artículo sin clave (no van a Compras). Para agregar uno, súmalo a esta lista.
+  window.TC_INSUMOS_SIN_CLAVE = ['CINTA POLYKEN', 'EMPAQUE ROJO', 'SILICÓN', 'CABLE CALIBRE 12', 'NYLON'];
+  window.tcInsumosBuscar = function (q) {
+    var n = function (t) { return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); };
+    var qq = n(q); if (qq.length < 2) return [];
+    return window.TC_INSUMOS_SIN_CLAVE.filter(function (d) { return n(d).indexOf(qq) >= 0; }).map(function (d) { return { clave: '', desc: d, insumo: true }; });
+  };
   function _cargarCatAspel(sb) {
     if (_catAspelPromesa) return _catAspelPromesa;
     var mapa = new Map();

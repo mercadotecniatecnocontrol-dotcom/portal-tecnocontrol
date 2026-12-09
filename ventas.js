@@ -6554,12 +6554,12 @@ function ventasRenderGridProductos(){
         hint.textContent = ventasCatalogoProductos.length ? 'Escribe al menos 2 letras para buscar en el catálogo.' : 'Catálogo no disponible en este momento.';
         return;
     }
-    const res = ventasCatalogoProductos.filter(p => (p.desc||'').toLowerCase().includes(q) || (p.clave||'').toLowerCase().includes(q)).slice(0,24);
+    const res = (window.tcInsumosBuscar ? window.tcInsumosBuscar(q) : []).concat(ventasCatalogoProductos.filter(p => (p.desc||'').toLowerCase().includes(q) || (p.clave||'').toLowerCase().includes(q))).slice(0,24);
     const txtPro = document.getElementById('vsm-buscarprod').value.trim();
     // PRO (9-dic-2026): si el producto no está en sistema, se agrega lo escrito como PRO y lo compra Compras.
     const btnPro = `<div style="grid-column:1/-1;background:#fff7ed;border:1px dashed #b45309;border-radius:10px;padding:8px 10px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
-            <div style="font-size:11px;color:#7c2d12;line-height:1.35;"><b>¿No está en el sistema?</b> Agrégalo como <b>PRO</b>: Compras lo consigue con el proveedor.</div>
-            <button onclick="ventasAgregarPro()" title="Agregar como producto PRO (sobre pedido)" style="flex-shrink:0;background:#b45309;color:#fff;border:none;border-radius:7px;font-weight:700;font-size:11px;padding:6px 10px;cursor:pointer;">+ Agregar como PRO</button></div>`;
+            <div style="font-size:11px;color:#7c2d12;line-height:1.35;"><b>¿No está en el sistema?</b> Si Almacén ya lo tiene (insumo sin clave), toca <b>Almacén lo tiene</b>. Si hay que comprarlo, márcalo <b>PRO</b>.</div>
+            <span style="display:flex;gap:6px;flex-shrink:0;"><button onclick="ventasAgregarSinClave()" title="Insumo que Almacén ya tiene aunque no esté dado de alta" style="background:#0e7490;color:#fff;border:none;border-radius:7px;font-weight:700;font-size:11px;padding:6px 10px;cursor:pointer;">+ Almacén lo tiene</button><button onclick="ventasAgregarPro()" title="Agregar como producto PRO (sobre pedido)" style="flex-shrink:0;background:#b45309;color:#fff;border:none;border-radius:7px;font-weight:700;font-size:11px;padding:6px 10px;cursor:pointer;">+ Comprar (PRO)</button></span></div>`;
     if(!res.length){ hint.style.display='block'; hint.textContent='Sin resultados para "'+txtPro+'".'; grid.innerHTML=btnPro; return; }
     hint.style.display = 'none';
     grid.innerHTML = btnPro + res.map(p=>{
@@ -6585,6 +6585,11 @@ window.ventasAgregarProductoCarrito = function(clave, desc){
     ventasSolicitudCarrito[k].cant += 1;
     ventasRenderGridProductos();
     ventasRenderCarritoSolicitud();
+};
+window.ventasAgregarSinClave = function(){
+    const d = (document.getElementById('vsm-buscarprod').value||'').trim();
+    if(d.length < 3){ alert('Escribe la descripción del producto (ej. cinta Polyken 2 pulgadas).'); return; }
+    ventasAgregarProductoCarrito('', d.toUpperCase());
 };
 window.ventasAgregarPro = function(){
     const d = (document.getElementById('vsm-buscarprod').value||'').trim();

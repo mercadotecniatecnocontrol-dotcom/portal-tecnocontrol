@@ -6612,11 +6612,11 @@ window.matBuscarProductos=function(){
     grid.innerHTML=`<div style="font-size:11.5px;color:#94A3B8;padding:4px 2px">${(_matCatalogo&&_matCatalogo.length)?'Escribe al menos 2 letras para buscar en el catálogo ('+_matCatalogo.length+' productos cargados).':'Catálogo no disponible — puedes seguir aunque no aparezcan sugerencias.'}</div>`;
     return;
   }
-  const res=(_matCatalogo||[]).filter(it=>(it.desc||'').toLowerCase().includes(q)||(it.clave||'').toLowerCase().includes(q)).slice(0,15);
+  const res=(window.tcInsumosBuscar?window.tcInsumosBuscar(q):[]).concat((_matCatalogo||[]).filter(it=>(it.desc||'').toLowerCase().includes(q)||(it.clave||'').toLowerCase().includes(q))).slice(0,15);
   // PRO (9-dic-2026): producto que no está en sistema → se agrega lo escrito como PRO y lo compra Compras.
   const btnPro=`<div style="background:#FFF7ED;border:1px dashed #B45309;border-radius:9px;padding:8px 10px;display:flex;align-items:center;justify-content:space-between;gap:8px">
-      <div style="font-size:11.5px;color:#7C2D12;line-height:1.35"><b>¿No está en el sistema?</b> Agrégalo como <b>PRO</b>: Compras lo consigue.</div>
-      <button onclick="matAgregarPro()" style="flex-shrink:0;padding:6px 10px;background:#B45309;color:#fff;border:none;border-radius:7px;font-size:11.5px;font-weight:700;cursor:pointer">+ Agregar como PRO</button></div>`;
+      <div style="font-size:11.5px;color:#7C2D12;line-height:1.35"><b>¿No está en el sistema?</b> Si Almacén ya lo tiene (insumo sin clave): <b>Almacén lo tiene</b>. Si hay que comprarlo: <b>PRO</b>.</div>
+      <span style="display:flex;gap:6px;flex-shrink:0"><button onclick="matAgregarSinClave()" style="padding:6px 10px;background:#0E7490;color:#fff;border:none;border-radius:7px;font-size:11.5px;font-weight:700;cursor:pointer">+ Almacén lo tiene</button><button onclick="matAgregarPro()" style="flex-shrink:0;padding:6px 10px;background:#B45309;color:#fff;border:none;border-radius:7px;font-size:11.5px;font-weight:700;cursor:pointer">+ Comprar (PRO)</button></span></div>`;
   grid.innerHTML=btnPro+(res.length?res.map(it=>{
     const k=it.clave||it.desc;
     const enCarrito=window.matState.carrito[k];
@@ -6627,6 +6627,13 @@ window.matBuscarProductos=function(){
         : `<button onclick='matAgregar(${JSON.stringify(it)})' style="padding:6px 10px;background:#2563EB;color:#fff;border:none;border-radius:7px;font-size:11.5px;font-weight:700;cursor:pointer">+ Agregar</button>`}
     </div>`;
   }).join(''):'<div style="font-size:12px;color:#94A3B8;padding:6px 2px">Sin resultados para "'+esc(document.getElementById('mat-search').value)+'".</div>');
+};
+window.matAgregarSinClave=function(){
+  const d=(document.getElementById('mat-search')?.value||'').trim().toUpperCase();
+  if(d.length<3){ alert('Escribe la descripción del producto (ej. cinta Polyken 2 pulgadas).'); return; }
+  window.matState.carrito[d]={clave:'',desc:d,cant:1,unidad:_matUnidadSugerida(d)};
+  _draftSave(_DRAFT.MAT,window.matState);
+  window.renderFlotMaterial();
 };
 window.matAgregarPro=function(){
   const d=(document.getElementById('mat-search')?.value||'').trim().toUpperCase();
