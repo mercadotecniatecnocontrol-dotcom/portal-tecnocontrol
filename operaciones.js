@@ -19125,7 +19125,7 @@
             <div style="font-size:15px;font-weight:800;color:#1D2E73;">Pedir a Almacén · ${opsEsc(f.estacion || "")}</div>
             <div style="font-size:11.5px;color:#64748b;margin:3px 0 12px;line-height:1.45;">Llega al tablero de Almacén como pedido de Operaciones con la fecha en que se necesita. Si Almacén no lo tiene, lo pasa a Compras y aquí verás cuándo llega. Para herramienta que solo se presta, empieza la descripción con "HERRAMIENTA".</div>
             ${n.items.map((it, i) => `<div style="display:grid;grid-template-columns:1fr 80px 80px 30px;gap:6px;margin-bottom:6px;">
-                <div style="position:relative;"><input value="${opsEsc(it.desc)}" placeholder="Busca en Aspel: clave o nombre (ej. sensor de líquidos)" oninput="opsNecSugerir(${i},this.value)" onchange="opsNecItem(${i},'desc',this.value)" style="${inp}width:100%;"><div id="ops-nec-sug-${i}" style="position:absolute;left:0;right:0;top:100%;z-index:5;"></div>${it.clave ? `<div style="font-size:10.5px;color:#15803d;font-weight:700;">Aspel ${opsEsc(it.clave)}</div>` : ""}</div>
+                <div style="position:relative;"><input value="${opsEsc(it.desc)}" placeholder="Busca en Aspel: clave o nombre (ej. sensor de líquidos)" oninput="opsNecSugerir(${i},this.value)" onchange="opsNecItem(${i},'desc',this.value)" style="${inp}width:100%;"><div id="ops-nec-sug-${i}" style="position:absolute;left:0;right:0;top:100%;z-index:5;"></div>${it.clave === "PRO" ? `<div style="font-size:10.5px;color:#b45309;font-weight:800;">PRO · no está en sistema, lo compra Compras · <a href="#" onclick="event.preventDefault();opsNecPro(${i})" style="color:#64748b;">quitar</a></div>` : it.clave ? `<div style="font-size:10.5px;color:#15803d;font-weight:700;">Aspel ${opsEsc(it.clave)}</div>` : `<a href="#" onclick="event.preventDefault();opsNecPro(${i})" title="Producto que no está en el sistema: lo consigue Compras" style="font-size:10.5px;color:#b45309;font-weight:700;">¿No está en el sistema? Marcar como PRO</a>`}</div>
                 <input type="number" min="0" step="0.01" value="${opsEsc(it.cant)}" onchange="opsNecItem(${i},'cant',this.value)" style="${inp}">
                 <input value="${opsEsc(it.unidad)}" onchange="opsNecItem(${i},'unidad',this.value)" style="${inp}">
                 <button onclick="opsNecQuitar(${i})" style="border:none;background:#fef2f2;color:#E7402B;border-radius:7px;cursor:pointer;font-weight:800;">×</button></div>`).join("")}
@@ -19141,6 +19141,16 @@
             </div>
           </div></div>`;
     }
+    // PRO (9-dic-2026): artículo que no está en sistema; Almacén lo surte cuando Compras lo consigue.
+    window.opsNecPro = function (i) {
+        const it = opsNecForm && opsNecForm.items[i]; if (!it) return;
+        if (it.clave === "PRO") it.clave = "";
+        else {
+            if (String(it.desc || "").trim().length < 3) { opsNecForm.msg = "Escribe primero la descripción del producto (marca, modelo, medida)."; opsNecPintarForm(); return; }
+            it.clave = "PRO"; it.desc = String(it.desc).trim().toUpperCase(); opsNecForm.msg = "";
+        }
+        opsNecPintarForm();
+    };
     window.opsNecItem = function (i, k, v) { if (opsNecForm && opsNecForm.items[i]) opsNecForm.items[i][k] = k === "cant" ? Number(v) : v; };
     window.opsNecQuitar = function (i) { opsNecForm.items.splice(i, 1); if (!opsNecForm.items.length) opsNecForm.items.push({ desc: "", cant: 1, unidad: "pza" }); opsNecPintarForm(); };
     window.opsNecAgregar = function () { opsNecForm.items.push({ desc: "", cant: 1, unidad: "pza" }); opsNecPintarForm(); };
