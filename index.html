@@ -223,6 +223,7 @@ function portalGenerarPDFCot(id){ if(window._portalGenPDFReal) window._portalGen
             <div id="vista-almacen-area" style="display:none;margin-bottom:24px;"></div>
             <div id="vista-compras-area" style="display:none;margin-bottom:24px;"></div>
             <div id="vista-cobranza-area" style="display:none;margin-bottom:24px;"></div>
+            <div id="vista-contraloria-area" style="display:none;margin-bottom:24px;"></div>
             <div id="vista-inventarios-area" style="display:none;margin-bottom:24px;"></div>
             <div id="vista-normativa-area" style="display:none;margin-bottom:24px;"></div>
             <!-- ═══ PARRILLA UNIVERSAL POR ÁREA ═══ -->
@@ -5547,6 +5548,14 @@ cargarModuloMarketing();
                     if(window.abrirCobranza){ try{ window.abrirCobranza('vista-cobranza-area'); }catch(e){ console.error('[cobranza] abrirCobranza:', e); } }
                 } else { cobranzaBox.style.display = 'none'; }
             }
+            // ── Tablero de Dirección dentro de Contraloría (9-dic-2026) — mismo patrón que Cobranza ──
+            const contraloriaBox = document.getElementById('vista-contraloria-area');
+            if(contraloriaBox){
+                if(area === 'Contraloría'){
+                    contraloriaBox.style.display = 'block';
+                    if(window.abrirContraloria){ try{ window.abrirContraloria('vista-contraloria-area'); }catch(e){ console.error('[contraloria] abrirContraloria:', e); } }
+                } else { contraloriaBox.style.display = 'none'; }
+            }
             // ── Departamento de Inventarios (24-nov-2026) — mismo patrón que Cobranza ──
             const inventariosBox = document.getElementById('vista-inventarios-area');
             if(inventariosBox){
@@ -6307,6 +6316,7 @@ window.irAlmacen = function(btn){
 <script src="almacen-pdf.js?v=11"></script>
 <script src="compras.js?v=pro2"></script>
 <script src="cobranza.js?v=cie1"></script>
+<script src="contraloria.js?v=1"></script>
 <script src="inventarios.js?v=1"></script>
 <script src="notif-matriz.js?v=1"></script>
 <script src="logistica.js?v=3"></script>
