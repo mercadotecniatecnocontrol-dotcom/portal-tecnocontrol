@@ -1231,7 +1231,7 @@
       var t = _cpNorm(_cpF.texto);
       var prov = (d.cotizacionGanadora&&d.cotizacionGanadora.proveedor)||'';
       var bolsa = _cpNorm([d.folio, d.ocFolio, nombrePorCorreo(d.solicitante), d.solicitante, d.empresa, d.ciudad, prov,
-        (d.items||[]).map(function(i){ return (i.desc||'')+' '+(i.proveedor||'')+' '+_cpParte(i); }).join(' ')].join(' '));
+        (d.items||[]).map(function(i){ return (i.desc||'')+' '+(i.proveedor||'')+' '+_cpParte(i)+' '+((i.asignacion&&i.asignacion.nombre)||''); }).join(' ')].join(' '));
       if(bolsa.indexOf(t)===-1) return false;
     }
     return true;
@@ -1453,6 +1453,8 @@
       '<p style="font-size:11.5px;color:#334155;margin:4px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(_cpTitulo(nombrePorCorreo(d.solicitante)||'—'))+(d.empresa?' · <span style="color:#94A3B8">'+esc(d.empresa)+'</span>':'')+'</p>' +
       (resumen?'<p style="font-size:11px;color:#64748B;margin:2px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="'+esc(resumen)+'">'+esc(resumen)+'</p>':'') +
       (partesCard?'<p style="font-size:10.5px;color:#1D2E73;font-weight:700;margin:2px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="Número de parte: '+esc(partesCard)+'">No. parte: '+esc(partesCard)+'</p>':'') +
+      (function(){ var para=[]; items.forEach(function(it){ var n=it.asignacion&&it.asignacion.nombre; if(n && para.indexOf(n)===-1) para.push(n); });
+        return para.length ? '<p style="font-size:10.5px;color:#0F766E;font-weight:700;margin:2px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:4px" title="Va para: '+esc(para.join(', '))+'">'+_cpIcoAsig()+'Va para: '+esc(para.join(', '))+'</p>' : ''; })() +
       '<p style="font-size:11px;color:#0A1628;margin:7px 0 0;font-weight:600">'+esc(e.txt)+'</p>' +
       (e.quien?'<p style="font-size:10.5px;color:#5C7089;margin:1px 0 0;display:flex;align-items:center;gap:4px">'+_cpIco('persona')+'Le toca a: <b>'+esc(e.quien)+'</b></p>':'') +
       (e.falta?'<p style="font-size:10.5px;color:#B45309;margin:1px 0 0;font-weight:700">Nadie asignado para aprobar</p>':'') +
@@ -3563,8 +3565,75 @@
   };
 
   // ── DETALLE / AUTORIZAR / RECHAZAR ─────────────────────────────
+  // ══ Asignar partidas a almacén / técnico / responsable (dic-2026) ══
+  // La lista y la ventana viven en asignacion-destino.js (compartido con
+  // Operaciones y requisicion-compra.html). Aquí solo se guarda en items[i].asignacion.
+  var _cpAsigProm = null;
+  function _cpCargarAsig(){
+    if(window.tcAsigElegir) return Promise.resolve();
+    if(_cpAsigProm) return _cpAsigProm;
+    _cpAsigProm = new Promise(function(ok, ko){
+      var s=document.createElement('script'); s.src='asignacion-destino.js?v=1';
+      s.onload=function(){ ok(); }; s.onerror=function(){ _cpAsigProm=null; ko(new Error('No se pudo cargar asignacion-destino.js')); };
+      document.head.appendChild(s);
+    });
+    return _cpAsigProm;
+  }
+  function _cpIcoAsig(){ return '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg>'; }
+  function _cpChipAsig(a){
+    if(window.tcAsigChip) return window.tcAsigChip(a, {vacio:true});
+    return a ? '<span style="font-size:10.5px;font-weight:700;color:#1D2E73">Va para: '+esc(a.nombre)+'</span>' : '<span style="font-size:10.5px;font-weight:700;color:#94A3B8">Sin asignar</span>';
+  }
+  window.__cpAsigContar = function(){
+    var n = document.querySelectorAll('#cp-detalle-panel .cp-asig-chk:checked').length;
+    var b = document.getElementById('cp-asig-varias'), s = document.getElementById('cp-asig-n');
+    if(s) s.textContent = n;
+    if(b){ b.disabled = !n; b.style.opacity = n ? '1' : '.45'; }
+  };
+  window.__cpAsigMarcarTodas = function(on){
+    Array.prototype.forEach.call(document.querySelectorAll('#cp-detalle-panel .cp-asig-chk'), function(c){ c.checked = !!on; });
+    window.__cpAsigContar();
+  };
+  window.__cpAsignarPartidas = function(id, idxs){
+    var d = docs.find(function(x){ return x.id===id; }); if(!d) return;
+    if(idxs==='sel') idxs = Array.prototype.map.call(document.querySelectorAll('#cp-detalle-panel .cp-asig-chk:checked'), function(c){ return Number(c.value); });
+    idxs = (idxs||[]).filter(function(i){ return d.items && d.items[i]; });
+    if(!idxs.length){ alert('Marca al menos una partida.'); return; }
+    var actual = idxs.length===1 ? d.items[idxs[0]].asignacion : null;
+    var nombres = idxs.map(function(i){ return d.items[i].desc||('Partida '+(i+1)); });
+    _cpCargarAsig().then(function(){
+      return window.tcAsigElegir({
+        titulo: idxs.length===1 ? '¿Para quién o a dónde va esta partida?' : '¿Para quién o a dónde van estas '+idxs.length+' partidas?',
+        subtitulo: (nombres.length>2 ? nombres.slice(0,2).join(', ')+' y '+(nombres.length-2)+' más' : nombres.join(', ')) + '. Elige el almacén, técnico o responsable que lo recibe cuando llegue.',
+        actual: actual, permitirQuitar: idxs.length===1 || idxs.some(function(i){ return d.items[i].asignacion; }),
+      });
+    }).then(function(destino){
+      if(destino===undefined) return; // canceló
+      var asig = destino ? window.tcAsigCrear(destino, 'compras') : null;
+      var nuevos = (d.items||[]).map(function(it, i){
+        if(idxs.indexOf(i)===-1) return it;
+        var c = Object.assign({}, it);
+        if(asig) c.asignacion = asig; else delete c.asignacion;
+        return c;
+      });
+      var detalle = (asig ? 'Asignó a '+asig.nombre+' ('+({almacen:'almacén',tecnico:'técnico',responsable:'responsable'}[asig.tipo]||asig.tipo)+')' : 'Quitó la asignación de')+': '+nombres.join(', ');
+      return cargarFirestore().then(function(fs){
+        return fs.updateDoc(fs.doc(window.db,'requisiciones_compra',id), {
+          items: nuevos,
+          bitacora: fs.arrayUnion({tipo: asig?'partida_asignada':'partida_desasignada', fecha:new Date().toISOString(), por:_cpMiCorreo(), detalle:detalle}),
+        });
+      }).then(function(){
+        d.items = nuevos;
+        if(asig) window.tcAsigNotificar(asig, {folio:d.folio||'', partidas:nombres.join(', '), requisicionId:id});
+        if(detalleId===id) window.__cpAbrirDetalle(id);
+        try{ renderBoard(); }catch(e){}
+      });
+    }).catch(function(e){ alert('No se pudo guardar la asignación: '+(e.message||e)); });
+  };
+
   window.__cpAbrirDetalle = function(id){
     detalleId = id;
+    if(!window.tcAsigChip) _cpCargarAsig().then(function(){ if(detalleId===id && document.getElementById('cp-detalle-overlay').style.display==='flex') window.__cpAbrirDetalle(id); }).catch(function(){});
     var d = docs.find(function(x){ return x.id===id; });
     if(!d) return;
     var ov=document.getElementById('cp-detalle-overlay'), p=document.getElementById('cp-detalle-panel');
@@ -3622,14 +3691,27 @@
     htmlIzq += '<p style="font-size:11.5px;color:#5C7089;margin:0 0 12px">'+esc(tipoInfo.entrada)+' · '+esc(tipoInfo.factura)+'</p>';
 
     // Partidas como tarjetas (no tabla plana)
-    htmlIzq += '<p style="font-size:11px;font-weight:700;color:#5C7089;margin:0 0 8px">Partidas</p>';
-    htmlIzq += '<div style="display:flex;flex-direction:column;gap:8px;margin-bottom:16px">' + (d.items||[]).map(function(it){
-      return '<div style="border:1px solid #E2E8F0;border-radius:10px;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;gap:10px">' +
-        '<div style="min-width:0"><p style="font-size:13px;font-weight:600;color:#0A1628;margin:0;overflow-wrap:break-word">'+esc(it.desc||'—')+_cpParteChip(it)+'</p>' +
+    // Dic-2026: cada partida se puede asignar a un almacén, técnico o responsable
+    // (una por una con "Asignar", o varias marcando la casilla).
+    var _nItems = (d.items||[]).length, _nAsig = (d.items||[]).filter(function(it){ return it.asignacion && it.asignacion.nombre; }).length;
+    htmlIzq += '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 8px">' +
+      '<p style="font-size:11px;font-weight:700;color:#5C7089;margin:0">Partidas'+(_nItems?' · '+_nAsig+' de '+_nItems+' asignadas':'')+'</p>' +
+      (_nItems>1?'<div style="display:flex;gap:6px;align-items:center">' +
+        '<label title="Marcar o desmarcar todas las partidas" style="display:flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;color:#5C7089;cursor:pointer"><input type="checkbox" onchange="window.__cpAsigMarcarTodas(this.checked)">Todas</label>' +
+        '<button id="cp-asig-varias" disabled onclick="window.__cpAsignarPartidas(\''+d.id+'\',\'sel\')" title="Asigna todas las partidas marcadas al mismo destino" style="display:flex;align-items:center;gap:5px;padding:6px 11px;background:#1D2E73;color:#fff;border:none;border-radius:8px;font-size:11.5px;font-weight:700;cursor:pointer;opacity:.45">'+_cpIcoAsig()+'Asignar marcadas (<span id="cp-asig-n">0</span>)</button></div>':'') +
+      '</div>';
+    htmlIzq += '<div style="display:flex;flex-direction:column;gap:8px;margin-bottom:16px">' + (d.items||[]).map(function(it, i){
+      var asig = it.asignacion && it.asignacion.nombre ? it.asignacion : null;
+      return '<div style="border:1px solid '+(asig?'#C7D2FE':'#E2E8F0')+';border-radius:10px;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;gap:10px">' +
+        (_nItems>1?'<input type="checkbox" class="cp-asig-chk" value="'+i+'" onchange="window.__cpAsigContar()" aria-label="Marcar partida '+(i+1)+'" style="flex-shrink:0;width:16px;height:16px;cursor:pointer">':'') +
+        '<div style="min-width:0;flex:1"><p style="font-size:13px;font-weight:600;color:#0A1628;margin:0;overflow-wrap:break-word">'+esc(it.desc||'—')+_cpParteChip(it)+'</p>' +
         (_cpExtrasTxt(it)?'<p style="font-size:11px;color:#5C7089;margin:2px 0 0">'+esc(_cpExtrasTxt(it))+'</p>':'') +
-        '<p style="font-size:11px;color:#94A3B8;margin:2px 0 0">Proveedor sugerido: '+esc(it.proveedor||'—')+'</p></div>' +
-        '<span style="flex-shrink:0;background:#F1F5F9;color:#0A1628;font-size:12px;font-weight:800;padding:5px 10px;border-radius:8px;white-space:nowrap">×'+esc(it.cant||'—')+' '+esc(it.unidad||'')+'</span>' +
-        '</div>';
+        '<p style="font-size:11px;color:#94A3B8;margin:2px 0 0">Proveedor sugerido: '+esc(it.proveedor||'—')+'</p>' +
+        '<div style="margin-top:5px">'+_cpChipAsig(asig)+'</div></div>' +
+        '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex-shrink:0">' +
+          '<span style="background:#F1F5F9;color:#0A1628;font-size:12px;font-weight:800;padding:5px 10px;border-radius:8px;white-space:nowrap">×'+esc(it.cant||'—')+' '+esc(it.unidad||'')+'</span>' +
+          '<button onclick="window.__cpAsignarPartidas(\''+d.id+'\',['+i+'])" title="'+(asig?'Cambiar a quién o a dónde va esta partida':'Elegir almacén, técnico o responsable para esta partida')+'" style="display:flex;align-items:center;gap:5px;padding:5px 10px;background:#fff;color:#1D2E73;border:1.5px solid #C7D2FE;border-radius:8px;font-size:11.5px;font-weight:700;cursor:pointer;white-space:nowrap">'+_cpIcoAsig()+(asig?'Cambiar':'Asignar')+'</button>' +
+        '</div></div>';
     }).join('') + '</div>';
 
     htmlIzq += '<p style="font-size:11px;font-weight:700;color:#5C7089;margin:0 0 8px">Flujo de autorización</p><div style="display:flex;gap:6px;margin-bottom:16px">';

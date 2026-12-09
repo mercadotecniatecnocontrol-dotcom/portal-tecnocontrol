@@ -7638,6 +7638,11 @@
               <input id="rep-monto" type="number" min="0" step="0.01" placeholder="0.00" oninput="opsRevRepTotal()" style="${inp}">
               <div id="rep-total" style="font-size:12px;font-weight:800;color:#b91c1c;margin:-4px 0 10px;"></div>
             </div>
+            <label style="font-size:11.5px;font-weight:700;color:#334155;">¿Para quién o a dónde va cuando llegue?</label>
+            <div style="display:flex;align-items:center;gap:8px;margin:3px 0 10px;">
+              <div id="rep-asig-txt" style="flex:1;min-width:0;border:1px solid #cbd5e1;border-radius:8px;padding:8px 10px;font-size:12.5px;color:#0f172a;background:#f8fafc;"></div>
+              <button type="button" onclick="opsRevRepElegirDestino()" title="Elegir almacén, técnico o responsable" style="border:none;background:#ede9fe;color:#5b21b6;border-radius:8px;padding:8px 12px;cursor:pointer;font-weight:800;font-size:12px;">Cambiar</button>
+            </div>
             <label style="font-size:11.5px;font-weight:700;color:#334155;">Nota para Compras / motivo</label>
             <textarea id="rep-nota" rows="2" style="${inp};resize:vertical;" placeholder="Ej. Lo tiene Sergio; se repone y se descuenta en su finiquito."></textarea>
             <div id="rep-err" style="color:#b91c1c;font-size:12px;font-weight:700;min-height:14px;"></div>
@@ -7647,6 +7652,28 @@
             </div>
           </div></div>`;
         document.body.appendChild(w);
+        // Dic-2026: por defecto la reposición va para el mismo técnico; se puede cambiar a almacén o responsable
+        const tecN = r.tecnicoNombre || "";
+        window._opsRepAsig = tecN ? { tipo: "tecnico", nombre: tecN, correo: String(r.tecnicoCorreo || "").toLowerCase() || null, detalle: "" } : null;
+        opsRevRepPintarDestino();
+    };
+    function opsRevRepPintarDestino() {
+        const el = document.getElementById("rep-asig-txt"); if (!el) return;
+        const a = window._opsRepAsig;
+        el.innerHTML = a ? `<b>${opsEsc(a.nombre)}</b> <span style="color:#64748b;">· ${({ almacen: "almacén", tecnico: "técnico", responsable: "responsable" })[a.tipo] || ""}</span>` : `<span style="color:#94a3b8;">Sin asignar (Compras lo decide)</span>`;
+    }
+    function opsCargarAsignacion() {
+        if (window.tcAsigElegir) return Promise.resolve();
+        return new Promise((ok, ko) => { const sc = document.createElement("script"); sc.src = "asignacion-destino.js?v=1"; sc.onload = ok; sc.onerror = () => ko(new Error("No se pudo cargar asignacion-destino.js")); document.head.appendChild(sc); });
+    }
+    window.opsRevRepElegirDestino = async function () {
+        try {
+            await opsCargarPuenteCompras().catch(() => {});
+            await opsCargarAsignacion();
+            const d = await window.tcAsigElegir({ titulo: "¿Para quién o a dónde va la reposición?", actual: window._opsRepAsig, permitirQuitar: true });
+            if (d === undefined) return;
+            window._opsRepAsig = d; opsRevRepPintarDestino();
+        } catch (e) { alert("No se pudo abrir la lista: " + (e.message || e)); }
     };
     // Total del descuento = precio por pieza × cantidad (en incompletos, solo las piezas que faltan)
     window.opsRevRepTotal = function () {
@@ -7718,7 +7745,8 @@
             const data = { folio, folioNum: parseInt(String(folio).split("-")[1], 10) || null, folioPrefijo: "RC", empresa: "TECNOCONTROL",
                 urgencia: urg, tipoCompra: "insumo", motivo,
                 cliente: "TECNOCONTROL", razonSocial: "TECNOCONTROL", ciudad: "Chihuahua", estacionId: null, estacionNombre: null,
-                items: [{ cant: String(cant), unidad: "pza", parte: h.folio || "", desc, proveedor: "", ...(precioUnitario > 0 ? { pu: precioUnitario } : {}) }],
+                items: [{ cant: String(cant), unidad: "pza", parte: h.folio || "", desc, proveedor: "", ...(precioUnitario > 0 ? { pu: precioUnitario } : {}),
+                    ...(window._opsRepAsig ? { asignacion: { ...window._opsRepAsig, por: opsNombreActual(), porEmail: opsUsuarioActual(), fecha: ahora, desde: "operaciones" } } : {}) }],
                 firma: null, solicitante: opsNombreActual(), solicitanteEmail: opsUsuarioActual(),
                 comentarios: [{ texto: `Generada desde la auditoría de herramienta de ${tecnico}. ${nota}`.trim(), autor: opsNombreActual(), autorEmail: opsUsuarioActual(), fecha: ahora }],
                 flujoAutorizacion: [{ orden: 1, rol: "solicitante", label: "Solicitante", estatus: "aprobado", uid: null, fecha: ahora }, { orden: 2, rol: "jefe_area", label: "Jefe de área", estatus: "aprobado", uid: null, fecha: ahora, nota: "Aprobado en Operaciones → Auditoría de herramienta" }, { orden: 3, rol: "compras", label: "Compras", estatus: "pendiente", uid: null, fecha: null }],
@@ -7731,6 +7759,7 @@
                     if (b64) await SF.addDoc(SF.collection(null, "requisiciones_compra", ref.id, "fotos"), { src: b64, origen: "auditoria", autor: r.realizadoPor || "", autorEmail: r.realizadoPorEmail || "", creadoEn: ahora }); } catch (e) { console.warn("[reposición] foto:", e); }
             }
             try { if (window.tcCpNotificar) window.tcCpNotificar({ tipo: "requisicion_nueva", mensaje: `Requisición ${folio}: reposición de ${h.folio} ${h.descripcion} (${est.toLowerCase()} en auditoría de ${tecnico}).`, requisicionId: ref.id }); } catch (e) {}
+            try { if (window._opsRepAsig && window.tcAsigNotificar) window.tcAsigNotificar(data.items[0].asignacion, { folio, partidas: desc, requisicionId: ref.id }); } catch (e) {}
 
             // 2) Descuento al técnico
             let descuentoId = null;
@@ -19400,7 +19429,9 @@
                     motivo: `${s.tipo === "reemplazo" ? "Reemplazo de herramienta por " + (s.motivo || "daño o desgaste") : "Herramienta que le falta al técnico"} — ${s.tecnicoNombre || ""}${f ? " · para el servicio de " + (f.estacion || "") + " (" + opsFmtFechaCorta(f.fechaProgramada) + ")" : ""}. Se necesita para ${req.toLocaleDateString("es-MX")}.${vieja ? " Reemplaza a: " + cambios.herramientaAnteriorTxt + "." : ""}`,
                     cliente: f ? (f.estacionRazonSocial || f.clienteNombre || f.estacion || "") : "TECNOCONTROL", razonSocial: f ? (f.estacionRazonSocial || f.clienteNombre || "") : "TECNOCONTROL", ciudad: f ? (f.estacionMunicipio || f.plaza || "") : "Chihuahua",
                     estacionId: f ? f.estacionCatalogoId || null : null, estacionNombre: f ? f.estacion || null : null,
-                    items: [{ cant: String(s.cantidad || 1), unidad: "pza", parte: "", desc: s.descripcion + (s.caracteristicas ? " — " + s.caracteristicas : ""), proveedor: "" }],
+                    items: [{ cant: String(s.cantidad || 1), unidad: "pza", parte: "", desc: s.descripcion + (s.caracteristicas ? " — " + s.caracteristicas : ""), proveedor: "",
+                        // Dic-2026: la partida nace asignada al técnico que la pidió (Compras la puede cambiar)
+                        ...(s.tecnicoNombre ? { asignacion: { tipo: "tecnico", nombre: s.tecnicoNombre, correo: String(s.tecnicoCorreo || "").toLowerCase() || null, detalle: "", por: opsNombreActual(), porEmail: opsUsuarioActual(), fecha: ahora, desde: "operaciones" } } : {}) }],
                     firma: null, solicitante: opsNombreActual(), solicitanteEmail: opsUsuarioActual(),
                     comentarios: [{ texto: `Pedida por ${s.tecnicoNombre} desde la app (${s.motivo || ""}). Aprobada por Operaciones. ${nota || ""}`.trim(), autor: opsNombreActual(), autorEmail: opsUsuarioActual(), fecha: ahora }],
                     flujoAutorizacion: [{ orden: 1, rol: "solicitante", label: "Solicitante", estatus: "aprobado", uid: null, fecha: ahora }, { orden: 2, rol: "jefe_area", label: "Jefe de área", estatus: "aprobado", uid: null, fecha: ahora, nota: "Aprobado en Operaciones → Pedidos de herramienta" }, { orden: 3, rol: "compras", label: "Compras", estatus: "pendiente", uid: null, fecha: null }],
