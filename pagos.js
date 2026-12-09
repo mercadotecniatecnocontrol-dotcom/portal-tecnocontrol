@@ -1267,6 +1267,21 @@ function btnsExtra(x){ const b='class="vp2-btn" style="height:28px;font-size:11p
 window.__vp2ExtraPDF=function(id){ if(typeof window.opsViaReembolsoPDF!=='function'){ alert('El generador de PDF de Operaciones aún no carga. Espera unos segundos o recarga la página.'); return; } window.opsViaReembolsoPDF(id); };
 window.__vp2Archivo=async function(ruta){ const w=window.open('','_blank'); try{ const c=await sb(); const r=await c.storage.from(BUCKET).createSignedUrl(ruta,600); if(r.error) throw r.error; if(w) w.location.href=r.data.signedUrl; }catch(e){ if(w) w.close(); alert('No se pudo abrir: '+(e.message||e)); } };
 window.__vp2VerDeposito=async function(id){ try{ const c=await sb(); const r=await c.from('ops_solicitudes_viaticos').select('comprobante_pago').eq('id',id).single(); if(r.error||!r.data.comprobante_pago){ alert('Este pago no tiene evidencia guardada.'); return; } abrirDato(r.data.comprobante_pago); }catch(e){ alert('No se pudo abrir: '+(e.message||e)); } };
+// Varios comprobantes de depósito (9-dic-2026, pedido de Pagos): el 1.º va en comprobante_pago; los adicionales se suben al bucket y se guardan en tarifas.depositosExtra.
+const MAX_DEP_EXTRA=4;
+function compExtrasHTML(pre){ return '<div id="'+pre+'-extras"></div><button type="button" id="'+pre+'-addcomp" class="vp2-btn" title="Agrega otro comprobante de depósito (máximo '+(MAX_DEP_EXTRA+1)+' en total)" style="height:30px;font-size:11.5px;margin:-4px 0 12px;border-color:#1D2E73;color:#1D2E73" onclick="window.__vp2AddComp(\''+pre+'\')">+ Agregar otro comprobante</button>'; }
+window.__vp2AddComp=function(pre){ const box=document.getElementById(pre+'-extras'); if(!box) return; const n=box.querySelectorAll('.vp2-dx').length; if(n>=MAX_DEP_EXTRA){ toast('Máximo '+(MAX_DEP_EXTRA+1)+' comprobantes por depósito.'); return; }
+  const d=document.createElement('div'); d.className='vp2-dx'; d.style.cssText='border:1px dashed #cbd5e1;border-radius:10px;padding:8px 10px;margin-bottom:10px;background:#f8fafc';
+  d.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;font-weight:800;color:#1D2E73;margin-bottom:4px"><span>Comprobante adicional</span><button type="button" class="vp2-ib" title="Quitar este comprobante" onclick="this.closest(\'.vp2-dx\').remove();var b=document.getElementById(\''+pre+'-addcomp\');if(b)b.style.display=\'\'">'+IC.cerrar+'</button></div>'+
+    '<input type="file" accept="image/*,application/pdf" class="vp2-fi vp2-dx-f" style="padding:7px">'+
+    '<div style="display:grid;grid-template-columns:2fr 1fr;gap:8px;margin-top:6px"><input class="vp2-fi vp2-dx-c" placeholder="¿De qué es? Ej. hotel, alimentos"><input class="vp2-fi vp2-dx-m" type="number" min="0" step="0.01" placeholder="Monto (opcional)"></div>';
+  box.appendChild(d); if(n+1>=MAX_DEP_EXTRA){ const b=document.getElementById(pre+'-addcomp'); if(b) b.style.display='none'; } };
+function leerCompExtras(pre){ return Array.from(document.querySelectorAll('#'+pre+'-extras .vp2-dx')).map(d=>({f:(d.querySelector('.vp2-dx-f').files||[])[0],concepto:d.querySelector('.vp2-dx-c').value.trim(),monto:Number(d.querySelector('.vp2-dx-m').value)||null})).filter(x=>x.f); }
+async function subirCompExtras(c,id,lista){ const u=yo(), out=[];
+  for(let i=0;i<lista.length;i++){ const x=lista[i], f=x.f, ext=(String(f.name||'').split('.').pop()||'bin').toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,5)||'bin', ruta='viaticos/'+id+'/'+Date.now()+'_deposito'+(i+2)+'.'+ext;
+    const up=await c.storage.from(BUCKET).upload(ruta,f,{contentType:f.type||undefined,upsert:false}); if(up.error) throw up.error;
+    out.push({path:ruta,nombre:f.name,concepto:x.concepto||null,monto:x.monto,en:new Date().toISOString(),por:u.nombre||u.correo}); }
+  return out; }
 
 // ───────────── Estados ─────────────
 function estPagos(s){ const H=hoy(); if(s.estatus==='Pagada') return {k:'pagado',t:'Pagado',c:'#15803d',bg:'#dcfce7'}; if(s.estatus==='Cancelada') return {k:'cancelado',t:'Cancelado',c:'#9a3412',bg:'#ffedd5'};
@@ -1334,7 +1349,8 @@ window.__vp2Detalle=async function(id,desde){
         '</div>'+
         '<div><div class="vp2-sec">Pago y comprobación</div>'+(t.oculto?'<div style="background:#f1f5f9;border:1px dashed #94a3b8;border-radius:10px;padding:8px 11px;font-size:12px;color:#334155;margin-bottom:8px"><b>Oculto de la vista</b> por '+esc(t.oculto.porNombre||t.oculto.por||'')+' · '+fh(t.oculto.en)+(t.oculto.motivo?'<br>Motivo: '+esc(t.oculto.motivo):'')+'<br><span style="color:#64748b">No se borró nada: sigue en el Excel y en el historial.</span></div>':'')+
           (s.entregado_en?'<div class="vp2-f" style="margin-bottom:8px"><div class="vp2-k">Depositado</div><div class="vp2-v" style="font-size:18px;color:#15803d;font-weight:800">'+din(s.monto_entregado)+'</div><div style="font-size:11.5px;color:#6b7280">'+fh(s.entregado_en)+' · '+esc(s.pagado_por_nombre||'')+'<br>'+esc(FORMAS[s.forma_entrega]||s.forma_entrega||'')+(s.referencia_pago?' · ref. '+esc(s.referencia_pago):'')+'</div>'+
-            '<button class="vp2-btn" style="height:30px;font-size:11.5px;margin-top:6px" onclick="window.__vp2VerDeposito('+s.id+')">'+IC.doc+' Ver evidencia del depósito</button></div>'
+            '<button class="vp2-btn" style="height:30px;font-size:11.5px;margin-top:6px" onclick="window.__vp2VerDeposito('+s.id+')">'+IC.doc+((t.depositosExtra||[]).length?' Comprobante 1':' Ver evidencia del depósito')+'</button>'+
+            (t.depositosExtra||[]).map((d,i)=>' <button class="vp2-btn" title="'+esc(d.nombre||'')+'" style="height:30px;font-size:11.5px;margin-top:6px" onclick="window.__vp2Archivo(\''+esc(d.path)+'\')">'+IC.doc+' Comprobante '+(i+2)+(d.concepto?' · '+esc(d.concepto):'')+(d.monto?' · '+din(d.monto):'')+'</button>').join('')+'</div>'
             :'<div class="vp2-f" style="margin-bottom:8px"><div class="vp2-k">Depósito</div><div class="vp2-v" style="color:#b91c1c">Todavía no se deposita</div></div>')+
           (ec?'<div class="vp2-gr" style="grid-template-columns:1fr 1fr 1fr;margin:0 0 8px"><div class="vp2-f"><div class="vp2-k">Comprobado</div><div class="vp2-v" style="color:#15803d">'+din(ec.comprobado)+'</div></div><div class="vp2-f"><div class="vp2-k">Falta</div><div class="vp2-v" style="color:'+(ec.falta>0.5?'#b91c1c':'#15803d')+'">'+din(ec.falta)+'</div></div><div class="vp2-f"><div class="vp2-k">Límite</div><div class="vp2-v">'+fc(s.fecha_limite_comprobacion)+'</div></div></div>':'')+
           (ec?avanceHTML([s],'Avance por concepto',true):'')+
@@ -1627,7 +1643,7 @@ window.__vp2Deposito=async function(id){ const s=P.pend.find(x=>x.id===id); if(!
     '<div class="vp2-lb">¿Cómo se entregó?</div><div style="display:flex;gap:16px;margin:6px 0 11px">'+Object.keys(FORMAS).map((k,i)=>'<label style="font-size:13px;display:flex;gap:6px;align-items:center"><input type="radio" name="vp2-forma" value="'+k+'" '+(i===0?'checked':'')+'>'+FORMAS[k]+'</label>').join('')+'</div>'+
     '<label class="vp2-lb">Monto depositado<input id="vp2-monto" type="number" min="0" step="0.01" class="vp2-fi" value="'+depositoDe(s)+'"></label>'+
     '<label class="vp2-lb">Referencia o número de operación<input id="vp2-ref" class="vp2-fi" placeholder="Ej. folio de la transferencia"></label>'+
-    '<label class="vp2-lb">Evidencia del depósito (foto o PDF) <span style="color:#dc2626">*</span><input id="vp2-comp" type="file" accept="image/*,application/pdf" class="vp2-fi" style="padding:7px"></label>'+
+    '<label class="vp2-lb">Evidencia del depósito (foto o PDF) <span style="color:#dc2626">*</span><input id="vp2-comp" type="file" accept="image/*,application/pdf" class="vp2-fi" style="padding:7px"></label>'+compExtrasHTML('vp2')+
     '<label class="vp2-lb">¿Quién comprueba?<select id="vp2-resp" class="vp2-fi"><option value="">— Elige —</option>'+tecs.map(t=>'<option value="'+esc(String(t.correo||'').toLowerCase())+'" data-n="'+esc(t.nombre)+'" '+(t.correo&&String(t.correo).toLowerCase()===resp?'selected':'')+'>'+esc(t.nombre)+(t.correo?'':' (sin correo)')+'</option>').join('')+'</select></label>'+
     '<label class="vp2-lb">Fecha límite para comprobar<input id="vp2-lim" type="date" class="vp2-fi" value="'+sumar(s.fecha_regreso||hoy(),3)+'"></label>'+
     '<div id="vp2-err" style="font-size:12px;color:#b91c1c;font-weight:700;min-height:16px"></div>'+
@@ -1638,11 +1654,14 @@ window.__vp2GuardarDeposito=async function(id){ const s=P.pend.find(x=>x.id===id
   const respEmail=sel.value||null, respNombre=sel.selectedOptions[0]?sel.selectedOptions[0].getAttribute('data-n'):null;
   if(!(monto>0)){ err.textContent='Escribe el monto depositado.'; return; } if(!f){ err.textContent='Sube la evidencia del depósito (foto o PDF).'; return; }
   if(f.size>6*1024*1024){ err.textContent='La evidencia pesa más de 6 MB; sube una foto o PDF más ligero.'; return; } if(!respNombre){ err.textContent='Elige quién comprueba.'; return; }
+  const dx=leerCompExtras('vp2'); if(dx.some(x=>x.f.size>10*1024*1024)){ err.textContent='Algún comprobante adicional pesa más de 10 MB.'; return; }
   btn.disabled=true; btn.textContent='Guardando…';
-  try{ const data=await new Promise((ok,mal)=>{ const r=new FileReader(); r.onload=()=>ok(r.result); r.onerror=()=>mal(new Error('No se pudo leer el archivo')); r.readAsDataURL(f); });
+  try{ const depExtra=dx.length?await subirCompExtras(await sb(),id,dx):[];
+    const data=await new Promise((ok,mal)=>{ const r=new FileReader(); r.onload=()=>ok(r.result); r.onerror=()=>mal(new Error('No se pudo leer el archivo')); r.readAsDataURL(f); });
     const u=yo(), ahora=new Date().toISOString();
     const cambios={ estatus:'Pagada', forma_entrega:forma, monto_entregado:monto, entregado_en:ahora, entregado_por:u.correo, responsable_email:respEmail, responsable_nombre:respNombre, fecha_limite_comprobacion:lim,
       actualizado_en:ahora, actualizado_por:u.correo, referencia_pago:ref, pagado_por_nombre:u.nombre, comprobante_pago:data, comprobante_pago_nombre:f.name };
+    if(depExtra.length) cambios.tarifas=Object.assign({},s.tarifas||{},{depositosExtra:depExtra});
     const c=await sb(); const r=await c.from('ops_solicitudes_viaticos').update(cambios).eq('id',id).eq('estatus','Pendiente').select('id');
     if(r.error) throw r.error; if(!(r.data||[]).length) throw new Error('Esta solicitud ya no está pendiente (alguien la registró o cambió). Actualiza la lista.');
     const msg='Recibiste viáticos '+s.folio+' por '+din(monto)+' ('+FORMAS[forma]+'). Comprueba subiendo fotos o PDF de tus facturas antes del '+fc(lim)+' desde la app → Comprobar viáticos.';
@@ -1687,6 +1706,7 @@ window.__vp2Editar=async function(id){ if(!(await puedeEditarPagos())){ alert('S
         '<label class="vp2-lb">¿Quién comprueba?<select id="vpe-resp" class="vp2-fi"><option value="">— Elige —</option>'+tecs.slice().sort((a,b)=>String(a.nombre).localeCompare(String(b.nombre))).map(t=>'<option value="'+esc(String(t.correo||'').toLowerCase())+'" data-n="'+esc(t.nombre)+'" '+((t.correo&&String(t.correo).toLowerCase()===String(s.responsable_email||'').toLowerCase())||(!s.responsable_email&&s.responsable_nombre===t.nombre)?'selected':'')+'>'+esc(t.nombre)+'</option>').join('')+'</select></label>'+
         '<label class="vp2-lb">Fecha límite para comprobar<input id="vpe-fecha_limite_comprobacion" type="date" class="vp2-fi" value="'+v(s.fecha_limite_comprobacion?String(s.fecha_limite_comprobacion).slice(0,10):'')+'"></label>'+
         '<label class="vp2-lb">Cambiar evidencia del depósito (opcional)<input id="vpe-comp" type="file" accept="image/*,application/pdf" class="vp2-fi" style="padding:7px"></label>'+
+        (((s.tarifas||{}).depositosExtra||[]).length?'<div style="font-size:11.5px;color:#475569;margin:-4px 0 8px">Ya tiene '+((s.tarifas||{}).depositosExtra.length+1)+' comprobantes de depósito. Los que agregues aquí se suman.</div>':'')+compExtrasHTML('vpe')+
       '</div>'+
       '<div class="vp2-sec">Montos del viaje</div><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:0 12px">'+
         DESGLOSE.map(d=>num(d[0],d[1],'oninput="window.__vpeSuma()"')).join('')+num('total','Costo total del viaje')+
@@ -1721,6 +1741,8 @@ window.__vp2GuardarEdicion=async function(id){ const s=EDV; if(!s||s.id!==id) re
   const f=document.getElementById('vpe-comp').files[0];
   if(f&&f.size>6*1024*1024){ err.textContent='La evidencia pesa más de 6 MB; sube una foto o PDF más ligero.'; return; }
   if(f) lista.push('Evidencia del depósito reemplazada');
+  const dx=leerCompExtras('vpe'); if(dx.some(x=>x.f.size>10*1024*1024)){ err.textContent='Algún comprobante adicional pesa más de 10 MB.'; return; }
+  if(dx.length) lista.push(dx.length===1?'Se agregó 1 comprobante de depósito':'Se agregaron '+dx.length+' comprobantes de depósito');
   const est=cambios.estatus||s.estatus;
   if(est==='Pagada'&&s.estatus!=='Pagada'){ const m=cambios.monto_entregado!=null?cambios.monto_entregado:s.monto_entregado; if(!(Number(m)>0)){ err.textContent='Para marcarlo como pagado escribe el monto depositado.'; return; } if(!cambios.entregado_en&&!s.entregado_en) cambios.entregado_en=new Date().toISOString(); if(!s.entregado_por) cambios.entregado_por=yo().correo; if(!s.pagado_por_nombre) cambios.pagado_por_nombre=yo().nombre; }
   if(est==='Pendiente'&&s.estatus==='Pagada'){ if(!confirm('Vas a regresar este viático a "Por depositar". Se borra el registro del depósito (monto, fecha y evidencia) y sale de Contabilidad. ¿Continuar?')) return;
@@ -1728,7 +1750,10 @@ window.__vp2GuardarEdicion=async function(id){ const s=EDV; if(!s||s.id!==id) re
   if(!lista.length){ err.textContent='No cambiaste nada.'; return; }
   btn.disabled=true; btn.textContent='Guardando…';
   try{ if(f){ cambios.comprobante_pago=await new Promise((ok,mal)=>{ const r=new FileReader(); r.onload=()=>ok(r.result); r.onerror=()=>mal(new Error('No se pudo leer el archivo')); r.readAsDataURL(f); }); cambios.comprobante_pago_nombre=f.name; }
-    const u=yo(), ahora=new Date().toISOString(); const tar=Object.assign({},s.tarifas||{}); tar.correcciones=(tar.correcciones||[]).concat([{en:ahora,por:u.nombre||u.correo,correo:u.correo,motivo,cambios:lista}]);
+    const u=yo(), ahora=new Date().toISOString(); const tar=Object.assign({},s.tarifas||{});
+    if(est==='Pendiente'&&s.estatus==='Pagada') delete tar.depositosExtra;
+    if(dx.length) tar.depositosExtra=(tar.depositosExtra||[]).concat(await subirCompExtras(await sb(),id,dx));
+    tar.correcciones=(tar.correcciones||[]).concat([{en:ahora,por:u.nombre||u.correo,correo:u.correo,motivo,cambios:lista}]);
     Object.assign(cambios,{tarifas:tar,actualizado_en:ahora,actualizado_por:u.correo});
     const c=await sb(); const r=await c.from('ops_solicitudes_viaticos').update(cambios).eq('id',id).select('id'); if(r.error) throw r.error; if(!(r.data||[]).length) throw new Error('No se guardó (sin permiso en la base de datos o el viático ya no existe).');
     const resumen='Viático '+s.folio+' corregido por '+(u.nombre||u.correo)+': '+lista.join('; ')+'. Motivo: '+motivo;
