@@ -67,6 +67,10 @@
   var _catAspel = null;          // Map CLAVE_NORMALIZADA -> { clave, desc, unidad, status }
   var _catAspelPromesa = null;
   function _normClave(c) { return String(c == null ? '' : c).trim().toUpperCase(); }
+  // PRO (9-dic-2026): producto que NO está en sistema; lo compra Compras. Su descripción
+  // es la que escribió quien pide, nunca se reemplaza por la de Aspel.
+  function _esPro(it) { return !!it && (it.pro === true || it.tipo === 'pro' || _normClave(it.clave) === 'PRO'); }
+  window.tcEsPro = _esPro;
   function _cargarCatAspel(sb) {
     if (_catAspelPromesa) return _catAspelPromesa;
     var mapa = new Map();
@@ -99,7 +103,7 @@
     if (!Array.isArray(lista)) return [];
     if (!_catAspel || !_catAspel.size) return lista;
     return lista.map(function (it) {
-      if (!it || typeof it !== 'object') return it;
+      if (!it || typeof it !== 'object' || _esPro(it)) return it;
       var a = _catAspel.get(_normClave(it.clave));
       if (!a || (a.desc === it.desc && a.clave === it.clave)) return it;
       return Object.assign({}, it, { clave: a.clave, desc: a.desc });
@@ -110,7 +114,7 @@
   function _corregirEnSitio(lista) {
     if (!Array.isArray(lista) || !_catAspel || !_catAspel.size) return;
     lista.forEach(function (it) {
-      if (!it || typeof it !== 'object') return;
+      if (!it || typeof it !== 'object' || _esPro(it)) return;
       var a = _catAspel.get(_normClave(it.clave));
       if (a) { it.clave = a.clave; it.desc = a.desc; }
     });
@@ -815,6 +819,13 @@
     var id = datos.id || ((window.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2));
     delete datos.id;
     window.tcSbUltimoEnCola = false;
+    // Partidas PRO: se marcan y el pedido se clasifica para que Compras lo vea (si nadie lo clasificó antes).
+    if (Array.isArray(datos.productos) && datos.productos.some(_esPro)) {
+      datos.productos.forEach(function (it) { if (_esPro(it)) { it.clave = 'PRO'; it.tipo = 'pro'; it.pro = true; } });
+      if (!datos.clasificacion || datos.clasificacion === 'productos') {
+        datos.clasificacion = datos.productos.every(_esPro) ? 'pro' : 'pro_mixto';
+      }
+    }
     return cargarSupabase().catch(function () {}).then(function () {
       _corregirEnSitio(datos.productos);
       return _enviarSurtido(id, datos);
