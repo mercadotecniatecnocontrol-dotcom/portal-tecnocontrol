@@ -497,14 +497,19 @@ function renderGrid(){
   const res = CATALOGO.filter(it =>
     (it.desc||'').toLowerCase().includes(q) || (it.clave||'').toLowerCase().includes(q)
   ).slice(0,24);
+  // PRO (9-dic-2026): producto que no está en sistema → se agrega lo escrito como PRO y lo compra Compras.
+  const btnPro = '<div style="grid-column:1/-1;background:#fff7ed;border:1px dashed #b45309;border-radius:10px;padding:8px 10px;display:flex;align-items:center;justify-content:space-between;gap:8px;">'
+    + '<div style="font-size:12px;color:#7c2d12;line-height:1.35;"><b>¿No está en el sistema?</b> Agrégalo como <b>PRO</b>: Compras lo consigue con el proveedor.</div>'
+    + '<button type="button" id="prod-add-pro" title="Agregar como producto PRO (sobre pedido)" style="flex-shrink:0;background:#b45309;color:#fff;border:none;border-radius:8px;font-weight:700;font-size:12px;padding:7px 11px;cursor:pointer;">+ Agregar como PRO</button></div>';
   if(!res.length){
-    prodGrid.innerHTML = '';
+    prodGrid.innerHTML = btnPro;
     prodHint.style.display = 'block';
-    prodHint.textContent = 'Sin resultados para "'+esc(prodSearch.value.trim())+'".';
+    prodHint.textContent = 'Sin resultados para "'+prodSearch.value.trim()+'".';
+    bindBtnPro();
     return;
   }
   prodHint.style.display = 'none';
-  prodGrid.innerHTML = res.map(it=>{
+  prodGrid.innerHTML = btnPro + res.map(it=>{
     const k = keyDe(it);
     const enCarrito = carrito[k];
     const foto = _imgCache[k];
@@ -528,6 +533,15 @@ function renderGrid(){
     bindQtyInput(card, k);
     if(!(k in _imgCache)) buscarFotoProducto(k, card);
   });
+  bindBtnPro();
+}
+function bindBtnPro(){
+  const b = document.getElementById('prod-add-pro'); if(!b) return;
+  b.onclick = ()=>{
+    const d = prodSearch.value.trim();
+    if(d.length < 3){ alert('Escribe la descripción del producto (marca, modelo, medida).'); return; }
+    agregarAlCarrito({ clave:'PRO', desc:d.toUpperCase(), pro:true });
+  };
 }
 
 /* Busca en Firestore si el producto ya tiene foto subida por un admin (lectura pública) */
@@ -545,6 +559,7 @@ function agregarAlCarrito(it){
   const k = keyDe(it);
   const eraVacio = !Object.keys(carrito).length;
   if(!carrito[k]) carrito[k] = { clave: it.clave||'', desc: it.desc||'', cant: 0, unidad: unidadSugerida(it.desc) };
+  if(it.pro) carrito[k].pro = true;
   carrito[k].cant += 1;
   renderGrid(); renderCarrito();
   if(eraVacio) setTimeout(()=>cartPanel.scrollIntoView({behavior:'smooth', block:'nearest'}), 80);
