@@ -2163,12 +2163,14 @@ const ocultoDe=s=>!!(((s&&s.tarifas)||{}).oculto);
 const GRUPOS_AV=[
   {k:'comidas',t:'Comidas',cats:['alimentos'],asig:s=>Number(s.alimentos)||0,c:'#f59e0b'},
   {k:'hospedaje',t:'Hospedaje',cats:['hospedaje'],asig:s=>Number(s.hospedaje)||0,c:'#6366f1'},
-  {k:'traslados',t:'Traslados',cats:['transporte','gasolina','casetas'],asig:s=>Number(s.gasolina)||0,c:'#0ea5e9'},
+  {k:'traslados',t:'Traslados',cats:['transporte','gasolina','casetas'],asig:s=>(Number(s.gasolina)||0)+(Number((((s.tarifas||{}).vuelo)||{}).deposito)||0),c:'#0ea5e9'},
   {k:'otros',t:'Otros',cats:['otros'],asig:s=>Number(s.otros)||0,c:'#64748b'}];
 // Lo asignado por concepto se ajusta a lo que de verdad se depositó: comidas y hospedaje primero; la gasolina y otros
 // solo cuentan si quedó depósito para ellos (si la empresa los pagó directo, no se le piden al técnico).
 function asigDe(s,dep){ const al=Number(s.alimentos)||0, ho=Number(s.hospedaje)||0; let resto=Math.max(0,(Number(dep)||0)-al-ho);
-  const tr=Math.min(Number(s.gasolina)||0,resto); resto-=tr; const ot=Math.min(Number(s.otros)||0,resto);
+  // 10-dic-2026: Uber/taxi y boletos depositados (viajes en avión o autobús) también son traslados por comprobar.
+  const trDep=(Number(s.gasolina)||0)+(Number((((s.tarifas||{}).vuelo)||{}).deposito)||0);
+  const tr=Math.min(trDep,resto); resto-=tr; const ot=Math.min(Number(s.otros)||0,resto);
   return {comidas:al,hospedaje:ho,traslados:tr,otros:ot}; }
 const grupoDeCat=cat=>GRUPOS_AV.find(g=>g.cats.includes(cat))||GRUPOS_AV[3];
 const pctAv=(a,b)=>b>0?Math.round(a/b*1000)/10:(a>0?100:0);
