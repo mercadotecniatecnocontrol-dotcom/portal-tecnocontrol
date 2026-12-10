@@ -26346,7 +26346,7 @@
         };
         opsViaCombos["via-vehiculo"] = {
             vacio: "Sin coincidencias. Presiona Enter para dejarlo escrito así.",
-            items: () => (opsViaFlota || []).map(v => ({ etiqueta: `ECO ${v.Eco} · ${v.Unidad || ""}${v.EnTaller ? " — EN TALLER" : ""}`, sub: [opsVehEstadoTxt(v), v.Placas, v.Plaza, v.Rendimiento && v.Rendimiento !== "—" ? v.Rendimiento : ""].filter(Boolean).join(" · "), buscar: [v.Eco, "eco " + v.Eco, v.Unidad, v.Placas, v.Responsable, v.QuienLaTrae, v.Tipo, v.Plaza, v.EnTaller ? "taller" : ""].join(" "), valor: v.Eco })),
+            items: () => { const pz = opsViaForm && opsViaConBoleto() && opsViaForm.plazaVehiculo ? opsNormalizaTexto(opsViaForm.plazaVehiculo) : ""; return (opsViaFlota || []).slice().sort((a, b) => pz ? (opsNormalizaTexto(b.Plaza) === pz) - (opsNormalizaTexto(a.Plaza) === pz) : 0).map(v => ({ etiqueta: `ECO ${v.Eco} · ${v.Unidad || ""}${v.EnTaller ? " — EN TALLER" : ""}`, sub: [opsVehEstadoTxt(v), v.Placas, v.Plaza, v.Rendimiento && v.Rendimiento !== "—" ? v.Rendimiento : ""].filter(Boolean).join(" · "), buscar: [v.Eco, "eco " + v.Eco, v.Unidad, v.Placas, v.Responsable, v.QuienLaTrae, v.Tipo, v.Plaza, v.EnTaller ? "taller" : ""].join(" "), valor: v.Eco })); },
             elegir: eco => window.opsViaElegirVehiculo(eco),
             libre: texto => { opsViaForm.vehiculo = texto; opsViaForm.vehiculoEco = null; opsViaPintarFormulario(); },
         };
@@ -27072,84 +27072,247 @@
         opsViaRecalcular(); opsViaPintarFormulario();
     };
 
-    function opsViaHTMLVuelo() {
-        const f = opsViaForm;
-        const quien = (campo, si, textoNo, textoSi) => `<select onchange="opsViaCampo('${campo}', this.value==='1', true)" style="width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:7px 9px;font-size:12px;margin:4px 0 10px;box-sizing:border-box;">
+    // ── Viaje con boleto, en secciones separadas (10-dic-2026, versión simple) ──
+    // El escenario (tarjetas «¿Cómo viajan?») decide qué secciones salen: boletos, vehículo de la plaza,
+    // renta o Uber/taxi. Así nunca aparece algo que no corresponde al viaje.
+    const OPS_VIA_IN = "width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:8px 10px;font-size:13px;margin:4px 0 10px;box-sizing:border-box;";
+    const OPS_VIA_LBL = "display:block;font-size:11.5px;font-weight:600;color:#475569;";
+    function opsViaQuien(campo, si, textoNo, textoSi) {
+        return `<select onchange="opsViaCampo('${campo}', this.value==='1', true)" style="width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:7px 9px;font-size:12px;margin:4px 0 10px;box-sizing:border-box;">
             <option value="0" ${!si ? "selected" : ""}>${textoNo}</option><option value="1" ${si ? "selected" : ""}>${textoSi}</option></select>`;
-        const bus = f.transporte === "autobus", nom = bus ? "autobús" : "vuelo", tipo = f.vueloTipo || "redondo";
-        const IN = "width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:8px 10px;font-size:13px;margin:4px 0 10px;box-sizing:border-box;";
-        const lbl = "display:block;font-size:11.5px;font-weight:600;color:#475569;";
-        const tramoIda = tipo !== "regreso", tramoReg = tipo !== "ida";
-        const movil = f.movilDestino || "renta";
-        const trasl = (f.traslados || []).map((x, i) => `<div style="display:grid;grid-template-columns:1fr 120px 34px;gap:6px;align-items:center;margin-bottom:6px;">
-                <input value="${opsEsc(x.desc)}" onchange="opsViaTrasCampo(${i},'desc',this.value)" placeholder="Ej. Central de autobuses → estación" style="${IN}margin:0;">
-                <input type="number" min="0" step="10" value="${opsEsc(x.monto)}" onchange="opsViaTrasCampo(${i},'monto',this.value)" title="Monto estimado del trayecto" style="${IN}margin:0;text-align:right;">
-                <button type="button" onclick="opsViaTrasQuitar(${i})" title="Quitar este trayecto" style="border:none;background:#fee2e2;color:#b91c1c;border-radius:8px;height:34px;cursor:pointer;font-weight:800;">×</button></div>`).join("");
-        const lugar = bus ? "central de autobuses" : "aeropuerto";
-        const atajos = [`Casa u oficina → ${lugar}`, `${lugar[0].toUpperCase() + lugar.slice(1)} → estación`, `Estación → ${lugar}`, `${lugar[0].toUpperCase() + lugar.slice(1)} → casa u oficina`, "Hotel ↔ estación"];
-        return `<div style="font-weight:700;font-size:12.5px;color:#1D2E73;margin-bottom:8px;">${bus ? "Autobús (camión)" : "Vuelo"} — boletos</div>
-            <div style="display:grid;grid-template-columns:1.4fr 1fr;gap:0 8px;">
-                <label style="${lbl}">${bus ? "Línea y ruta" : "Aerolínea, vuelo y ruta"}
-                    <input value="${opsEsc(f.vueloAerolinea || "")}" oninput="opsViaForm.vueloAerolinea=this.value" placeholder="${bus ? "Ej. Omnibus de México · Chihuahua → Monterrey" : "Ej. Viva VB 4311 · CUU → MTY"}" style="${IN}"></label>
-                <label style="${lbl}">Tipo de boleto
-                    <select onchange="opsViaCampo('vueloTipo', this.value, true)" style="${IN}">
-                        ${[["redondo", "Redondo (un solo precio)"], ["separados", "Ida y regreso por separado"], ["ida", "Solo ida (regresan de otra forma)"], ["regreso", "Solo regreso (llegan de otra forma)"]].map(([v, t]) => `<option value="${v}" ${tipo === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>
-            </div>
-            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:0 8px;">
-                ${tramoIda || tipo === "redondo" ? opsViaInput(tipo === "redondo" ? "Boleto redondo $/persona" : "Boleto de ida $/persona", "via-vuelo-costo", f.vueloCostoPersona, `onchange="opsViaCampo('vueloCostoPersona', this.value, true)" step="1" min="0"`, "number") : ""}
-                ${tipo === "separados" || tipo === "regreso" ? opsViaInput("Boleto de regreso $/persona", "via-vuelo-costo-reg", f.vueloCostoRegreso, `onchange="opsViaCampo('vueloCostoRegreso', this.value, true)" step="1" min="0"`, "number") : ""}
-                ${opsViaInput(`Llegar antes al ${lugar} (horas)`, "via-vuelo-espera", f.vueloEspera, `onchange="opsViaCampo('vueloEspera', this.value, true)" step="0.25" min="0"`, "number")}
-            </div>
-            <div style="display:grid;grid-template-columns:1.3fr 1fr 1.3fr 1fr;gap:0 8px;">
-                ${tramoIda ? opsViaInput(`Sale el ${nom} de ida`, "via-bol-ida", f.boletoIdaSalida, `onchange="opsViaForm.salidaManual=false; opsViaCampo('boletoIdaSalida', this.value, true)"`, "datetime-local") : ""}
-                ${tramoIda ? opsViaInput("Duración ida (horas)", "via-vuelo-horas", f.vueloHoras, `onchange="opsViaCampo('vueloHoras', this.value, true)" step="0.25" min="0"`, "number") : ""}
-                ${tramoReg ? opsViaInput(`Sale el ${nom} de regreso`, "via-bol-reg", f.boletoRegSalida, `onchange="opsViaForm.regresoManual=false; opsViaCampo('boletoRegSalida', this.value, true)"`, "datetime-local") : ""}
-                ${tramoReg ? opsViaInput("Duración regreso (horas)", "via-vuelo-horas-reg", f.vueloHorasReg ?? f.vueloHoras, `onchange="opsViaCampo('vueloHorasReg', this.value, true)" step="0.25" min="0"`, "number") : ""}
-            </div>
-            <div style="font-size:10.5px;color:#94a3b8;margin:-4px 0 8px;">Con la hora del boleto se calculan solas la salida, el regreso, las comidas y las noches. ${f.nochesABordo ? `<b style="color:#15803d;">${f.nochesABordo} noche(s) se duermen a bordo: no se paga hotel por ellas.</b>` : "Si el boleto va de madrugada, esa noche no se paga hotel."}</div>
-            <label style="${lbl}">¿Quién paga los boletos?${quien("vueloDeposito", !!f.vueloDeposito, "Los compra la empresa (no se deposita)", "Se depositan al técnico (él los compra)")}</label>
-            <div style="text-align:right;font-weight:700;color:#334155;">Boletos: ${opsViaDinero(f.boletoPersona || 0)} × ${f.personas} persona(s) = ${opsViaDinero(f.vueloBoletos)}</div>
-
-            <label style="${lbl}margin-top:10px;">Allá, ¿cómo se mueven a la estación?
-                <select onchange="opsViaCampo('movilDestino', this.value, true)" style="${IN}font-weight:700;color:#1D2E73;">
-                    ${[["vehiculo", "En un vehículo de la empresa de la plaza (gasolina y casetas)"], ["renta", "En un auto rentado"], ["taxi", "En Uber o taxi"], ["ninguno", "No necesitan (los recogen o caminan)"]].map(([v, t]) => `<option value="${v}" ${movil === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>
-
-            <div style="font-weight:700;font-size:12.5px;color:#1D2E73;margin:8px 0 6px;">Uber / taxi (trayectos)</div>
-            <div style="font-size:10.5px;color:#94a3b8;margin-bottom:6px;">No hay monto fijo: escribe lo que más o menos cuesta cada viaje. Se deposita y el técnico lo comprueba con el recibo de Uber o del taxi. Si gasta más, pide un reembolso con su recibo.</div>
-            ${trasl || `<div style="font-size:11.5px;color:#64748b;margin-bottom:6px;">Sin trayectos.</div>`}
-            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">${atajos.map(a => `<button type="button" onclick="opsViaTrasAgregar('${opsEsc(a).replace(/'/g, "\\'")}')" style="border:1px dashed #94a3b8;background:#fff;color:#1D2E73;border-radius:8px;padding:5px 9px;font-size:11px;font-weight:700;cursor:pointer;">+ ${opsEsc(a)}</button>`).join("")}
-                <button type="button" onclick="opsViaTrasAgregar('')" style="border:1px dashed #94a3b8;background:#fff;color:#1D2E73;border-radius:8px;padding:5px 9px;font-size:11px;font-weight:700;cursor:pointer;">+ Otro trayecto</button></div>
-            <div style="text-align:right;font-weight:700;color:#334155;">Uber / taxi: ${opsViaDinero(f.vueloTraslados)} (se deposita)</div>
-            ${movil !== "renta" ? `<div style="text-align:right;font-weight:800;color:#1D2E73;margin-top:4px;">Boletos y traslados: ${opsViaDinero(f.transporteTotal)}</div>` : `
-
-            <div style="font-weight:700;font-size:12.5px;color:#1D2E73;margin:12px 0 8px;">Renta de auto en destino</div>
-            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:0 8px;">
-                ${opsViaInput("Días de renta" + (f.rentaDiasManual ? " (editado)" : " (días del viaje)"), "via-renta-dias", f.rentaDias, `onchange="opsViaForm.rentaDiasManual=true; opsViaCampo('rentaDias', this.value, true)" step="1" min="0"`, "number")}
-                ${opsViaInput("Tarifa $/día", "via-renta-tarifa", f.rentaTarifa, `onchange="opsViaCampo('rentaTarifa', this.value, true)" step="1" min="0"`, "number")}
-                ${opsViaInput("Gasolina del auto rentado $", "via-renta-gas", f.rentaGasolina, `onchange="opsViaCampo('rentaGasolina', this.value, true)" step="1" min="0"`, "number")}
-            </div>
-            <label style="display:block;font-size:11.5px;font-weight:600;color:#475569;">¿Quién paga la renta y su gasolina?${quien("rentaDeposito", !!f.rentaDeposito, "Compras / tarjeta de la empresa (no se deposita)", "Se deposita al técnico")}</label>
-            <div style="text-align:right;font-weight:700;color:#334155;">Renta: ${f.rentaDias} día(s) × ${opsViaDinero(opsViaNum(f.rentaTarifa))} = ${opsViaDinero(f.vueloRenta)}${f.vueloRentaGas ? " + gasolina " + opsViaDinero(f.vueloRentaGas) : ""}</div>
-            <div style="text-align:right;font-weight:800;color:#1D2E73;margin-top:4px;">Boletos, renta y traslados: ${opsViaDinero(f.transporteTotal)}</div>
-            <div style="font-size:10.5px;color:#94a3b8;">Con auto rentado no se calcula gasolina de Flotilla ni casetas; la distancia del mapa queda solo de referencia.</div>`}`;
     }
+    function opsViaSeccion(n, titulo, cuerpo, nota) {
+        return `<div style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:12px 14px;margin-bottom:10px;">
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
+                <span style="width:22px;height:22px;border-radius:50%;background:#1D2E73;color:#fff;font-size:11.5px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">${n}</span>
+                <span style="font-weight:800;font-size:13px;color:#1D2E73;">${titulo}</span>
+                ${nota ? `<span style="margin-left:auto;font-size:10.5px;color:#64748b;">${nota}</span>` : ""}
+            </div>${cuerpo}</div>`;
+    }
+    const OPS_VIA_ICON = {
+        car: `<path d="M5 17h14M6 17l1.5-6h9L18 17M7.5 11l1.2-3.5h6.6L16.5 11"/><circle cx="8" cy="17.5" r="1.6"/><circle cx="16" cy="17.5" r="1.6"/>`,
+        plane: `<path d="M2.5 13.5l19-6-6 13-2.5-5.5z"/><path d="M13 15l8.5-7.5"/>`,
+        bus: `<rect x="5" y="4" width="14" height="13" rx="2"/><path d="M5 11h14M8 20v-3M16 20v-3"/><circle cx="8.5" cy="14" r=".9"/><circle cx="15.5" cy="14" r=".9"/>`,
+        key: `<circle cx="8" cy="15" r="3.5"/><path d="M10.5 12.5L19 4M16 7l2 2M14 9l1.5 1.5"/>`,
+        taxi: `<path d="M5 17h14M6 17l1.5-6h9L18 17M9.5 8h5l.6 3"/><circle cx="8" cy="17.5" r="1.6"/><circle cx="16" cy="17.5" r="1.6"/>`,
+    };
+    const opsViaIco = (k, c) => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${OPS_VIA_ICON[k] || ""}</svg>`;
+    const OPS_VIA_ESCENARIOS = [
+        { tr: "terrestre", m: null, t: "Por carretera", s: "Vehículo de la empresa desde aquí", i: ["car"] },
+        { tr: "vuelo", m: "vehiculo", t: "Avión + vehículo de la empresa", s: "Les prestan una unidad en la plaza", i: ["plane", "key"] },
+        { tr: "vuelo", m: "renta", t: "Avión + auto rentado", s: "Rentan un auto en el destino", i: ["plane", "car"] },
+        { tr: "vuelo", m: "taxi", t: "Avión + Uber o taxi", s: "Sin vehículo en el destino", i: ["plane", "taxi"] },
+        { tr: "autobus", m: "taxi", t: "Autobús + Uber o taxi", s: "Camión y traslados locales", i: ["bus", "taxi"] },
+        { tr: "autobus", m: "vehiculo", t: "Autobús + vehículo de la empresa", s: "Les prestan una unidad en la plaza", i: ["bus", "key"] },
+    ];
+    function opsViaEscenarioActual() {
+        const f = opsViaForm; if (!f) return null;
+        if (!opsViaConBoleto()) return OPS_VIA_ESCENARIOS[0];
+        const tr = f.transporte === "mixto" ? "vuelo" : f.transporte, m = f.transporte === "mixto" ? "vehiculo" : (f.movilDestino || "renta");
+        return OPS_VIA_ESCENARIOS.find(e => e.tr === tr && e.m === m) || null;
+    }
+    function opsViaHTMLEscenarios() {
+        const f = opsViaForm, act = opsViaEscenarioActual();
+        const tarjetas = OPS_VIA_ESCENARIOS.map(e => {
+            const on = act === e;
+            return `<button type="button" onclick="opsViaEscenario('${e.tr}','${e.m || ""}')" title="${opsEsc(e.s)}" style="text-align:left;border:1.5px solid ${on ? "#1D2E73" : "#e2e8f0"};background:${on ? "#eef2ff" : "#fff"};border-radius:10px;padding:9px 10px;cursor:pointer;display:flex;gap:8px;align-items:flex-start;">
+                <span style="display:flex;gap:2px;flex-shrink:0;margin-top:1px;">${e.i.map(k => opsViaIco(k, on ? "#1D2E73" : "#64748b")).join("")}</span>
+                <span><span style="display:block;font-size:12px;font-weight:800;color:${on ? "#1D2E73" : "#334155"};line-height:1.25;">${e.t}</span>
+                <span style="display:block;font-size:10.5px;color:#64748b;margin-top:2px;">${e.s}</span></span></button>`;
+        }).join("");
+        const otra = !act || f.otraCombinacion;
+        const movil = f.transporte === "mixto" ? "vehiculo" : (f.movilDestino || "renta");
+        return `<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;">${tarjetas}</div>
+            ${otra ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:0 8px;margin-top:8px;">
+                <label style="${OPS_VIA_LBL}">Viaje largo
+                    <select onchange="opsViaEscenario(this.value, null)" style="${OPS_VIA_IN}">
+                        ${[["terrestre", "Por carretera"], ["vuelo", "Avión"], ["autobus", "Autobús"]].map(([v, t]) => `<option value="${v}" ${(opsViaConBoleto() ? (f.transporte === "mixto" ? "vuelo" : f.transporte) : "terrestre") === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+                ${opsViaConBoleto() ? `<label style="${OPS_VIA_LBL}">Allá se mueven en
+                    <select onchange="opsViaEscenario(null, this.value)" style="${OPS_VIA_IN}">
+                        ${[["vehiculo", "Vehículo de la empresa"], ["renta", "Auto rentado"], ["taxi", "Uber o taxi"], ["ninguno", "Nada (los recogen o caminan)"]].map(([v, t]) => `<option value="${v}" ${movil === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>` : ""}
+            </div>` : `<div style="text-align:right;margin-top:4px;"><a href="#" onclick="event.preventDefault();opsViaForm.otraCombinacion=true;opsViaPintarFormulario()" style="font-size:11px;color:#1D2E73;font-weight:700;">Otra combinación</a></div>`}`;
+    }
+    function opsViaHTMLBoletos() {
+        const f = opsViaForm, bus = f.transporte === "autobus", nom = bus ? "autobús" : "vuelo", tipo = f.vueloTipo || "redondo";
+        const tramoIda = tipo !== "regreso", tramoReg = tipo !== "ida", lugar = bus ? "central de autobuses" : "aeropuerto";
+        const avisos = [f.boletoDelFolio ? `<b>${opsEsc(f.boletoDelFolio)}</b>` : "", f.histAviso ? opsEsc(f.histAviso) : ""].filter(Boolean);
+        return `${avisos.length ? `<div style="font-size:11px;color:#15803d;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:6px 9px;margin-bottom:8px;">${avisos.join(" · ")}</div>` : ""}
+            <div style="display:grid;grid-template-columns:1.4fr 1fr;gap:0 8px;">
+                <label style="${OPS_VIA_LBL}">${bus ? "Línea y ruta" : "Aerolínea, vuelo y ruta"}
+                    <input value="${opsEsc(f.vueloAerolinea || "")}" onchange="opsViaCampo('vueloAerolinea', this.value, true)" placeholder="${bus ? "Ej. Omnibus de México · Chihuahua → Monterrey" : "Ej. Viva VB 4311 · CUU → MTY"}" style="${OPS_VIA_IN}"></label>
+                <label style="${OPS_VIA_LBL}">Tipo de boleto
+                    <select onchange="opsViaCampo('vueloTipo', this.value, true)" style="${OPS_VIA_IN}">
+                        ${[["redondo", "Redondo (un solo precio)"], ["separados", "Ida y regreso por separado"], ["ida", "Solo ida"], ["regreso", "Solo regreso"]].map(([v, t]) => `<option value="${v}" ${tipo === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 8px;">
+                ${tramoIda ? opsViaInput(tipo === "redondo" ? "Precio redondo por persona" : "Precio ida por persona", "via-vuelo-costo", f.vueloCostoPersona, `onchange="opsViaCampo('vueloCostoPersona', this.value, true)" step="1" min="0"`, "number") : ""}
+                ${tipo === "separados" || tipo === "regreso" ? opsViaInput("Precio regreso por persona", "via-vuelo-costo-reg", f.vueloCostoRegreso, `onchange="opsViaCampo('vueloCostoRegreso', this.value, true)" step="1" min="0"`, "number") : ""}
+                ${opsViaInput(`Llegar antes al ${lugar} (h)`, "via-vuelo-espera", f.vueloEspera, `onchange="opsViaCampo('vueloEspera', this.value, true)" step="0.25" min="0"`, "number")}
+            </div>
+            <div style="display:grid;grid-template-columns:1.35fr 1fr;gap:0 8px;">
+                ${tramoIda ? opsViaInput(`Sale el ${nom} de ida`, "via-bol-ida", f.boletoIdaSalida, `onchange="opsViaForm.salidaManual=false; opsViaCampo('boletoIdaSalida', this.value, true)"`, "datetime-local") : ""}
+                ${tramoIda ? opsViaInput("Duración (horas)", "via-vuelo-horas", f.vueloHoras, `onchange="opsViaCampo('vueloHoras', this.value, true)" step="0.25" min="0"`, "number") : ""}
+                ${tramoReg ? opsViaInput(`Sale el ${nom} de regreso`, "via-bol-reg", f.boletoRegSalida, `onchange="opsViaForm.regresoManual=false; opsViaCampo('boletoRegSalida', this.value, true)"`, "datetime-local") : ""}
+                ${tramoReg ? opsViaInput("Duración (horas)", "via-vuelo-horas-reg", f.vueloHorasReg ?? f.vueloHoras, `onchange="opsViaCampo('vueloHorasReg', this.value, true)" step="0.25" min="0"`, "number") : ""}
+            </div>
+            <div style="font-size:10.5px;color:#94a3b8;margin:-4px 0 8px;">Con la hora del boleto se calculan solas la salida, el regreso, las comidas y el hotel. ${f.nochesABordo ? `<b style="color:#15803d;">${f.nochesABordo} noche(s) a bordo: no se paga hotel por ellas.</b>` : "Si viajan de madrugada, esa noche no se paga hotel."}</div>
+            <label style="${OPS_VIA_LBL}">¿Quién compra los boletos?${opsViaQuien("vueloDeposito", !!f.vueloDeposito, "La empresa (no se deposita)", "El técnico (se le deposita)")}</label>
+            <div style="text-align:right;font-weight:700;color:#334155;">Boletos: ${opsViaDinero(f.boletoPersona || 0)} × ${f.personas} persona(s) = ${opsViaDinero(f.vueloBoletos)}</div>`;
+    }
+    function opsViaHTMLPlaza() {
+        const f = opsViaForm, pz = f.plazaVehiculo || "";
+        const chips = opsViaPlazas().map(p => { const on = opsNormalizaTexto(p) === opsNormalizaTexto(pz);
+            return `<button type="button" onclick="opsViaElegirPlaza('${opsEsc(p).replace(/'/g, "\\'")}')" style="border:1.5px solid ${on ? "#1D2E73" : "#e2e8f0"};background:${on ? "#1D2E73" : "#fff"};color:${on ? "#fff" : "#334155"};border-radius:999px;padding:5px 12px;font-size:11.5px;font-weight:700;cursor:pointer;">${opsEsc(p)}</button>`; }).join("");
+        return `<div style="font-size:11.5px;font-weight:600;color:#475569;margin-bottom:5px;">¿En qué plaza les prestan la unidad?</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:${pz ? 6 : 10}px;">${chips}</div>
+            ${pz ? `<div style="font-size:10.5px;color:#64748b;margin-bottom:10px;">La gasolina y las casetas se calculan de la plaza ${opsEsc(pz)} a la estación${f.inicio && f.inicio.plaza ? "" : " (ubicando la plaza…)"}. Las unidades de ${opsEsc(pz)} salen primero en la lista.</div>` : `<div style="font-size:10.5px;color:#b45309;margin-bottom:10px;">Elige la plaza para calcular gasolina y casetas desde ahí.</div>`}`;
+    }
+    function opsViaHTMLVehiculo() {
+        const f = opsViaForm, cfg = opsViaCfg, conBol = opsViaConBoleto();
+        return `${conBol ? opsViaHTMLPlaza() : ""}
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:0 10px;">
+                <div>${opsViaComboHTML("via-vehiculo", conBol ? "Unidad que les prestan" : "Vehículo (Flotilla)", f.vehiculo, "ECO, unidad, placas o responsable…")}
+                    <div style="font-size:10.5px;color:#94a3b8;margin:0 0 8px;">${f.rendimientoReal ? `Rendimiento real: ${f.rendimientoReal} km/l · ` : ""}${(opsViaFlota || []).length} unidades</div></div>
+                <label style="${OPS_VIA_LBL}">Tamaño del vehículo (política)
+                    <select onchange="opsViaCambiarTipo(this.value)" style="${OPS_VIA_IN}">
+                        ${(cfg.vehiculos || []).map(v => `<option value="${opsEsc(v.tipo)}" ${v.tipo === f.tipoVehiculo ? "selected" : ""}>${opsEsc(v.nombre)} — ${v.rendimiento} km/l</option>`).join("")}
+                    </select></label>
+            </div>
+            <div style="font-weight:700;font-size:12px;color:#334155;margin-bottom:6px;">${opsViaRegresaAlInicio() ? `Gasolina — km × ${cfg.multiplicadorKm} ÷ rendimiento × precio × factor` : "Gasolina — (km ida + km regreso) ÷ rendimiento × precio × factor"}</div>
+            <div style="display:grid;grid-template-columns:repeat(${opsViaRegresaAlInicio() ? 4 : 5},minmax(0,1fr));gap:0 8px;">
+                ${opsViaInput(opsViaRegresaAlInicio() ? "Km sencillo" : "Km ida", "via-km", f.kmSencillo, `onchange="opsViaCampo('kmSencillo', this.value, true)" step="0.1" min="0"`, "number")}
+                ${opsViaRegresaAlInicio() ? "" : opsViaInput("Km regreso", "via-km-reg", f.kmRegreso, `onchange="opsViaCampo('kmRegreso', this.value, true)" step="0.1" min="0"`, "number")}
+                ${opsViaInput("Km/l", "via-rend", f.rendimiento, `onchange="opsViaCampo('rendimiento', this.value, true)" step="0.1" min="1"`, "number")}
+                ${opsViaInput("$/litro", "via-precio", f.precioLitro, `onchange="opsViaCampo('precioLitro', this.value, true)" step="0.01"`, "number")}
+                ${opsViaInput("Factor", "via-factor", f.factor, `onchange="opsViaCampo('factor', this.value, true)" step="0.01"`, "number")}
+            </div>
+            <div style="text-align:right;font-weight:700;color:#334155;margin-bottom:4px;">Gasolina: ${opsViaDinero(f.gasolina)}</div>
+            ${opsViaHTMLCasetas()}`;
+    }
+    function opsViaHTMLRenta() {
+        const f = opsViaForm;
+        return `<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 8px;">
+                ${opsViaInput("Días de renta" + (f.rentaDiasManual ? " (editado)" : ""), "via-renta-dias", f.rentaDias, `onchange="opsViaForm.rentaDiasManual=true; opsViaCampo('rentaDias', this.value, true)" step="1" min="0"`, "number")}
+                ${opsViaInput("Tarifa por día", "via-renta-tarifa", f.rentaTarifa, `onchange="opsViaCampo('rentaTarifa', this.value, true)" step="1" min="0"`, "number")}
+                ${opsViaInput("Gasolina del auto rentado", "via-renta-gas", f.rentaGasolina, `onchange="opsViaCampo('rentaGasolina', this.value, true)" step="1" min="0"`, "number")}
+            </div>
+            <label style="${OPS_VIA_LBL}">¿Quién paga la renta y su gasolina?${opsViaQuien("rentaDeposito", !!f.rentaDeposito, "La empresa: Compras o tarjeta (no se deposita)", "El técnico (se le deposita)")}</label>
+            <div style="text-align:right;font-weight:700;color:#334155;">Renta: ${f.rentaDias} día(s) × ${opsViaDinero(opsViaNum(f.rentaTarifa))} = ${opsViaDinero(f.vueloRenta)}${f.vueloRentaGas ? " + gasolina " + opsViaDinero(f.vueloRentaGas) : ""}</div>`;
+    }
+    function opsViaHTMLTraslados() {
+        const f = opsViaForm, lugar = f.transporte === "autobus" ? "central de autobuses" : "aeropuerto", L = lugar[0].toUpperCase() + lugar.slice(1);
+        const filas = (f.traslados || []).map((x, i) => `<div style="display:grid;grid-template-columns:minmax(0,1fr) 110px 32px;gap:6px;align-items:center;margin-bottom:6px;">
+                <input value="${opsEsc(x.desc)}" onchange="opsViaTrasCampo(${i},'desc',this.value)" placeholder="Ej. ${L} → estación" style="${OPS_VIA_IN}margin:0;">
+                <input type="number" min="0" step="10" value="${opsEsc(x.monto)}" onchange="opsViaTrasCampo(${i},'monto',this.value)" title="Monto estimado del trayecto" style="${OPS_VIA_IN}margin:0;text-align:right;">
+                <button type="button" onclick="opsViaTrasQuitar(${i})" title="Quitar este trayecto" style="border:none;background:#fee2e2;color:#b91c1c;border-radius:8px;height:34px;cursor:pointer;font-weight:800;">×</button></div>`).join("");
+        const atajos = [`Casa u oficina → ${lugar}`, `${L} → estación`, `Estación → ${lugar}`, `${L} → casa u oficina`, "Hotel ↔ estación"]
+            .filter(a => !(f.traslados || []).some(x => x.desc === a));
+        return `${filas || `<div style="font-size:11.5px;color:#64748b;margin-bottom:6px;">Sin trayectos.</div>`}
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;">${atajos.map(a => `<button type="button" onclick="opsViaTrasAgregar('${opsEsc(a).replace(/'/g, "\\'")}')" style="border:1px dashed #94a3b8;background:#fff;color:#1D2E73;border-radius:8px;padding:4px 9px;font-size:11px;font-weight:700;cursor:pointer;">+ ${opsEsc(a)}</button>`).join("")}
+                <button type="button" onclick="opsViaTrasAgregar('')" style="border:1px dashed #94a3b8;background:#fff;color:#1D2E73;border-radius:8px;padding:4px 9px;font-size:11px;font-weight:700;cursor:pointer;">+ Otro</button></div>
+            <div style="font-size:10.5px;color:#94a3b8;">No hay tarifa fija: es un estimado por viaje. Se deposita y el técnico lo comprueba con el recibo; si gasta más, pide reembolso con su recibo.</div>
+            <div style="text-align:right;font-weight:700;color:#334155;">Uber / taxi: ${opsViaDinero(f.vueloTraslados)} (se deposita)</div>`;
+    }
+    // Trayectos sugeridos según el escenario. Solo se reemplazan si nadie los ha tocado (trasladosAuto).
+    function opsViaPrepararTraslados(f) {
+        if (!opsViaConBoleto()) return;
+        if ((f.traslados || []).length && !f.trasladosAuto) return;
+        const l = f.transporte === "autobus" ? "central de autobuses" : "aeropuerto", L = l[0].toUpperCase() + l.slice(1), m = opsViaNum(opsViaCfg.trasladoEstimado) || 200;
+        const lista = f.movilDestino === "taxi" || f.movilDestino === "ninguno"
+            ? [`Casa u oficina → ${l}`, `${L} → estación`, `Estación → ${l}`, `${L} → casa u oficina`]
+            : [`Casa u oficina → ${l}`, `${L} → casa u oficina`];
+        f.traslados = lista.map(desc => ({ desc, monto: m })); f.trasladosAuto = true;
+    }
+    function opsViaDefaultsMedio(f, medio) {
+        if (medio === "autobus") { f.vueloHoras = 10; f.vueloHorasReg = null; f.vueloEspera = 0.5; }
+        if (medio === "vuelo") { f.vueloHoras = 2; f.vueloHorasReg = null; f.vueloEspera = 1.5; }
+    }
+    // Plazas donde hay unidades de la empresa (de Flotilla) + las plazas fijas.
+    const OPS_VIA_PLAZA_GEO = { CHIHUAHUA: "Chihuahua, Chihuahua, México", JUAREZ: "Ciudad Juárez, Chihuahua, México", "CIUDAD JUAREZ": "Ciudad Juárez, Chihuahua, México", PARRAL: "Hidalgo del Parral, Chihuahua, México", MONTERREY: "Monterrey, Nuevo León, México" };
+    function opsViaPlazas() {
+        const m = new Map();
+        ["Chihuahua", "Juárez", "Parral", "Monterrey"].concat((opsViaFlota || []).map(v => String(v.Plaza || "").trim())).forEach(p => { const k = opsNormalizaTexto(p); if (k && !m.has(k)) m.set(k, p); });
+        return [...m.values()].sort((a, b) => a.localeCompare(b, "es", { sensitivity: "base" }));
+    }
+    function opsViaAdivinarPlaza(f) {
+        const t = " " + opsNormalizaTexto([f.vueloAerolinea, f.destinoTexto, f.estacion && f.estacion.municipio, f.estacion && f.estacion.estado, f.estacion && f.estacion.direccion_normalizada].filter(Boolean).join(" ")) + " ";
+        if (/ MTY | MONTERREY | NUEVO LEON | COAHUILA | TAMAULIPAS | PIEDRAS NEGRAS | SALTILLO | MONCLOVA | TORREON | REYNOSA | NUEVO LAREDO /.test(t)) return "Monterrey";
+        if (/ CJS | JUAREZ /.test(t)) return "Juárez";
+        if (/ PARRAL /.test(t)) return "Parral";
+        return "";
+    }
+    window.opsViaElegirPlaza = async function (p) {
+        const f = opsViaForm; if (!f || !p) return;
+        f.plazaVehiculo = p; f.calculando = true; opsViaPintarFormulario();
+        const k = opsNormalizaTexto(p);
+        const pt = await opsGeocodificarNominatim(OPS_VIA_PLAZA_GEO[k] || `${p}, México`);
+        if (opsViaForm !== f) return;
+        if (!pt) { f.calculando = false; opsViaPintarFormulario(); alert("No se pudo ubicar la plaza en el mapa. Elige el inicio del viaje a mano."); return; }
+        f.inicio = { nombre: `Plaza ${p} (vehículo de la empresa)`, lat: pt.lat, lng: pt.lng, aprox: true, plaza: p };
+        const v = f.vehiculoEco ? (opsViaFlota || []).find(x => String(x.Eco) === String(f.vehiculoEco)) : null;
+        if (v && v.Plaza && opsNormalizaTexto(v.Plaza) !== k) { f.vehiculo = ""; f.vehiculoEco = null; f.rendimientoReal = null; f.rendimiento = null; }
+        if (f.lat) return opsViaCalcularRuta();
+        f.calculando = false; opsViaRecalcular(); opsViaPintarFormulario();
+    };
+    // Autollenado con la última solicitud al mismo destino y en el mismo medio (avión/autobús).
+    function opsViaAutollenar(f) {
+        if (!opsViaConBoleto() || !f.destinoTexto) return;
+        const medio = f.transporte === "autobus" ? "autobus" : "avion", clave = medio + "|" + opsNormalizaTexto(f.destinoTexto);
+        if (f.histClave === clave) return;
+        f.histClave = clave;
+        const r = (opsViaLista || []).filter(x => x && x.tarifas && x.tarifas.vuelo && opsNormalizaTexto(x.destino || "") === opsNormalizaTexto(f.destinoTexto)
+            && ((x.tarifas.vuelo.medio || (x.tarifas.transporte === "autobus" ? "autobus" : "avion")) === medio))
+            .sort((a, b) => String(b.creado_en || b.fecha_salida || "").localeCompare(String(a.creado_en || a.fecha_salida || "")))[0];
+        if (!r) { f.histAviso = ""; return; }
+        const v = r.tarifas.vuelo;
+        if (v.aerolinea && !f.vueloAerolinea) f.vueloAerolinea = v.aerolinea;
+        if (!opsViaNum(f.vueloCostoPersona)) { f.vueloTipo = v.tipoBoleto || f.vueloTipo; f.vueloCostoPersona = opsViaNum(v.costoIda || v.costoPersona); f.vueloCostoRegreso = opsViaNum(v.costoRegreso); }
+        if (opsViaNum(v.horas)) f.vueloHoras = opsViaNum(v.horas);
+        if (opsViaNum(v.horasRegreso)) f.vueloHorasReg = opsViaNum(v.horasRegreso);
+        if (v.espera != null) f.vueloEspera = opsViaNum(v.espera);
+        if (opsViaNum(v.rentaTarifa) && !opsViaNum(f.rentaTarifa)) f.rentaTarifa = opsViaNum(v.rentaTarifa);
+        if ((v.trasladosDetalle || []).length && (!(f.traslados || []).length || f.trasladosAuto)) { f.traslados = v.trasladosDetalle.map(x => ({ desc: x.desc || "", monto: opsViaNum(x.monto) })); f.trasladosAuto = true; }
+        if (v.plaza && !f.plazaVehiculo) f.plazaVehiculo = v.plaza;
+        f.histAviso = `Se llenó con la última solicitud a este destino (${r.id ? "VIA-" + String(r.id).padStart(5, "0") : ""}${r.fecha_salida ? ", " + r.fecha_salida : ""}). Revisa precios y horarios.`;
+    }
+    window.opsViaEscenario = function (tr, m) {
+        const f = opsViaForm; if (!f) return;
+        if (f.transporte === "mixto") { f.transporte = "vuelo"; f.movilDestino = "vehiculo"; }
+        const medioAntes = opsViaConBoleto() ? f.transporte : "terrestre";
+        if (tr && tr !== medioAntes) { f.transporte = tr; if (tr !== "terrestre") opsViaDefaultsMedio(f, tr); }
+        if (tr === "terrestre") f.transporte = "terrestre";
+        if (m) f.movilDestino = m;
+        else if (tr && tr !== "terrestre" && tr !== medioAntes) f.movilDestino = tr === "autobus" ? "taxi" : (medioAntes === "terrestre" ? "renta" : f.movilDestino || "renta");
+        opsViaPrepararTraslados(f);
+        opsViaAutollenar(f);
+        const usaPlaza = opsViaConBoleto() && f.movilDestino === "vehiculo";
+        // Al dejar de usar la unidad de la plaza, el viaje vuelve a salir de la oficina base.
+        if (!usaPlaza && f.inicio && f.inicio.plaza) { f.inicio = null; if (f.lat) return opsViaCalcularRuta(); }
+        if (usaPlaza) {
+            const pz = f.plazaVehiculo || opsViaAdivinarPlaza(f);
+            if (pz && !(f.inicio && f.inicio.plaza && opsNormalizaTexto(f.inicio.plaza) === opsNormalizaTexto(pz))) return window.opsViaElegirPlaza(pz);
+        }
+        opsViaRecalcular(); opsViaPintarFormulario();
+    };
     window.opsViaTrasAgregar = function (desc) {
         if (!opsViaForm) return;
-        opsViaForm.traslados = (opsViaForm.traslados || []).concat([{ desc: desc || "", monto: opsViaNum(opsViaCfg.trasladoEstimado) || 200 }]);
+        opsViaForm.traslados = (opsViaForm.traslados || []).concat([{ desc: desc || "", monto: opsViaNum(opsViaCfg.trasladoEstimado) || 200 }]); opsViaForm.trasladosAuto = false;
         opsViaRecalcular(); opsViaPintarFormulario();
     };
     window.opsViaTrasCampo = function (i, campo, valor) {
         if (!opsViaForm || !(opsViaForm.traslados || [])[i]) return;
-        opsViaForm.traslados[i][campo] = campo === "monto" ? Math.max(0, opsViaNum(valor)) : String(valor || "");
+        opsViaForm.traslados[i][campo] = campo === "monto" ? Math.max(0, opsViaNum(valor)) : String(valor || ""); opsViaForm.trasladosAuto = false;
         opsViaRecalcular(); opsViaPintarFormulario();
     };
     window.opsViaTrasQuitar = function (i) {
         if (!opsViaForm) return;
-        opsViaForm.traslados = (opsViaForm.traslados || []).filter((x, k) => k !== i);
+        opsViaForm.traslados = (opsViaForm.traslados || []).filter((x, k) => k !== i); opsViaForm.trasladosAuto = false;
         opsViaRecalcular(); opsViaPintarFormulario();
     };
     function opsViaPintarFormulario() {
         const f = opsViaForm, cfg = opsViaCfg;
+        const conBol = opsViaConBoleto(), usaVeh = opsViaUsaVehiculo(), movil = f.transporte === "mixto" ? "vehiculo" : (f.movilDestino || "renta");
+        let nSec = 1; const sec = (t, c, nota) => opsViaSeccion(nSec++, t, c, nota);
         const wrap = document.getElementById("ops-modal-wrap");
         const folioSel = (cacheFolios && cacheFolios.length ? cacheFolios : (opsViaFoliosSb || [])).find(x => x.folioOS === f.folioServicio || x.id === f.folioServicio);
         wrap.innerHTML = `
@@ -27179,45 +27342,25 @@
                         <div id="via-tec-lista" style="max-height:150px;overflow-y:auto;border:1px solid #e2e8f0;border-radius:8px;padding:6px 8px;margin-bottom:10px;">${opsViaHTMLListaTec()}</div>
                     </div>
                     <div>
-                        <div style="display:grid;grid-template-columns:1fr 1fr;gap:0 10px;">
-                            <div>${opsViaComboHTML("via-vehiculo", "Vehículo (Flotilla)", f.vehiculo, "ECO, unidad, placas o responsable…")}
-                                <div style="font-size:10.5px;color:#94a3b8;margin:0 0 8px;">${f.rendimientoReal ? `Rendimiento real de la unidad: ${f.rendimientoReal} km/l · ` : ""}${(opsViaFlota || []).length} unidades · ${opsEsc(opsViaFlotaFuente || "Flotilla")}</div></div>
-                            <label style="display:block;font-size:11.5px;font-weight:600;color:#475569;">Tipo de vehículo (política)
-                                <select onchange="opsViaCambiarTipo(this.value)" style="width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:8px 10px;font-size:13px;margin:4px 0 10px;">
-                                    ${(cfg.vehiculos || []).map(v => `<option value="${opsEsc(v.tipo)}" ${v.tipo === f.tipoVehiculo ? "selected" : ""}>${opsEsc(v.nombre)} — ${v.rendimiento} km/l</option>`).join("")}
-                                </select></label>
-                            ${opsViaInput("Salida" + (f.llegadaObjetivo && !f.salidaManual ? " (para llegar a la hora del folio)" : ""), "via-salida", f.salida, `onchange="opsViaForm.salidaManual=true; opsViaCampo('salida', this.value, true)"`, "datetime-local")}
+                        ${sec("¿Cómo viajan?", opsViaHTMLEscenarios())}
+                        ${conBol ? sec(f.transporte === "autobus" ? "Boletos de autobús" : "Boletos de avión", opsViaHTMLBoletos()) : ""}
+                        ${usaVeh ? sec(conBol ? "Unidad de la empresa en la plaza" : "Vehículo, gasolina y casetas", opsViaHTMLVehiculo()) : ""}
+                        ${conBol && movil === "renta" ? sec("Auto rentado", opsViaHTMLRenta()) : ""}
+                        ${conBol ? sec("Uber / taxi", opsViaHTMLTraslados(), movil === "taxi" || movil === "ninguno" ? "" : "solo traslados al " + (f.transporte === "autobus" ? "camión" : "aeropuerto")) : ""}
+                        ${sec("Horario", `<div style="display:grid;grid-template-columns:1fr 1fr;gap:0 10px;">
+                            ${opsViaInput(conBol && f.boletoIdaSalida && !f.salidaManual ? "Salen (calculado con el boleto)" : "Salida" + (f.llegadaObjetivo && !f.salidaManual ? " (para llegar a la hora del folio)" : ""), "via-salida", f.salida, `onchange="opsViaForm.salidaManual=true; opsViaCampo('salida', this.value, true)"`, "datetime-local")}
+                            ${opsViaInput(conBol && f.boletoRegSalida && !f.regresoManual ? "Regresan (calculado con el boleto)" : "Regreso estimado " + (f.regresoManual ? "(editado)" : "(automático)"), "via-regreso", f.regreso, `onchange="opsViaForm.regresoManual=true; opsViaCampo('regreso', this.value, true)"`, "datetime-local")}
                             ${opsViaInput("Horas de servicio en sitio", "via-horas", f.horasServicio, `onchange="opsViaCampo('horasServicio', this.value, true)" step="0.5" min="0"`, "number")}
-                            ${opsViaInput("Regreso estimado " + (f.regresoManual ? "(editado)" : "(automático)"), "via-regreso", f.regreso, `onchange="opsViaForm.regresoManual=true; opsViaCampo('regreso', this.value, true)"`, "datetime-local")}
                             <label style="display:block;font-size:11.5px;font-weight:600;color:#475569;">¿Requiere viáticos?
                                 <select onchange="opsViaForm.requiereManual=true; opsViaCampo('requiere', this.value==='1', true)" style="width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:8px 10px;font-size:13px;margin:4px 0 10px;font-weight:700;color:${f.requiere ? "#15803d" : "#64748b"};">
                                     <option value="1" ${f.requiere ? "selected" : ""}>Sí${f.requiereManual ? "" : " (automático)"}</option>
-                                    <option value="0" ${!f.requiere ? "selected" : ""}>No — solo gasolina${f.requiereManual ? "" : " (automático)"}</option>
+                                    <option value="0" ${!f.requiere ? "selected" : ""}>No — solo transporte${f.requiereManual ? "" : " (automático)"}</option>
                                 </select></label>
                         </div>
-                        <div style="font-size:10.5px;color:#94a3b8;margin:-4px 0 10px;">Regla: requiere viáticos si la estación está fuera de la ciudad (otro municipio) o a ${cfg.kmMinimoViaticos} km o más.${f.requiere && f.requiereMotivo ? " Aquí: " + opsEsc(f.requiereMotivo) + "." : ""} Puedes cambiarlo.</div>
-                        ${!f.requiere && (opsViaNum(f.desayunos) + opsViaNum(f.comidas) + opsViaNum(f.cenas)) > 0 ? `<div style="font-size:11px;color:#b45309;background:#fffbeb;border-radius:8px;padding:6px 9px;margin:-4px 0 10px;">Marcaste "No requiere viáticos": las comidas capturadas NO se suman. Si salen de la ciudad, cámbialo a "Sí".</div>` : ""}
-
-                        <label style="display:block;font-size:11.5px;font-weight:600;color:#475569;">Transporte
-                            <select onchange="opsViaCampo('transporte', this.value, true)" style="width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:8px 10px;font-size:13px;margin:4px 0 10px;font-weight:700;color:#1D2E73;">
-                                <option value="terrestre" ${!opsViaConBoleto() ? "selected" : ""}>Por carretera — vehículo de Flotilla desde el inicio (gasolina y casetas)</option>
-                                <option value="vuelo" ${f.transporte === "vuelo" ? "selected" : ""}>En avión hasta la ciudad del servicio</option>
-                                <option value="autobus" ${f.transporte === "autobus" ? "selected" : ""}>En autobús (camión) hasta la ciudad del servicio</option>
-                            </select></label>
-                        <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px;">
-                            ${opsViaConBoleto() ? opsViaHTMLVuelo() : ""}
-                            ${!opsViaUsaVehiculo() ? "" : `${opsViaConBoleto() ? `<div style="font-size:11.5px;color:#1e3a8a;background:#eef2ff;border-radius:8px;padding:7px 10px;margin:12px 0 8px;line-height:1.45;">Usan un vehículo de la empresa en la plaza: en <b>Inicio del viaje</b> elige la oficina de esa plaza (ej. Monterrey) y el vehículo de Flotilla. La gasolina y las casetas se calculan desde ahí hasta la estación.</div>` : ""}<div style="font-weight:700;font-size:12.5px;color:#1D2E73;margin-bottom:8px;">${opsViaRegresaAlInicio() ? `Gasolina — km × ${cfg.multiplicadorKm} ÷ rendimiento × precio × factor` : "Gasolina — (km ida + km regreso) ÷ rendimiento × precio × factor"}</div>
-                            <div style="display:grid;grid-template-columns:repeat(${opsViaRegresaAlInicio() ? 4 : 5},1fr);gap:0 8px;">
-                                ${opsViaInput(opsViaRegresaAlInicio() ? "Km sencillo" : "Km ida", "via-km", f.kmSencillo, `onchange="opsViaCampo('kmSencillo', this.value, true)" step="0.1" min="0"`, "number")}
-                                ${opsViaRegresaAlInicio() ? "" : opsViaInput("Km regreso", "via-km-reg", f.kmRegreso, `onchange="opsViaCampo('kmRegreso', this.value, true)" step="0.1" min="0"`, "number")}
-                                ${opsViaInput("Km/l", "via-rend", f.rendimiento, `onchange="opsViaCampo('rendimiento', this.value, true)" step="0.1" min="1"`, "number")}
-                                ${opsViaInput("$/litro", "via-precio", f.precioLitro, `onchange="opsViaCampo('precioLitro', this.value, true)" step="0.01"`, "number")}
-                                ${opsViaInput("Factor", "via-factor", f.factor, `onchange="opsViaCampo('factor', this.value, true)" step="0.01"`, "number")}
-                            </div>
-                            <div style="text-align:right;font-weight:700;color:#334155;">Gasolina: ${opsViaDinero(f.gasolina)}</div>`}
-
-                            <div style="font-weight:700;font-size:12.5px;color:#1D2E73;margin:12px 0 8px;">Alimentos por persona ${f.comidasManual ? "(editado)" : "(automático por horario)"}</div>
-                            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:0 8px;">
+                        <div style="font-size:10.5px;color:#94a3b8;margin:-4px 0 4px;">Requiere viáticos si la estación está fuera de la ciudad (otro municipio) o a ${cfg.kmMinimoViaticos} km o más.${f.requiere && f.requiereMotivo ? " Aquí: " + opsEsc(f.requiereMotivo) + "." : ""} Puedes cambiarlo.</div>
+                        ${!f.requiere && (opsViaNum(f.desayunos) + opsViaNum(f.comidas) + opsViaNum(f.cenas)) > 0 ? `<div style="font-size:11px;color:#b45309;background:#fffbeb;border-radius:8px;padding:6px 9px;margin-top:6px;">Marcaste "No requiere viáticos": las comidas capturadas NO se suman. Si salen de la ciudad, cámbialo a "Sí".</div>` : ""}`)}
+                        ${sec("Comidas, hotel y otros", `<div style="font-weight:700;font-size:12px;color:#334155;margin-bottom:6px;">Alimentos por persona ${f.comidasManual ? "(editado)" : "(automático por horario)"}</div>
+                            <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 8px;">
                                 ${opsViaInput(`Desayunos × ${opsViaDinero(cfg.desayuno)}`, "via-des", f.desayunos, `onchange="opsViaForm.comidasManual=true; opsViaCampo('desayunos', Number(this.value), true)" min="0" max="${f.dias}" step="1"`, "number")}
                                 ${opsViaInput(`Comidas × ${opsViaDinero(cfg.comida)}`, "via-com", f.comidas, `onchange="opsViaForm.comidasManual=true; opsViaCampo('comidas', Number(this.value), true)" min="0" max="${f.dias}" step="1"`, "number")}
                                 ${opsViaInput(`Cenas × ${opsViaDinero(cfg.cena)}`, "via-cen", f.cenas, `onchange="opsViaForm.comidasManual=true; opsViaCampo('cenas', Number(this.value), true)" min="0" max="${f.dias}" step="1"`, "number")}
@@ -27225,14 +27368,11 @@
                             <div style="font-size:10.5px;color:#94a3b8;margin-top:-4px;">${opsEsc(cfg.desayunoRegla)} · ${opsEsc(cfg.comidaRegla)} · ${opsEsc(cfg.cenaRegla)} · Tope diario ${opsViaDinero(cfg.topeDiario)}</div>
                             <div style="font-size:10.5px;color:#94a3b8;">Máximo por comida: ${f.dias} (días del viaje).${f.alimentosTopados ? ` <b style="color:#b45309;">Se aplicó el tope diario de ${opsViaDinero(cfg.topeDiario)} × ${f.dias} día(s).</b>` : ""}</div>
                             <div style="text-align:right;font-weight:700;color:#334155;">Alimentos: ${opsViaDinero(f.alimentosPorPersona)} × ${f.personas} persona(s) = ${opsViaDinero(f.alimentos)}</div>
-
                             ${opsViaHTMLHospedaje()}
-                            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:0 8px;margin-top:6px;">
+                            <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 8px;margin-top:6px;">
                                 ${opsViaInput("Otros $ (se deposita)", "via-otros", f.otros, `onchange="opsViaCampo('otros', this.value, true)"`, "number")}
-                            </div>
-
-                            ${!opsViaUsaVehiculo() ? "" : opsViaHTMLCasetas()}
-
+                            </div>`)}
+                        <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px;">
                             ${opsViaHTMLBloques()}
                             ${f.tecnicos.length >= 2 ? `<div style="margin-top:10px;background:#eef2ff;border:1px solid #c7d2fe;border-radius:10px;padding:10px 12px;font-size:12px;color:#1e3a8a;">
                                 <b>Se generarán ${f.tecnicos.length} requisiciones, una por técnico</b>, con la misma información del viaje. A cada quien se le deposita y comprueba lo suyo:
@@ -27258,18 +27398,7 @@
     };
     window.opsViaCampo = function (campo, valor, repintar) {
         if (!opsViaForm) return;
-        const antes = opsViaForm[campo];
         opsViaForm[campo] = valor;
-        // Valores de arranque al cambiar a autobús o avión (10-dic-2026); todo queda editable.
-        if (campo === "transporte" && valor !== antes) {
-            if (valor === "autobus") { opsViaForm.vueloHoras = 10; opsViaForm.vueloHorasReg = null; opsViaForm.vueloEspera = 0.5; opsViaForm.movilDestino = "taxi"; }
-            if (valor === "vuelo") { opsViaForm.vueloHoras = 2; opsViaForm.vueloHorasReg = null; opsViaForm.vueloEspera = 1.5; opsViaForm.movilDestino = "renta"; }        }
-        if ((campo === "movilDestino" && valor === "taxi") || (campo === "transporte" && valor === "autobus")) {
-            if (!(opsViaForm.traslados || []).length) {
-                const l = opsViaForm.transporte === "autobus" ? "central de autobuses" : "aeropuerto", L = l[0].toUpperCase() + l.slice(1), m = opsViaNum(opsViaCfg.trasladoEstimado) || 200;
-                opsViaForm.traslados = [`Casa u oficina → ${l}`, `${L} → estación`, `Estación → ${l}`, `${L} → casa u oficina`].map(desc => ({ desc, monto: m }));
-            }
-        }
         if (campo === "empresaEntrega") opsViaForm.empresaEntregaManual = true;
         if (campo === "precioSencilla" || campo === "precioDoble") opsViaForm.hotelPrecioManual = true;
         opsViaRecalcular();
@@ -27300,6 +27429,7 @@
         f.rendimientoReal = opsViaRendimientoReal(v);
         // Se usa el rendimiento REAL de la unidad cuando existe; si no, el de la política para su tamaño.
         f.rendimiento = f.rendimientoReal || null;
+        if (opsViaConBoleto() && f.movilDestino === "vehiculo" && v.Plaza && opsNormalizaTexto(v.Plaza) !== opsNormalizaTexto(f.plazaVehiculo || "")) return window.opsViaElegirPlaza(String(v.Plaza).trim());
         opsViaRecalcular();
         opsViaPintarFormulario();
     };
@@ -27308,6 +27438,7 @@
         if (!f) return "";
         if (f.calculando) return "Calculando distancia y tiempo…";
         if (!f.lat) return "Elige una estación para ver la ruta.";
+        if (opsViaConBoleto() && !opsViaUsaVehiculo()) return `<b>${opsViaNum(f.kmSencillo).toFixed(1)} km</b> de distancia, solo de referencia: no manejan, viajan en ${f.transporte === "autobus" ? "autobús" : "avión"}${f.movilDestino === "renta" ? " y rentan auto allá" : f.movilDestino === "taxi" ? " y se mueven en Uber o taxi" : ""}.`;
         const h = opsViaNum(f.horasIda);
         const txtT = h ? `${Math.floor(h)} h ${Math.round((h % 1) * 60)} min` : "—";
         const hR = opsViaNum(f.horasRegreso);
@@ -27338,6 +27469,19 @@
             else { f.llegadaObjetivo = null; f.avisoFolio = `Este folio estaba programado para el ${fo.fechaProgramada.slice(0, 10)} (ya pasó): la salida no se tomó del folio, revísala.`; }
         }
         if (opsViaNum(fo.tiempoEjecucionHrs) > 0) f.horasServicio = opsViaNum(fo.tiempoEjecucionHrs);
+        // Boletos de avión registrados en el folio (10-dic-2026): el viaje pasa a avión con su precio y ruta.
+        const bols = fo.boletosAvion || [];
+        f.boletoDelFolio = "";
+        if ((fo.requiereAvion || bols.length) && !opsViaConBoleto()) { f.transporte = "vuelo"; opsViaDefaultsMedio(f, "vuelo"); f.movilDestino = f.movilDestino || "renta"; opsViaPrepararTraslados(f); }
+        if (bols.length) {
+            const mios = bols.filter(b => f.tecnicos.some(t => opsNormalizaTexto(t.nombre) === opsNormalizaTexto(b.tecnico)));
+            const usa = mios.length ? mios : bols;
+            f.vueloCostoPersona = Math.round(usa.reduce((a, b) => a + opsViaNum(b.costo), 0) / usa.length * 100) / 100;
+            if (/redond/i.test(usa[0].ruta || "")) f.vueloTipo = "redondo";
+            f.vueloAerolinea = [usa[0].ruta, usa[0].reservacion].filter(Boolean).join(" · ");
+            f.vueloDeposito = false;
+            f.boletoDelFolio = `${usa.length} boleto(s) ya comprado(s) en el folio: precio y ruta tomados de ahí`;
+        }
         if (!f.notas && (fo.descripcion || fo.tipoServicio)) f.notas = [fo.tipoServicio, fo.descripcion].filter(Boolean).join(" — ").slice(0, 300);
         let est = null;
         if (fo.estacionCatalogoId) est = (opsViaEstaciones || []).find(e => e.id === fo.estacionCatalogoId);
@@ -27363,6 +27507,7 @@
         opsViaForm.destinoTexto = opsViaNombreEstacion(e);
         opsViaForm.cliente = opsViaForm.cliente || e.razon_social || "";
         opsViaForm.coordAprox = false;
+        opsViaAutollenar(opsViaForm);
         if (e.lat && e.lng) { opsViaForm.lat = e.lat; opsViaForm.lng = e.lng; }
         else {
             opsViaForm.calculando = true; opsViaPintarFormulario();
@@ -27379,6 +27524,7 @@
     window.opsViaDireccionLibre = async function (texto) {
         if (!texto || !opsViaForm) return;
         opsViaForm.estacion = null; opsViaForm.destinoTexto = texto; opsViaForm.calculando = true;
+        opsViaAutollenar(opsViaForm);
         opsViaPintarFormulario();
         const p = await opsGeocodificarNominatim(/méxico|mexico/i.test(texto) ? texto : texto + ", Chihuahua, México");
         if (!p) { opsViaForm.calculando = false; opsViaPintarFormulario(); alert("No se encontró esa dirección."); return; }
@@ -27648,7 +27794,7 @@
                 // "autobus" = camión (movilDestino dice cómo se mueven allá).
                 transporte: !opsViaConBoleto() ? "terrestre" : f.transporte === "autobus" ? "autobus" : f.movilDestino === "vehiculo" ? "mixto" : "vuelo",
                 vuelo: opsViaConBoleto() ? {
-                    medio: f.transporte === "autobus" ? "autobus" : "avion", movilDestino: f.movilDestino || "renta",
+                    medio: f.transporte === "autobus" ? "autobus" : "avion", movilDestino: f.movilDestino || "renta", plaza: f.movilDestino === "vehiculo" ? (f.plazaVehiculo || null) : null,
                     aerolinea: f.vueloAerolinea || null, tipoBoleto: f.vueloTipo || "redondo",
                     costoPersona: opsViaNum(f.boletoPersona), costoIda: opsViaNum(f.vueloCostoPersona), costoRegreso: opsViaNum(f.vueloCostoRegreso),
                     horas: opsViaNum(f.vueloHoras), horasRegreso: f.vueloHorasReg === null || f.vueloHorasReg === "" ? opsViaNum(f.vueloHoras) : opsViaNum(f.vueloHorasReg), espera: opsViaNum(f.vueloEspera),
@@ -27780,7 +27926,7 @@
         const suma = Math.round((n(f.gasolina) + n(f.alimentos) + n(f.hospedaje) + n(f.casetasTotal) + n(f.otros) + n(f.transporteTotal)) * 100) / 100;
         if (opsViaConBoleto() && !n(f.boletoPersona)) avisos.push(`Elegiste ${f.transporte === "autobus" ? "autobús" : "avión"} pero el costo del boleto está en $0.`);
         if (opsViaConBoleto() && (f.vueloTipo || "redondo") !== "regreso" && !f.boletoIdaSalida) avisos.push("No capturaste la hora del boleto de ida: las comidas y noches se calculan con la salida estimada.");
-        if (opsViaConBoleto() && f.movilDestino === "vehiculo" && !f.inicio) avisos.push("Usan vehículo de la plaza pero el inicio del viaje es la oficina de Chihuahua: la gasolina y casetas se calcularon desde Chihuahua. Cambia el inicio a la oficina de la plaza (ej. Monterrey).");
+        if (opsViaConBoleto() && f.movilDestino === "vehiculo" && !f.inicio) avisos.push("Usan una unidad de la empresa en la plaza, pero no elegiste la plaza: la gasolina y las casetas se calcularon desde la oficina base. Elige la plaza en la sección «Unidad de la empresa en la plaza».");
         if (opsViaConBoleto() && f.movilDestino === "taxi" && !n(f.vueloTraslados)) avisos.push("Se mueven en Uber/taxi pero no hay trayectos con monto.");
         if (Math.abs(suma - n(f.total)) > 1) errores.push(`El total (${opsViaDinero(f.total)}) no es la suma de los conceptos (${opsViaDinero(suma)}).`);
         if (![f.total, f.deposito, f.alimentos, f.hospedaje, f.gasolina].every(x => isFinite(Number(x)))) errores.push("Algún importe salió inválido (no es número). Revisa rendimiento, precio de litro y tarifas.");
