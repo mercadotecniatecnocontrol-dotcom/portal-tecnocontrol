@@ -3894,7 +3894,13 @@
         const wrap = document.getElementById("ops-panel-wrap");
         wrap.innerHTML = `
         <div style="position:fixed;inset:0;background:rgba(15,23,42,0.5);z-index:99998;display:flex;justify-content:flex-end;" onclick="if(event.target===this)document.getElementById('ops-panel-wrap').innerHTML=''">
-            <div style="background:#fff;width:440px;max-width:92vw;height:100%;overflow-y:auto;padding:22px;box-shadow:-6px 0 20px rgba(0,0,0,0.15);">
+            <style>
+                .ops-ficha-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:22px;align-items:start;}
+                .ops-ficha-izq{position:sticky;top:0;}
+                .ops-ficha-foto{width:100%;height:auto;max-height:72vh;object-fit:contain;border-radius:10px;border:1px solid #e2e8f0;background:#f8fafc;display:block;cursor:zoom-in;}
+                @media (max-width:820px){.ops-ficha-grid{grid-template-columns:1fr;}.ops-ficha-izq{position:static;}.ops-ficha-foto{max-height:55vh;}}
+            </style>
+            <div style="background:#fff;width:1040px;max-width:96vw;height:100%;overflow-y:auto;padding:22px;box-shadow:-6px 0 20px rgba(0,0,0,0.15);">
                 <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:4px;">
                     <div>
                         <div style="font-size:11px;color:#94a3b8;font-weight:600;">${opsEsc(h.folio)}</div>
@@ -3903,10 +3909,11 @@
                     <button onclick="document.getElementById('ops-panel-wrap').innerHTML=''" style="background:#f1f5f9;border:none;width:28px;height:28px;border-radius:7px;cursor:pointer;">${ICON.close}</button>
                 </div>
 
-                <div style="margin:12px 0;">
+                <div class="ops-ficha-grid" style="margin-top:12px;">
+                <div class="ops-ficha-izq">
                     ${h.fotoBase64
-                        ? `<img id="ops-ficha-foto-img" src="${h.fotoBase64}" style="width:100%;height:170px;object-fit:cover;border-radius:10px;border:1px solid #e2e8f0;display:block;">`
-                        : `<div id="ops-ficha-foto-img" style="width:100%;height:110px;border-radius:10px;background:#E9ECF5;color:#1D2E73;display:flex;align-items:center;justify-content:center;">${ICON.wrench}</div>`}
+                        ? `<img id="ops-ficha-foto-img" class="ops-ficha-foto" src="${h.fotoBase64}" title="Ver en grande" onclick="opsVerFotoGrande(this.src)">`
+                        : `<div id="ops-ficha-foto-img" style="width:100%;height:220px;border-radius:10px;background:#E9ECF5;color:#1D2E73;display:flex;align-items:center;justify-content:center;">${ICON.wrench}</div>`}
                     ${gestion ? `
                     <label style="display:flex;align-items:center;justify-content:center;gap:6px;margin-top:8px;font-size:11.5px;font-weight:600;color:#1D2E73;background:#E9ECF5;padding:7px 10px;border-radius:8px;cursor:pointer;">
                         ${ICON.camera} ${h.fotoBase64 ? "Cambiar foto" : "Agregar foto"}
@@ -3916,6 +3923,7 @@
                     <div id="ops-ficha-galeria" style="margin-top:8px;">${opsGaleriaHTML(h, gestion || opsEsCustodioDe(h.almacenId), null)}</div>
                 </div>
 
+                <div class="ops-ficha-der">
                 <span style="background:${e.bg};color:${e.fg};font-size:11px;font-weight:600;padding:3px 9px;border-radius:999px;">${e.label}</span>
                 ${h.condicion && CONDICIONES_HERRAMIENTA[h.condicion] ? `<span style="background:${CONDICIONES_HERRAMIENTA[h.condicion].bg};color:${CONDICIONES_HERRAMIENTA[h.condicion].fg};font-size:11px;font-weight:600;padding:3px 9px;border-radius:999px;margin-left:6px;">${CONDICIONES_HERRAMIENTA[h.condicion].label}</span>` : ""}
                 ${h.requiereAutorizacion ? `<span style="background:#fef3c7;color:#92400e;font-size:11px;font-weight:600;padding:3px 9px;border-radius:999px;margin-left:6px;">${ICON.lock} Requiere autorización</span>` : ""}
@@ -3959,9 +3967,21 @@
                 <div style="margin-top:10px;border-left:2px solid #e2e8f0;padding-left:14px;">
                     ${historial.length ? historial.map(m => opsTimelineItem(m)).join("") : '<div style="color:#94a3b8;font-size:12px;padding:6px 0;">Sin movimientos registrados.</div>'}
                 </div>
+                </div>
+                </div>
             </div>
         </div>`;
         setTimeout(() => opsGaleriaPintar(id), 0);
+    };
+
+    // Visor de foto completa (11-dic-2026)
+    window.opsVerFotoGrande = function (src) {
+        if (!src) return;
+        const v = document.createElement("div");
+        v.style.cssText = "position:fixed;inset:0;background:rgba(15,23,42,.88);z-index:100000;display:flex;align-items:center;justify-content:center;padding:24px;cursor:zoom-out;";
+        v.innerHTML = `<img src="${src}" style="max-width:100%;max-height:100%;object-fit:contain;border-radius:8px;">`;
+        v.onclick = () => v.remove();
+        document.body.appendChild(v);
     };
 
     // ═══ Varias fotos por pieza (14-nov-2026, a petición de Zaira) ═══
@@ -3972,8 +3992,8 @@
         const l = h.fotosExtra || [];
         return `${l.length ? `<div style="font-size:11px;font-weight:700;color:#475569;margin-bottom:5px;">Más fotos (${l.length})</div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">${l.map((f, i) => { const u = urls && urls[f.ruta];
-                return `<div style="position:relative;width:64px;height:64px;border-radius:8px;border:1px solid #e2e8f0;background:#f1f5f9;overflow:hidden;">
-                    ${u ? `<img src="${u}" onclick="window.open('${u}','_blank')" title="Ver en grande" style="width:100%;height:100%;object-fit:cover;cursor:pointer;">` : ""}
+                return `<div style="position:relative;width:84px;height:84px;border-radius:8px;border:1px solid #e2e8f0;background:#f1f5f9;overflow:hidden;">
+                    ${u ? `<img src="${u}" onclick="opsVerFotoGrande('${u}')" title="Ver en grande" style="width:100%;height:100%;object-fit:contain;cursor:zoom-in;">` : ""}
                     ${puede ? `<button onclick="opsGaleriaQuitar('${h.id}',${i})" title="Quitar esta foto" style="position:absolute;top:2px;right:2px;width:18px;height:18px;border:none;border-radius:50%;background:rgba(15,23,42,.7);color:#fff;font-size:11px;line-height:18px;padding:0;cursor:pointer;">×</button>` : ""}
                 </div>`; }).join("")}</div>` : ""}
             ${puede ? `<label style="display:flex;align-items:center;justify-content:center;gap:6px;margin-top:6px;font-size:11.5px;font-weight:600;color:#0369a1;background:#e0f2fe;padding:7px 10px;border-radius:8px;cursor:pointer;" title="Puedes elegir varias a la vez">
@@ -4031,7 +4051,7 @@
             if (idx >= 0) cacheHerr[idx].fotoBase64 = dataUrl;
             const img = document.getElementById("ops-ficha-foto-img");
             if (img && img.tagName === "IMG") { img.src = dataUrl; }
-            else if (img) { img.outerHTML = `<img id="ops-ficha-foto-img" src="${dataUrl}" style="width:100%;height:170px;object-fit:cover;border-radius:10px;border:1px solid #e2e8f0;display:block;">`; }
+            else if (img) { img.outerHTML = `<img id="ops-ficha-foto-img" class="ops-ficha-foto" src="${dataUrl}" title="Ver en grande" onclick="opsVerFotoGrande(this.src)">`; }
             if (estadoEl) estadoEl.textContent = "Foto guardada";
         } catch (err) {
             console.error("[operaciones.js] error al guardar foto de herramienta:", err);
