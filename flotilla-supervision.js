@@ -124,6 +124,7 @@ textarea.fsp-in{height:auto;min-height:64px;padding:9px 12px;resize:vertical}
 .fsp-toast{position:fixed;left:50%;bottom:90px;transform:translate(-50%,20px);background:#0A1628;color:#fff;padding:11px 16px;border-radius:10px;font-size:13px;font-weight:700;z-index:10100;opacity:0;transition:.25s;max-width:90vw;text-align:center}
 .fsp-toast.on{opacity:1;transform:translate(-50%,0)}.fsp-toast.err{background:#B91C1C}
 .fsp-app-btn{display:inline-flex;align-items:center;gap:4px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff;border-radius:100px;padding:5px 9px;font:800 11px inherit;font-family:inherit;cursor:pointer;margin-right:6px}
+.fsp-app-ic{width:32px;height:32px;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;margin-right:6px;flex-shrink:0;padding:0}
 .fsp-firmaimg{max-width:220px;max-height:90px;border:1px solid #E2E8F0;border-radius:8px;background:#fff}
 `;
   document.head.appendChild(s);
@@ -384,18 +385,22 @@ function botonPortal(){
   }
   if(ref.offsetParent)revisarPoliticas();   // Flotilla está abierta: avisa de políticas si no las ha leído
 }
+// App: un solo botón redondo (no cabe más en el encabezado del teléfono). Abre un menú con las opciones.
 function botonApp(){
   const u=document.getElementById('fm-user-btn');if(!u)return;css();
-  if(!document.getElementById('fsp-app-pol')){
-    const b=document.createElement('button');b.className='fsp-app-btn';b.id='fsp-app-pol';b.innerHTML=svg(IC.pol,13)+'Políticas';b.onclick=()=>window.flSupPoliticas(false);
-    u.insertAdjacentElement('beforebegin',b);
-  }
-  if(tieneAcceso()&&!document.getElementById('fsp-app-sup')){
-    const b=document.createElement('button');b.className='fsp-app-btn';b.id='fsp-app-sup';b.innerHTML=svg(IC.sup,13)+'Supervisión';b.onclick=()=>window.flSupAbrir();
+  if(!document.getElementById('fsp-app-menu')){
+    const b=document.createElement('button');b.className='fsp-app-ic';b.id='fsp-app-menu';b.title='Políticas y supervisión';b.setAttribute('aria-label','Políticas y supervisión');
+    b.innerHTML=svg(IC.pol,17);b.onclick=()=>window.flSupMenu();
     u.insertAdjacentElement('beforebegin',b);
   }
   if(yo())revisarPoliticas();
 }
+window.flSupMenu=function(){
+  if(!tieneAcceso())return window.flSupPoliticas(false);
+  const op=(ic,t,s,fn)=>'<button class="fsp-veh" style="padding:14px" onclick="document.getElementById(\'fsp-menu\').remove();'+fn+'"><span class="fsp-it-ic">'+svg(ic,18)+'</span><span style="flex:1"><b style="display:block;font-size:14px;color:#0A1628">'+t+'</b><small>'+s+'</small></span></button>';
+  modal('fsp-menu',cabecera(IC.pol,'Flotilla','Elige qué quieres abrir',"document.getElementById('fsp-menu').remove()")+
+    '<div class="fsp-bd">'+op(IC.pol,'Políticas de Flotilla','Las reglas que todos deben cumplir','flSupPoliticas(false)')+op(IC.sup,'Supervisión física','Checklist de Revisión y Cumplimiento de una unidad','flSupAbrir()')+'</div>');
+};
 setInterval(()=>{try{esApp()?botonApp():botonPortal();}catch(e){}},1500);
 console.log('[flotilla-supervision] Políticas + supervisión física listas');
 })();
