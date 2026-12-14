@@ -2603,11 +2603,11 @@
     function opsRenderShell() {
         const rol = opsRolActual();
         const rolLabel = { administrador: "Administrador", almacen: "Almacén", consulta: "Consulta" }[rol];
-        const items = ["calendario:Calendario", "vehiculos:Vehículos", "resumen:Resumen", "dashboard:Herramientas", "guardias:Guardias", "tecnicos:Técnicos", "servicios:Servicios",
+        const items = ["calendario:Calendario", "plandia:Plan del día", "vehiculos:Vehículos", "resumen:Resumen", "dashboard:Herramientas", "guardias:Guardias", "tecnicos:Técnicos", "servicios:Servicios",
             "folios:Folios", "revision:Revisión de cierres", "derivados:Trabajos derivados", "extras:Extraordinarios semanales", "tableros:Tableros semanales", "comparativa:ServiceNow / Fractal", "connecteam:Pólizas Connecteam", "pendientes:Pendientes y causas", "herrsol:Pedidos de herramienta", "material:Material de servicios", "reportesapp:Pólizas y reportes (app)", "estaciones:Estaciones por plaza", "gestionados:Gestionados y cancelados", "clientes:Clientes",
             ...(opsPuedeHacer("autorizar_material") ? ["solicitudes:Solicitudes"] : []),
             "vencimientos:Vencimientos", "normativa:Normativa dispensarios", "garantias:Garantías", "viaticos:Viáticos", ...(opsComVer() ? ["comisiones:Comisiones"] : []), ...(opsRemVer() ? ["remisionados:Servicios remisionados"] : []), "externos:Externos", "permisos:Permisos", "alertas:Alertas", "movimientos:Movimientos"]
-            .filter(t => { const id = t.split(":")[0]; if (opsAccLimitado() && id !== "calendario") return false; if (id === "comisiones") return opsComVer(); if (id === "remisionados") return opsRemVer(); if (id === "normativa") return true; return opsAccPuedeVer(id === "gestionados" || id === "vehiculos" ? "calendario" : id === "material" ? "dashboard" : (id === "reportesapp" || id === "estaciones" || id === "revision" || id === "derivados" || id === "pendientes" || id === "herrsol" || id === "extras" || id === "comparativa" || id === "gestoria" || id === "tableros" || id === "connecteam") ? "folios" : id); })
+            .filter(t => { const id = t.split(":")[0]; if (opsAccLimitado() && id !== "calendario") return false; if (id === "comisiones") return opsComVer(); if (id === "remisionados") return opsRemVer(); if (id === "normativa") return true; return opsAccPuedeVer(id === "gestionados" || id === "vehiculos" ? "calendario" : id === "material" ? "dashboard" : (id === "plandia" || id === "reportesapp" || id === "estaciones" || id === "revision" || id === "derivados" || id === "pendientes" || id === "herrsol" || id === "extras" || id === "comparativa" || id === "gestoria" || id === "tableros" || id === "connecteam") ? "folios" : id); })
             .concat(opsAccEsAdminPortal() || opsPuedeHacer("admin_operaciones") ? ["accesos:Control de acceso"] : []);
         return `
         <div style="position:fixed;inset:0;z-index:99997;background:#f1f5f9;font-family:'Inter',sans-serif;display:flex;flex-direction:column;">
@@ -2643,7 +2643,7 @@
 
     window.opsCambiarTab = function (tab) {
         if (tab === "accesos" && !(opsAccEsAdminPortal() || opsPuedeHacer("admin_operaciones"))) tab = "calendario";
-        if (tab !== "accesos" && tab !== "normativa" && !(tab === "remisionados" ? opsRemVer() : opsAccPuedeVer(tab))) {
+        if (tab !== "accesos" && tab !== "normativa" && !(tab === "remisionados" ? opsRemVer() : opsAccPuedeVer(tab === "plandia" ? "folios" : tab))) {
             const primera = OPS_ACC_SECCIONES.map(x => x[0]).find(s => opsAccPuedeVer(s) && document.getElementById("ops-tab-" + s));
             if (!primera) { const c = document.getElementById("ops-tab-content"); if (c) c.innerHTML = `<div style="padding:30px;color:#64748b;font-size:13px;">Tu usuario no tiene secciones visibles en Operaciones. Pide acceso a un administrador.</div>`; return; }
             tab = primera;
@@ -2682,6 +2682,7 @@
         else if (tab === "reportesapp") opsRenderReportesApp();
         else if (tab === "estaciones") opsRenderEstacionesPlaza();
         else if (tab === "vehiculos") window.tcCalVehiculos("ops-tab-content");
+        else if (tab === "plandia") { if (window.opsPlanDia) window.opsPlanDia.render("ops-tab-content"); }
         else if (tab === "externos") opsRenderExternos();
         else if (tab === "permisos") opsRenderPermisos();
         else if (tab === "vencimientos") opsRenderVencimientos();
@@ -14766,6 +14767,7 @@
             q: "", tecs: sug, tecQ: "", dia: urg ? hoy : opsDiaISOmas(hoy, 1), hora: "09:00", dur: f.tiempoEjecucionHrs ? String(f.tiempoEjecucionHrs) : "2", avisar: true };
         opsFpPintar();
     };
+    window.opsPlanApi = { /* Plan del día (ops-plan-dia.js, 14-dic-2026): programa folios con técnico, día y hora igual que Folios por programar */ folios: () => cacheFolios, tecnicos: () => cacheTec, puedeGestionar: () => opsPuedeGestionar(), nombre: () => opsNombreActual(), plaza: f => { try { return opsPlazaFolio(f); } catch (e) { return f.plaza || ""; } }, sugeridos: f => { try { return opsFpTecsSugeridos(f); } catch (e) { return []; } }, abrirFolio: id => window.opsAbrirPanelFolio(id), actualizar: async (id, cambios, comentario) => { const f = cacheFolios.find(x => x.id === id); const { db, fs } = await opsGetFB(); await fs.updateDoc(fs.doc(db, COL_FOLIOS, id), cambios); if (f) Object.assign(f, cambios); if (comentario) fs.addDoc(fs.collection(db, COL_FOLIOS, id, "comentarios"), { texto: comentario, autor: opsNombreActual(), autorEmail: opsUsuarioActual(), tipo: "asignacion", createdAt: opsFechaHora() }).catch(() => {}); }, programar: async (id, tecIds, dia, hora, rutaDia) => { const f = cacheFolios.find(x => x.id === id); if (!f) throw new Error("folio no encontrado"); const yo = opsNombreActual(), ahora = opsFechaHora(); const tecs = (tecIds || []).map(opsTecPorId).filter(Boolean); if (!tecs.length) throw new Error("técnico no encontrado"); const cambios = { fechaProgramada: dia + "T" + hora, tiempoEjecucionHrs: Number(f.tiempoEjecucionHrs) || 1, tipoFolio: f.tipoFolio || "servicio", ...opsCamposEquipo(f, tecs.map(t => t.id), "Plan del día"), asignaciones: (f.asignaciones || []).concat(tecs.map(t => ({ dia, tecnicoId: t.id, nombre: t.nombre || "", turno: "plan_dia", por: yo, en: ahora }))), rutaDia: rutaDia || null }; const { db, fs } = await opsGetFB(); await fs.updateDoc(fs.doc(db, COL_FOLIOS, id), cambios); Object.assign(f, cambios); fs.addDoc(fs.collection(db, COL_FOLIOS, id, "comentarios"), { texto: "Plan del día " + dia + ": parada " + (rutaDia ? rutaDia.orden + " de " + rutaDia.total : "") + " de " + tecs.map(t => t.nombre).join(", ") + ", llegada aprox. " + hora + ". Aprobó " + yo + ".", autor: yo, autorEmail: opsUsuarioActual(), tipo: "asignacion", createdAt: ahora }).catch(() => {}); try { await opsAvisarTecnicosAsignados(f, tecs, ("Folio " + (f.folioClienteId || f.folioOS || "") + (f.prioridad ? " (" + f.prioridad + ")" : "")).trim()); } catch (e) {} }, leerPlan: async dia => { const { db, fs } = await opsGetFB(); const s = await fs.getDoc(fs.doc(db, "ops_planes_dia", dia)); return s.exists() ? s.data() : null; }, guardarPlan: async (dia, datos) => { const { db, fs } = await opsGetFB(); await fs.setDoc(fs.doc(db, "ops_planes_dia", dia), datos); } };
     window.opsFpCerrar = function () { document.getElementById("opsfp-ov")?.remove(); opsFp = null; };
     window.opsFpSet = function (k, v, repintar) { if (!opsFp) return; opsFp[k] = v; if (repintar !== false) opsFpPintar(); };
     window.opsFpTec = function (tid) {
