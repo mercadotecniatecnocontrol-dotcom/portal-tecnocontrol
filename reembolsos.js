@@ -8,7 +8,7 @@
 //  · Espera a que no quede ningún comprobante "Por revisar", para no pagar un monto que cambie.
 //  · Si después se aceptan más facturas, el reembolso abierto se actualiza; si ya se depositó,
 //    se crea uno nuevo solo por la diferencia. Si ya no aplica, se rechaza solo.
-//  · Se guarda en ops_viaticos_extra (tipo "reembolso", auto = true), la misma tabla de viático extra,
+//  · Se guarda en ops_viaticos_extra (auto = true; concepto "Reembolso automático…"), la misma tabla de viático extra,
 //    así Pagos, Operaciones y la ficha del viático lo ven sin cambios. En Contabilidad queda como
 //    sobrante "Destinado a cuenta" y pasa a "Saldado" cuando Pagos lo deposita.
 //  · No aplica si Contabilidad marcó el sobrante como "No aplica" o "Saldado" a mano, o cerró la
@@ -128,7 +128,7 @@ async function sincronizar(s, comps, autos) {
     }
     const fila = { viatico_id: s.id, viatico_folio: s.folio || null, folio_servicio_id: s.folio_servicio || null, servicio_txt: s.destino || null, tecnico_nombre: quien, tecnico_correo: await correoDe(s),
       monto: k.falta, concepto: CONCEPTO, motivo: motivo(s, k), estatus: 'Autorizada', autorizo: 'Automático (portal)', autorizo_en: ahora,
-      respuesta: 'Se autoriza solo: Contabilidad aceptó facturas por más de lo depositado.', tipo: 'reembolso', auto: true };
+      respuesta: 'Se autoriza solo: Contabilidad aceptó facturas por más de lo depositado.', auto: true };
     const r = await c.from('ops_viaticos_extra').insert(fila).select('*').single();
     if (r.error) {
       if (r.error.code === '23505') return null; // otra persona lo creó al mismo tiempo
