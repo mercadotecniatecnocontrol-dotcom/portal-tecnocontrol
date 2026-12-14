@@ -1426,6 +1426,7 @@ async function cargarPagos(){ tecnicos(); const p=contPagos(); if(!p) return; p.
       c.from('ops_solicitudes_viaticos').select(COLS).eq('estatus','Pagada').gte('entregado_en',desde).order('entregado_en',{ascending:false}).limit(400),
       c.from('ops_viaticos_extra').select('*').order('creado_en',{ascending:false}).limit(200) ]);
     if(a.error) throw a.error; P.pend=a.data||[]; P.pagados=b.data||[]; P.extra=x.data||[]; pintarPagos(); cargarFlotilla();
+    if(window.tcReembolsosSincronizar) window.tcReembolsosSincronizar();
     puedeEditarPagos().then(v=>{ if(v!==P.ed){ P.ed=v; pintarPagos(); } }); }
   catch(e){ p.innerHTML='<div class="vp2"><div class="vp2-empty" style="color:#b91c1c">No se pudieron cargar los viáticos: '+esc(e.message||e)+'</div></div>'; } }
 // ── Flotilla: solicitudes de vehículos que esperan pago (mismos datos y botones que la bandeja anterior) ──
@@ -1459,7 +1460,7 @@ function filaViatico(s,e,derecha,fn){ const t=s.tarifas||{}; const mismo=s.fecha
     derecha+'<div><button class="vp2-note" onclick="event.stopPropagation();'+fn+'">'+IC.nota+' Ver todo</button></div></div>'; }
 function pintarPagos(){ const p=contPagos(); if(!p) return; const H=hoy(), q=norm(P.q);
   const E=s=>estPagos(s), tot=a=>a.reduce((x,s)=>x+depositoDe(s),0);
-  const atras=P.pend.filter(s=>E(s).k==='atrasado'||E(s).k==='hoy'), sem=P.pend.filter(s=>E(s).k==='semana'), extraAut=P.extra.filter(x=>x.estatus==='Autorizada'), extraPend=P.extra.filter(x=>x.estatus==='Pendiente');
+  const atras=P.pend.filter(s=>E(s).k==='atrasado'||E(s).k==='hoy'), sem=P.pend.filter(s=>E(s).k==='semana'), extraAut=P.extra.filter(x=>x.estatus==='Autorizada'&&!x.auto), extraPend=P.extra.filter(x=>x.estatus==='Pendiente');
   const pagMes=P.pagados.filter(s=>String(s.entregado_en||'').slice(0,7)===P.mes);
   const empresas=[...new Set(P.pend.concat(P.pagados).map(s=>s.empresa_entrega).filter(Boolean))].sort();
   const pasa=s=>(!P.empresa||s.empresa_entrega===P.empresa)&&(!q||norm([s.folio,s.integrantes,s.destino,s.cliente,s.solicitante_nombre,s.empresa_entrega,s.referencia_pago,(s.tarifas||{}).servicioTexto].join(' ')).includes(q));
@@ -1471,13 +1472,16 @@ function pintarPagos(){ const p=contPagos(); if(!p) return; const H=hoy(), q=nor
       (l.length?l.map(s=>filaViatico(s,E(s),'<div><div class="vp2-k">A depositar</div><div class="vp2-saldo" style="color:'+(E(s).k==='atrasado'?'#dc2626':'#111827')+'"><i style="background:'+E(s).c+'"></i>'+din(depositoDe(s))+'</div></div>','window.__vp2Detalle('+s.id+',\'pagos\')')).join('')
         :'<div class="vp2-empty">No hay viáticos por depositar con estos filtros.</div>');
   } else if(P.tab==='extra'){
-    const l=P.extra.filter(x=>x.estatus==='Autorizada'||x.estatus==='Pendiente'||String(x.creado_en).slice(0,7)===P.mes);
+    const l=P.extra.filter(x=>!x.auto&&(x.estatus==='Autorizada'||x.estatus==='Pendiente'||String(x.creado_en).slice(0,7)===P.mes)); // 14-dic-2026: los reembolsos automáticos van en su propia sección
     cuerpo=l.length?l.map(x=>{ const e=x.estatus==='Pendiente'?{t:'Esperando autorización',c:'#c2410c',bg:'#ffedd5'}:x.estatus==='Autorizada'?{t:'Autorizado · por depositar',c:'#1d4ed8',bg:'#dbeafe'}:x.estatus==='Pagada'?{t:'Depositado',c:'#15803d',bg:'#dcfce7'}:{t:x.estatus,c:'#6b7280',bg:'#f3f4f6'};
       return '<div class="vp2-row" style="grid-template-columns:minmax(200px,1.4fr) 190px minmax(200px,1.5fr) 140px 150px" onclick="'+(x.viatico_id?'window.__vp2Detalle('+x.viatico_id+',\'pagos\')':'')+'"><div><div class="vp2-name">'+esc(x.tecnico_nombre||'')+'</div><div class="vp2-meta"><span>'+esc(x.viatico_folio||'')+'</span><span>'+fh(x.creado_en)+'</span></div></div>'+
         '<div>'+pill(e.t,e.c,e.bg)+'</div><div><div class="vp2-k">'+esc(x.concepto||'')+'</div><div class="vp2-v">'+esc(x.motivo||'')+'</div>'+(x.autorizo?'<div style="font-size:11px;color:#9ca3af">Autorizó '+esc(x.autorizo)+'</div>':'')+'</div>'+
         '<div><div class="vp2-k">Monto</div><div class="vp2-saldo" style="color:#c2410c">'+din(x.monto)+'</div></div>'+
         '<div>'+btnsExtra(x)+(x.estatus==='Autorizada'?'<button class="vp2-btn pri" onclick="event.stopPropagation();window.__vp2ExtraPagar('+x.id+')">Ya se depositó</button>':x.referencia_pago?'<span style="font-size:11.5px;color:#6b7280">Ref. '+esc(x.referencia_pago)+'</span>':'')+(P.ed?'<button class="vp2-btn" title="Corregir monto, estado o referencia" style="height:30px;font-size:11.5px;margin-top:4px;border-color:#7c3aed;color:#7c3aed" onclick="event.stopPropagation();window.__vp2ExtraEditar('+x.id+')">Editar</button>':'')+'</div></div>'; }).join('')
       :'<div class="vp2-empty">No hay viático extra pendiente.</div>';
+  } else if(P.tab==='reembolsos'){ // 14-dic-2026: módulo reembolsos.js (reembolsos automáticos de viáticos)
+    cuerpo='<div id="rb-box">'+(window.tcReembolsosHTML?window.tcReembolsosHTML():'<div class="vp2-empty">Cargando reembolsos…</div>')+'</div>';
+    setTimeout(()=>{ if(window.tcReembolsosAbrir) window.tcReembolsosAbrir(); },0);
   } else if(P.tab==='flotilla'){
     const l=(P.fl||[]).filter(s=>!q||norm([s.vehiculoEco,s.tipo,s.vehiculo,flTaller(s),s.creadoPorNombre,s.facturaNum].join(' ')).includes(q));
     const pag=(window.__pflPagados||[]).filter(s=>!q||norm([s.vehiculoEco,s.tipo,s.folio,flTaller(s)].join(' ')).includes(q));
@@ -1509,6 +1513,7 @@ function pintarPagos(){ const p=contPagos(); if(!p) return; const H=hoy(), q=nor
   cssConta();
   const PSECC=[['lista','Por depositar',P.pend.length,'M2 6h20v12H2zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z','Viáticos aprobados que falta depositar. Haz clic en cualquiera para ver toda su información.'],
     ['extra','Viático extra',extraAut.length+extraPend.length,'M13 2L3 14h9l-1 8 10-12h-9z','Dinero adicional que se pidió durante el viaje: espera autorización o ya está listo para depositar.'],
+    ['reembolsos','Reembolsos',(window.tcReembolsosPendientes?window.tcReembolsosPendientes():0),'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v10M14.5 9.5H11a1.5 1.5 0 0 0 0 3h2a1.5 1.5 0 0 1 0 3H9.5','Lo que la empresa le debe a un técnico porque pagó de su bolsa y comprobó más de lo que se le depositó. El portal lo calcula y autoriza solo cuando Contabilidad acepta sus facturas.'],
     ['flotilla','Flotilla',(P.fl||[]).length,'M1 3h15v13H1zM16 8h4l3 3v5h-7zM5.5 21a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM18.5 21a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z','Servicios de vehículos que Flotilla mandó a pagar, con su fecha programada.'],
     ['pagados','Pagados',pagMes.length,'M20 6L9 17l-5-5','Lo que ya se depositó en el mes elegido.'],
     ['cal','Calendario',null,'M3 4h18v18H3zM16 2v4M8 2v4M3 10h18','Todo lo que hay que pagar, acomodado por día.'],
@@ -1522,12 +1527,12 @@ function pintarPagos(){ const p=contPagos(); if(!p) return; const H=hoy(), q=nor
       (P.fl?card({ico:IC.ruta.replace(/20/g,'18'),warn:(P.fl.filter(s=>['vencida','hoy'].includes(flEstado(s).k)).length?'Flotilla: vencidas o de hoy':''),wc:'#dc2626',num:din(P.fl.reduce((a,s)=>a+flMonto(s),0)),lbl:P.fl.length+' pago(s) de Flotilla',fn:"window.__vp2P('tab','flotilla')"}):'')+
       card({ico:IC.ok,num:din(pagMes.reduce((a,s)=>a+(Number(s.monto_entregado)||0),0)),nc:'#15803d',lbl:pagMes.length+' pagado(s) en '+MES(P.mes),fn:"window.__vp2P('tab','pagados')"})+
     '</div>';
-  const barra=(P.tab==='cal'||P.tab==='cruce')?'':'<div class="vp2-bar"><span class="vp2-ib">'+IC.buscar+'</span><input id="vp2-pq" class="vp2-in" style="min-width:260px" placeholder="Buscar folio, técnico, destino, cliente…" value="'+esc(P.q)+'" oninput="window.__vp2P(\'q\',this.value)">'+
+  const barra=(P.tab==='cal'||P.tab==='cruce'||P.tab==='reembolsos')?'':'<div class="vp2-bar"><span class="vp2-ib">'+IC.buscar+'</span><input id="vp2-pq" class="vp2-in" style="min-width:260px" placeholder="Buscar folio, técnico, destino, cliente…" value="'+esc(P.q)+'" oninput="window.__vp2P(\'q\',this.value)">'+
       '<div class="vp2-mes"><button onclick="window.__vp2P(\'mes\',-1)">‹</button><span>'+IC.cal+MES(P.mes)+'</span><button onclick="window.__vp2P(\'mes\',1)">›</button></div>'+
       '<select class="vp2-in" onchange="window.__vp2P(\'empresa\',this.value)"><option value="">Todas las empresas</option>'+empresas.map(e=>'<option '+(P.empresa===e?'selected':'')+'>'+esc(e)+'</option>').join('')+'</select>'+
       '<span style="margin-left:auto"></span><button class="vp2-btn" onclick="window.__vp2Recargar(\'p\')">↻ Actualizar</button><button class="vp2-btn" onclick="window.__vp2ExportP()">'+IC.exp+' Exportar a Excel</button><button class="vp2-btn" title="Hoja con todo el resumen del mes lista para imprimir o guardar en PDF" style="border-color:#1D2E73;color:#1D2E73" onclick="window.__vp2ResumenPDF()">'+svgP('M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z')+' Imprimir PDF</button></div>';
   p.innerHTML='<div class="vp2c pg"><nav class="vp2c-nav"><div class="marca">'+svgP('M2 6h20v12H2zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z')+'Pagos</div><div class="grp">Trabajo diario</div>'+
-    PSECC.slice(0,5).map(navBtn).join('')+'<div class="grp">Conciliación</div>'+PSECC.slice(5).map(navBtn).join('')+
+    PSECC.slice(0,6).map(navBtn).join('')+'<div class="grp">Conciliación</div>'+PSECC.slice(6).map(navBtn).join('')+
     '<div class="pie">Aquí se depositan viáticos y pagos de Flotilla. Contabilidad recibe cada depósito con su evidencia.</div></nav>'+
     '<div class="vp2c-main vp2" style="margin:0;border-radius:0"><div class="vp2-hd"><div><div class="vp2-t">'+esc(sel[1])+'</div><div class="vp2-s">'+esc(sel[4])+'</div></div></div>'+
     (P.tab==='cruce'?'':tarjetas)+barra+cuerpo+'</div></div>';
@@ -1676,7 +1681,8 @@ window.__vp2ExtraPagar=async function(id){ const x=P.extra.find(v=>v.id===id); i
   const ref=prompt('Depósito de '+din(x.monto)+' a '+x.tecnico_nombre+'. Referencia o número de operación (opcional):',''); if(ref===null) return;
   try{ const c=await sb(), u=yo(); const r=await c.from('ops_viaticos_extra').update({estatus:'Pagada',pagado_por:u.nombre,pagado_en:new Date().toISOString(),referencia_pago:ref.trim()||null}).eq('id',id).eq('estatus','Autorizada').select('id');
     if(r.error) throw r.error; if(!(r.data||[]).length) throw new Error('Ya no está autorizada (alguien lo cambió). Actualiza.');
-    if(x.tecnico_correo) avisoApp(x.tecnico_correo,'viatico_extra_pagado','Ya te depositaron '+din(x.monto)+' de viático extra ('+x.concepto+'). Recuerda comprobarlo con fotos o PDF de la factura.',{id:x.viatico_id||id,folio:x.viatico_folio});
+    if(x.tecnico_correo) avisoApp(x.tecnico_correo,'viatico_extra_pagado',x.auto?'Ya te depositaron '+din(x.monto)+' de reembolso de tus viáticos '+(x.viatico_folio||'')+' (lo que pagaste de tu bolsa).':'Ya te depositaron '+din(x.monto)+' de viático extra ('+x.concepto+'). Recuerda comprobarlo con fotos o PDF de la factura.',{id:x.viatico_id||id,folio:x.viatico_folio});
+    if(x.auto&&window.tcReembolsoRevisar) window.tcReembolsoRevisar(x.viatico_id);
     x.estatus='Pagada'; x.referencia_pago=ref.trim()||null; pintarPagos(); toast('Viático extra marcado como depositado.'); }catch(e){ alert('No se pudo guardar: '+(e.message||e)); } };
 
 
@@ -1787,7 +1793,7 @@ async function cargarConta(){ tecnicos(); const p=contConta(); if(!p) return; p.
   try{ const c=await sb(); const r=await c.from('ops_solicitudes_viaticos').select(COLS).eq('estatus','Pagada').order('entregado_en',{ascending:false}).limit(500);
     if(r.error) throw r.error; C.lista=r.data||[]; Object.keys(COMPS).forEach(k=>delete COMPS[k]);
     if(C.lista.length){ const k=await c.from('ops_viaticos_comprobantes').select('*').in('viatico_id',C.lista.map(s=>s.id)).order('creado_en',{ascending:true}); (k.data||[]).forEach(x=>{ (COMPS[x.viatico_id]=COMPS[x.viatico_id]||[]).push(x); }); }
-    pintarConta(); if(C.concil===null) cargarConcil(); }
+    pintarConta(); if(C.concil===null) cargarConcil(); if(window.tcReembolsosSincronizar) window.tcReembolsosSincronizar(); }
   catch(e){ p.innerHTML='<div class="vp2"><div class="vp2-empty" style="color:#b91c1c">No se pudieron cargar los viáticos: '+esc(e.message||e)+'</div></div>'; } }
 // ── Interfaz de Contabilidad (29-oct-2026): menú lateral + secciones, preparada para Aspel, CONTPAQi y bancos ──
 const C_SECC=[['inicio','Inicio','M3 12l9-9 9 9M5 10v10h14V10'],['viaticos','Viáticos','M2 6h20v12H2zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z'],['calendario','Calendario','M3 4h18v18H3zM16 2v4M8 2v4M3 10h18'],['sobrantes','Sobrantes','M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6'],['seguimiento','Seguimiento general','M3 3v18h18M7 14l4-4 4 4 5-5'],['bancos','Bancos · conciliación','M3 10h18M5 10v8M9 10v8M15 10v8M19 10v8M2 21h20M12 3l9 5H3z'],['cruce','Cargos vs abonos','M7 4v16M4 17l3 3 3-3M17 20V4M14 7l3-3 3 3'],['polizas','Aspel / CONTPAQi','M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h8']];
@@ -2110,6 +2116,7 @@ window.__vp2GuardarUrgente=async function(id){ const s=C.lista.find(x=>x.id===id
     const r=await c.from('ops_viaticos_comprobantes').insert(fila).select().single(); if(r.error) throw r.error;
     (COMPS[s.id]=COMPS[s.id]||[]).push(r.data);
     if(s.responsable_email) avisoApp(s.responsable_email,'viat_tec_conta_captura','Contabilidad capturó por ti un comprobante de '+din(total)+' ('+CATS[cat]+') en tus viáticos '+s.folio+'.',s);
+    if(window.tcReembolsoRevisar) window.tcReembolsoRevisar(s.id);
     toast('Comprobante guardado y aceptado.'); await window.__vp2Detalle(s.id,'conta'); pintarConta();
   }catch(e){ err.textContent='No se pudo guardar: '+(e.message||e); btn.disabled=false; btn.textContent='Guardar comprobante'; } };
 
@@ -2119,6 +2126,7 @@ window.__vp2Revisar=async function(compId,viaId,est){ let mot=null; if(est==='Re
   try{ const c=await sb(), u=yo(); const r=await c.from('ops_viaticos_comprobantes').update({estatus:est,motivo_rechazo:mot,revisado_por:u.nombre||u.correo,revisado_en:new Date().toISOString()}).eq('id',compId); if(r.error) throw r.error;
     const x=(COMPS[viaId]||[]).find(k=>k.id===compId); const s=C.lista.find(k=>k.id===viaId);
     if(est==='Rechazado'&&x&&x.tecnico_email) avisoApp(x.tecnico_email,'viat_tec_rechazado','Contabilidad rechazó tu comprobante de '+din(x.total)+' en '+(s?s.folio:'tus viáticos')+': '+mot+'. Sube otro.',s||{id:viaId});
+    if(window.tcReembolsoRevisar) window.tcReembolsoRevisar(viaId);
     await window.__vp2Detalle(viaId,'conta'); pintarConta(); }catch(e){ alert('No se pudo guardar: '+(e.message||e)); } };
 window.__vp2Recordar=async function(id){ const s=C.lista.find(x=>x.id===id); if(!s) return; const e=estConta(s);
   const ok=await avisoApp(s.responsable_email,'viat_tec_recordatorio','Contabilidad: te falta comprobar '+din(e.falta)+' de tus viáticos '+s.folio+' (límite '+fc(s.fecha_limite_comprobacion)+'). Sube fotos o PDF de tus facturas en la app → Comprobar viáticos.',s);
@@ -2344,7 +2352,7 @@ const EST_SOB=['Por destinar','Destinado a cuenta','Saldado','No aplica'];
 const CAMPOS_COMP=[['tipo','Tipo'],['categoria','Concepto'],['total','Total'],['fecha_comprobante','Fecha'],['emisor_nombre','Emisor'],['emisor_rfc','RFC'],['concepto','Descripción'],['forma_pago','Forma de pago'],['uuid','UUID'],['estatus','Estatus'],['motivo_rechazo','Motivo de rechazo']];
 const dsd=d=>d==='ops'?'ops':'conta';
 function sobranteDe(s,comps){ const dep=s.monto_entregado!=null?Number(s.monto_entregado):depositoDe(s); const acept=(comps||[]).filter(x=>x.estatus==='Aceptado').reduce((a,x)=>a+(Number(x.total)||0),0); return {dep:r2(dep),acept:r2(acept),exc:r2(acept-dep)}; }
-async function trasCambio(viaId,desde){ modal('');
+async function trasCambio(viaId,desde){ modal(''); if(window.tcReembolsoRevisar) window.tcReembolsoRevisar(viaId);
   if(desde==='ops'){ if(typeof window.opsViaRefrescarComp==='function') await window.opsViaRefrescarComp(viaId); return; }
   if(document.getElementById('vp-conta')) await cargarConta(); await window.__vp2Detalle(viaId,'conta'); }
 async function tarifasMerge(viaId,fn){ const c=await sb(); const r=await c.from('ops_solicitudes_viaticos').select('tarifas').eq('id',viaId).single(); if(r.error) throw r.error;
