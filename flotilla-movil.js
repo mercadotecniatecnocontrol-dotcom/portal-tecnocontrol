@@ -9784,6 +9784,7 @@ function fmvRenderLista(body){
         '<div style="background:#F0FDF4;border-radius:9px;padding:7px"><div style="font-size:9.5px;color:#15803D;font-weight:700">COMPROBADO</div><div style="font-size:13px;font-weight:900;color:#15803D">'+fmvDin(E.acept+E.rev)+'</div></div>'+
         '<div style="background:'+(E.falta>0.5?'#FEF2F2':'#F8FAFD')+';border-radius:9px;padding:7px"><div style="font-size:9.5px;color:#B91C1C;font-weight:700">FALTA</div><div style="font-size:13px;font-weight:900;color:'+(E.falta>0.5?'#B91C1C':'#64748B')+'">'+fmvDin(E.falta)+'</div></div>'+
       '</div>'+
+      fmvDesglose(s,false)+
       '<div style="height:7px;background:#F1F5F9;border-radius:9px;overflow:hidden;display:flex"><div style="width:'+pct+'%;background:#15803D"></div><div style="width:'+pctR+'%;background:#A78BFA"></div></div>'+
       '<div style="font-size:10.5px;color:#64748B;margin:5px 0 4px">'+lim+(E.rev?' · '+fmvDin(E.rev)+' en revisión':'')+'</div>'+
       fmvLoQueFalta(s,E)+
@@ -9795,7 +9796,7 @@ function fmvRenderLista(body){
   body.innerHTML=
     '<div style="font-size:12px;color:#475569;line-height:1.45;margin-bottom:12px">Comprueba cada gasto subiendo <b>fotos o PDF de la factura</b> (o del ticket, si no hubo factura). Que se lean bien el total, la fecha y el negocio.</div>'+
     (act.length?act.map(card).join(''):'<div style="text-align:center;color:#94A3B8;font-size:13px;padding:18px 10px;background:#fff;border-radius:12px;margin-bottom:12px">No tienes viáticos pendientes de comprobar.</div>')+
-    (tram.length?'<div style="font-size:12px;font-weight:800;color:#64748B;margin:14px 0 6px">EN TRÁMITE (aún no se registra la entrega)</div>'+tram.map(function(s){return '<div style="background:#fff;border:1px solid #E2E8F0;border-radius:12px;padding:10px 12px;margin-bottom:8px;font-size:12px"><b style="color:#1D2E73">'+esc(s.folio)+'</b> · '+esc(s.destino||'')+' · '+(s.deposito!=null?'<b style="color:#15803D">te depositan '+fmvDin(s.deposito)+'</b>':'<span style="color:#64748B">monto por confirmar</span>')+' <span style="float:right">'+fmvChip(s.estatus==='Aprobada'?'En trámite':s.estatus)+'</span></div>';}).join(''):'')+
+    (tram.length?'<div style="font-size:12px;font-weight:800;color:#64748B;margin:14px 0 6px">EN TRÁMITE (aún no se registra la entrega)</div>'+tram.map(function(s){return '<div style="background:#fff;border:1px solid #E2E8F0;border-radius:12px;padding:10px 12px;margin-bottom:8px;font-size:12px"><b style="color:#1D2E73">'+esc(s.folio)+'</b> · '+esc(s.destino||'')+' · '+(s.deposito!=null?'<b style="color:#15803D">te depositan '+fmvDin(s.deposito)+'</b>':'<span style="color:#64748B">monto por confirmar</span>')+' <span style="float:right">'+fmvChip(s.estatus==='Aprobada'?'En trámite':s.estatus)+'</span>'+fmvDesglose(s,true)+'</div>';}).join(''):'')+
     (cerr.length?'<div style="font-size:12px;font-weight:800;color:#64748B;margin:14px 0 6px">CERRADOS RECIENTES</div>'+cerr.map(function(s){return '<div style="background:#fff;border:1px solid #E2E8F0;border-radius:12px;padding:10px 12px;margin-bottom:8px;font-size:12px"><b style="color:#1D2E73">'+esc(s.folio)+'</b> · '+esc((s.cierre&&s.cierre.resultadoTxt)||'Cerrado')+'</div>';}).join(''):'')+
     '<button onclick="fmvRecargar()" style="width:100%;margin-top:6px;padding:10px;background:#fff;border:1.5px solid #CBD5E1;border-radius:10px;font-family:inherit;font-size:12px;font-weight:700;color:#475569;cursor:pointer">Actualizar</button>';
 }
@@ -9836,6 +9837,31 @@ window.fmvExtraEnviar=async function(id){
 };
 window.fmvRecargar=function(){fmViaCargar().then(function(){renderFlotViaticos();});};
 
+// Desglose del viaje para el técnico: cuánto es de cada concepto y qué porcentaje del viaje representa (14-dic-2026, pedido por Contabilidad).
+function fmvDesglose(s,abierto){
+  const t=s.tarifas||{}, total=fmvNum(s.total), dep=s.deposito!=null?fmvNum(s.deposito):total;
+  const pct=function(m){return total>0?Math.round(fmvNum(m)/total*100):0;};
+  const det={
+    alimentos:[s.desayunos?s.desayunos+' desayuno(s)':'',s.comidas?s.comidas+' comida(s)':'',s.cenas?s.cenas+' cena(s)':''].filter(Boolean).join(', '),
+    hospedaje:t.noches?t.noches+' noche(s)':'',
+    gasolina:s.km_sencillo?s.km_sencillo+' km sencillo'+(s.rendimiento?' · '+s.rendimiento+' km/L':'')+(s.precio_litro?' · '+fmvDin(s.precio_litro)+'/L':''):'',
+    casetas:'', otros:''};
+  const conceptos=[['alimentos','Alimentos'],['hospedaje','Hospedaje'],['gasolina','Gasolina'],['casetas','Casetas'],['otros','Otros']].filter(function(c){return fmvNum(s[c[0]])>0;});
+  if(!conceptos.length||total<=0) return '';
+  const noDep=Math.max(0,total-dep);
+  const filas=conceptos.map(function(c){ const m=fmvNum(s[c[0]]), p=pct(m);
+    return '<div style="padding:5px 0;border-top:1px solid #F1F5F9">'+
+      '<div style="display:flex;justify-content:space-between;gap:8px;font-size:12px"><span style="font-weight:700;color:#0A1628">'+c[1]+(det[c[0]]?' <span style="font-weight:500;color:#94A3B8;font-size:10.5px">· '+esc(det[c[0]])+'</span>':'')+'</span>'+
+      '<span style="white-space:nowrap"><b style="color:#0A1628">'+fmvDin(m)+'</b> <span style="color:#1D2E73;font-weight:800;font-size:11px">'+p+'%</span></span></div>'+
+      '<div style="height:5px;background:#F1F5F9;border-radius:9px;overflow:hidden;margin-top:3px"><div style="width:'+p+'%;height:100%;background:#1D2E73"></div></div></div>'; }).join('');
+  return '<details'+(abierto?' open':'')+' style="background:#F8FAFD;border-radius:10px;padding:8px 10px;margin:8px 0">'+
+    '<summary style="font-size:11px;font-weight:800;color:#1D2E73;cursor:pointer">DESGLOSE DEL VIAJE (de dónde sale lo que te depositan)</summary>'+
+    '<div style="margin-top:6px">'+filas+
+      '<div style="display:flex;justify-content:space-between;font-size:12px;padding:6px 0 2px;border-top:1.5px solid #E2E8F0;margin-top:2px"><b>Costo total del viaje</b><b>'+fmvDin(total)+' <span style="font-size:11px;color:#1D2E73">100%</span></b></div>'+
+      '<div style="display:flex;justify-content:space-between;font-size:12.5px;padding:2px 0;color:#15803D"><b>A depositar al técnico</b><b>'+fmvDin(dep)+' <span style="font-size:11px">'+pct(dep)+'%</span></b></div>'+
+      (noDep>0.5?'<div style="display:flex;justify-content:space-between;font-size:11.5px;padding:2px 0;color:#9A3412"><span>No se te deposita (lo paga la empresa directo, ej. casetas o hotel)</span><b style="white-space:nowrap">'+fmvDin(noDep)+' <span style="font-size:11px">'+pct(noDep)+'%</span></b></div>':'')+
+    '</div></details>';
+}
 // Lista de palomitas: qué te falta por cada concepto que te depositaron (7-dic-2026).
 function fmvLoQueFalta(s,E){ if(s.cierre) return '';
   const comp=function(cats){ return E.comps.filter(function(c){return c.estatus!=='Rechazado'&&cats.indexOf(c.categoria)>=0;}).reduce(function(a,c){return a+fmvNum(c.total);},0); };
