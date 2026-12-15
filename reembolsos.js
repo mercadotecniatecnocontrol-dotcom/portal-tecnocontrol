@@ -269,16 +269,17 @@ function html() {
       '<div><span class="vp2-pill" style="color:' + f.est.c + ';background:' + f.est.bg + '"><i></i>' + esc(f.est.t) + '</span>' + (f.x && f.x.pagado_en ? '<div style="font-size:11px;color:#9ca3af;margin-top:3px">' + fh(f.x.pagado_en) + '</div>' : f.key === 'espera' ? '<div style="font-size:11px;color:#9ca3af;margin-top:3px">' + f.k.porRevisar + ' factura(s) por revisar en Contabilidad</div>' : '') + '</div>' +
       '<div><div class="vp2-k">Depositado ' + din(f.k.dep) + ' · aceptado ' + din(f.k.acept) + '</div><div class="vp2-v" style="font-size:12px">' + esc(cat || 'Sin facturas aceptadas') + '</div></div>' +
       '<div><div class="vp2-k">' + (f.key === 'espera' ? 'Estimado' : 'Reembolso') + '</div><div class="vp2-saldo" style="color:' + f.est.c + '">' + din(f.monto) + '</div></div>' +
-      '<div>' + (f.key === 'pordepositar' ? '<button class="vp2-btn pri" title="Marca el reembolso como depositado y avisa al técnico" onclick="event.stopPropagation();window.__rbPagar(' + f.x.id + ')">Ya se depositó</button>' : f.x && f.x.referencia_pago ? '<span style="font-size:11.5px;color:#6b7280">Ref. ' + esc(f.x.referencia_pago) + '</span>' : '') +
+      '<div>' + (f.key === 'pordepositar' ? (R.soloVer ? '<span style="font-size:11.5px;color:#1d4ed8">Pagos lo deposita</span>' : '<button class="vp2-btn pri" title="Marca el reembolso como depositado y avisa al técnico" onclick="event.stopPropagation();window.__rbPagar(' + f.x.id + ')">Ya se depositó</button>') : f.x && f.x.referencia_pago ? '<span style="font-size:11.5px;color:#6b7280">Ref. ' + esc(f.x.referencia_pago) + '</span>' : '') +
       '<button class="vp2-note" title="Ver el viático y sus facturas" style="margin-top:4px" onclick="event.stopPropagation();window.__vp2Detalle&&window.__vp2Detalle(' + f.s.id + ',\'pagos\')">' + svg(IC.ver) + ' Ver viático</button></div></div>';
   }).join('');
   if (l.length > R.n) h += '<div style="text-align:center;margin-top:10px"><button class="vp2-btn" onclick="window.__rbSet(\'n\',' + (R.n + POR_PAG) + ')">Ver más (' + (l.length - R.n) + ')</button></div>';
   return h;
 }
 function pintar() {
-  const box = document.getElementById('rb-box'); if (box) box.innerHTML = html();
-  // Número en el menú de Pagos
-  document.querySelectorAll('#vp-pagos .vp2c-nav button[title="Reembolsos"]').forEach(b => {
+  // Pagos usa #rb-box; Contabilidad usa .rb-box con data-solover="1" (solo consulta, sin "Ya se depositó"). 15-dic-2026
+  document.querySelectorAll('#rb-box, .rb-box').forEach(box => { R.soloVer = box.getAttribute('data-solover') === '1'; box.innerHTML = html(); }); R.soloVer = false;
+  // Número en el menú de Pagos y de Contabilidad
+  document.querySelectorAll('.vp2c-nav button[title="Reembolsos"]').forEach(b => {
     const n = window.tcReembolsosPendientes(); let x = b.querySelector('b');
     if (n) { if (!x) { x = document.createElement('b'); b.appendChild(x); } x.textContent = n; } else if (x) x.remove(); });
 }
