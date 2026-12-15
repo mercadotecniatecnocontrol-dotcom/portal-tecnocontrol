@@ -15,7 +15,7 @@
      azul de solicitudes).
    · Qué cuenta: documentos de ops_folios con entradaPor = "correo-iconn"
      de las últimas 12 horas que sigan sin programar ni resolver.
-   · Cada folio se avisa una sola vez por navegador.
+   · Cada folio se avisa una sola vez por navegador (la primera vez, los pendientes de las últimas 2 h).
    · Prueba: en la consola escribe  opsAlertaFolioProbar()
    ════════════════════════════════════════════════════════════════════ */
 (function () {
@@ -25,6 +25,7 @@
   var ROLES_QUE_RECIBEN = ['administrador', 'coordinador'];
   var LS_VISTOS = 'tc_ops_alerta_folios_vistos_v1';
   var VENTANA_MS = 12 * 3600000;
+  var PRIMERA_VEZ_MS = 2 * 3600000; // al cargar por primera vez en un navegador, avisa los folios pendientes de las últimas 2 h
   var CADA_MS = 30000;
   var OLIVINA = '#9BBA74';
   var OLIVA_OSCURO = '#556B2F';
@@ -300,9 +301,10 @@
         .eq('datos->>entradaPor', 'correo-iconn').gte('creado_en', desde).order('creado_en', { ascending: true }).limit(200);
     }).then(function (r) {
       if (!r || r.error) return;
-      var lista = (r.data || []).map(function (d) { var x = Object.assign({}, d.datos); x.id = d.doc_id; return x; });
-      if (vistos === null) { // primera vez en este navegador: no avisar lo que ya existía
-        vistos = new Set(lista.map(function (f) { return f.id; })); guardarVistos(); return;
+      var lista = (r.data || []).map(function (d) { var x = Object.assign({}, d.datos); x.id = d.doc_id; x._creado = d.creado_en; return x; });
+      if (vistos === null) { // primera vez en este navegador: avisar solo los pendientes de las últimas 2 h; lo más viejo se da por visto
+        var corte = Date.now() - PRIMERA_VEZ_MS;
+        vistos = new Set(lista.filter(function (f) { return !(new Date(f._creado).getTime() >= corte && pendiente(f)); }).map(function (f) { return f.id; }));
       }
       var nuevos = lista.filter(function (f) { return !vistos.has(f.id) && pendiente(f); });
       lista.forEach(function (f) { vistos.add(f.id); });
