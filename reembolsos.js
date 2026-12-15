@@ -69,15 +69,20 @@ function calcular(s, comps, autos) {
   const mias = (autos || []).filter(x => x.viatico_id === s.id);
   const pagado = r2(mias.filter(x => x.estatus === 'Pagada').reduce((a, x) => a + (Number(x.monto) || 0), 0));
   const abierto = mias.find(x => x.estatus === 'Autorizada') || null;
-  const exc = r2(acept - dep), falta = r2(exc - pagado);
+  // Tope autorizado por Contabilidad al cerrar (15-dic-2026): "Se reembolsa un monto autorizado".
+  // Si el excedente es mayor (ej. comidas de más que no aplican), solo se reembolsa el tope.
+  const tope = (s.cierre && s.cierre.resultado === 'reembolso_parcial') ? r2(s.cierre.monto) : null;
+  const excReal = r2(acept - dep);
+  const exc = (tope !== null && tope < excReal) ? tope : excReal, falta = r2(exc - pagado);
   const so = (s.tarifas || {}).sobrante || null;
   const bloq = (so && !so.auto && ['No aplica', 'Saldado'].includes(so.estatus)) || (s.cierre && s.cierre.resultado === 'sin_reembolso');
   const porCat = {}; ok.forEach(x => { const k = CATS[x.categoria] || 'Otros'; porCat[k] = r2((porCat[k] || 0) + (Number(x.total) || 0)); });
-  return { dep, acept, exc, pagado, falta, porRevisar, abierto, mias, so, bloq, porCat };
+  return { dep, acept, exc, excReal, tope, pagado, falta, porRevisar, abierto, mias, so, bloq, porCat };
 }
 function motivo(s, k) {
   return 'Depositado ' + din(k.dep) + ' · comprobado y aceptado ' + din(k.acept) + (k.pagado > 0 ? ' · ya reembolsado ' + din(k.pagado) : '') + '.\n' +
     'Aceptado por concepto: ' + Object.keys(k.porCat).sort((a, b) => a.localeCompare(b, 'es')).map(c => c + ' ' + din(k.porCat[c])).join(', ') + '.\n' +
+    (k.tope !== null && k.tope !== undefined && k.tope < k.excReal ? 'Excedente total ' + din(k.excReal) + '; Contabilidad autorizó reembolsar solo ' + din(k.tope) + (s.cierre && s.cierre.nota ? ' (' + s.cierre.nota + ')' : '') + '.\n' : '') +
     'Lo calculó el portal al aceptar Contabilidad las facturas.';
 }
 
