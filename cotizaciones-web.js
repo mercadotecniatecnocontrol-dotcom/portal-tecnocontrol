@@ -469,7 +469,11 @@
       (eq.length ? eq.map(function (s) {
         return '<div class="cw-card" style="padding:12px 14px"><div class="cw-t">' + esc(s.nombre) + ' <span class="cw-s">· ' + esc(s.correo) + ' · ' + (s.rol === 'admin' ? 'Administrador' : 'Vendedor') + (s.whatsapp ? ' · WhatsApp ' + esc(s.whatsapp.slice(2)) : '') + '</span></div>' +
           '<div style="margin-top:8px">' + sw(s, 'recibe_portal', 'Aviso en portal') + sw(s, 'recibe_correo', 'Correo') + sw(s, 'recibe_whatsapp', 'WhatsApp') + sw(s, 'activo', 'Activo') + '</div>' +
-          '<div style="margin-top:8px;max-width:360px"><label style="font-size:12px;font-weight:700;color:' + C.gris + '">Nombre en la cartera de Ventas</label><select class="cw-in" data-cartera="' + esc(s.correo) + '" title="Debe coincidir con “Vendedor asignado” de sus clientes">' + opcionesCartera(s.nombre_cartera || '') + '</select></div></div>';
+          '<div class="cw-f" style="margin-top:8px">' +
+          '<div><label style="font-size:12px;font-weight:700;color:' + C.gris + '">Nombre en la cartera de Ventas</label><select class="cw-in" data-cartera="' + esc(s.correo) + '" title="Debe coincidir con “Vendedor asignado” de sus clientes">' + opcionesCartera(s.nombre_cartera || '') + '</select></div>' +
+          '<div><label style="font-size:12px;font-weight:700;color:' + C.gris + '">WhatsApp (10 dígitos)</label><input class="cw-in" inputmode="numeric" maxlength="12" data-eq-wa="' + esc(s.correo) + '" value="' + esc(s.whatsapp ? s.whatsapp.slice(2) : '') + '" placeholder="6141234567"></div>' +
+          '<div><label style="font-size:12px;font-weight:700;color:' + C.gris + '">Rol</label><select class="cw-in" data-eq-rol="' + esc(s.correo) + '"' + (s.correo === yo() ? ' disabled title="No puedes quitarte tu propio rol de administrador"' : '') + '><option value="vendedor"' + (s.rol !== 'admin' ? ' selected' : '') + '>Vendedor</option><option value="admin"' + (s.rol === 'admin' ? ' selected' : '') + '>Administrador</option></select></div>' +
+          '</div><div class="cw-acc"><button class="cw-btn p" data-acc="editar-eq" data-correo="' + esc(s.correo) + '" title="Guardar WhatsApp y rol">' + ico('ok') + 'Guardar cambios</button></div></div>';
       }).join('') : '<div class="cw-empty">' + ico('vacio', 40) + '<p>Sin personas con esa búsqueda.</p></div>');
   }
 
@@ -526,6 +530,7 @@
           .then(function (ok) { if (ok) rpc('tienda_confirmar_pago', { p_id: idA }, 'Pago confirmado.'); });
       },
       'alta-eq': altaEquipo,
+      'editar-eq': function () { editarEquipo(t.getAttribute('data-correo'), t); },
       probar: function () { t.disabled = true; funcion({ accion: 'probar_avisos' }).then(function (r) { dialogo({ titulo: 'Resultado de la prueba', texto: Object.keys(r.resultados || {}).map(function (k) { return k + ': ' + r.resultados[k]; }).join('\n'), soloOk: true }); }).catch(function (er) { toast(errorLegible(er), true); }).then(function () { t.disabled = false; }); },
     };
     if (acciones[acc]) acciones[acc]();
@@ -604,6 +609,22 @@
       .then(function (r) { if (r.error) throw r.error; toast('Guardado.'); var s = E.datos.eq.find(function (x) { return x.correo === correo; }); if (s) s[campo] = inp.checked; })
       .catch(function (e) { inp.checked = !inp.checked; toast(errorLegible(e), true); });
   }
+  function editarEquipo(correo, btn) {
+    var s = E.datos.eq.find(function (x) { return x.correo === correo; }); if (!s) return;
+    var q = function (attr) { return Array.prototype.find.call(document.querySelectorAll('[' + attr + ']'), function (el) { return el.getAttribute(attr) === correo; }); };
+    var tel = (q('data-eq-wa') || {}).value || '';
+    var rolSel = q('data-eq-rol');
+    if (tel.replace(/\D/g, '') && !wa(tel)) return toast('El WhatsApp debe tener 10 dígitos.', true);
+    var nuevoWa = wa(tel) || null;
+    var fila = { whatsapp: nuevoWa, actualizado_por: yo() };
+    if (!nuevoWa) fila.recibe_whatsapp = false;
+    else if (!s.whatsapp) fila.recibe_whatsapp = true;   // primer número registrado: se activan sus avisos por WhatsApp
+    if (rolSel && !rolSel.disabled) fila.rol = rolSel.value;
+    btn.disabled = true;
+    sb().then(function (c) { return c.from('tienda_staff').update(fila).eq('correo', correo); })
+      .then(function (r) { if (r.error) throw r.error; toast('Guardado: ' + s.nombre + '.'); return cargar(); })
+      .catch(function (e) { toast(errorLegible(e), true); btn.disabled = false; });
+  }
   function altaEquipo() {
     var nombre = document.getElementById('cw-eq-nombre').value.trim().replace(/\s+/g, ' ');
     var correo = document.getElementById('cw-eq-correo').value.trim().toLowerCase();
@@ -613,8 +634,9 @@
     if (nombre.length < 3) return toast('Escribe el nombre completo.', true);
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(correo)) return toast('Correo no válido.', true);
     if (tel && !wa(tel)) return toast('El WhatsApp debe tener 10 dígitos.', true);
+    if (E.datos.eq.some(function (x) { return x.correo === correo; })) return toast('Esa persona ya está en el equipo. Cambia sus datos abajo, en su tarjeta, con “Guardar cambios”.', true);
     var fila = { correo: correo, nombre: nombre, rol: rol, nombre_cartera: cartera, whatsapp: wa(tel) || null, recibe_whatsapp: !!wa(tel), activo: true, actualizado_por: yo() };
-    sb().then(function (c) { return c.from('tienda_staff').upsert(fila, { onConflict: 'correo' }); })
+    sb().then(function (c) { return c.from('tienda_staff').insert(fila); })
       .then(function (r) { if (r.error) throw r.error; toast(nombre + ' ya puede atender la tienda.'); return cargar(); })
       .catch(function (e) { toast(errorLegible(e), true); });
   }
