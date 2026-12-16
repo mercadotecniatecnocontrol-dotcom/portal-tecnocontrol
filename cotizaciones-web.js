@@ -14,6 +14,11 @@
  * Avisos: la Edge Function "tienda" guarda cada aviso en portal_notificaciones
  * (campanita del portal), manda correo y WhatsApp a los vendedores.
  *
+ * Dueños (tienda_web_v2_duenos.sql): cada solicitud se asigna sola al vendedor del
+ * cliente según la cartera de Ventas. Cada vendedor ve solo lo suyo y lo "Sin dueño";
+ * el primero que toma un cliente nuevo se queda con él. Los administradores ven todo
+ * y pueden reasignar. El candado está en la base de datos, no solo en esta pantalla.
+ *
  * Depende de: window.tcSb() (portal-supabase.js), window.auth (auth-supabase.js).
  * Expone:     window.abrirCotizacionesWeb()
  * ═════════════════════════════════════════════════════════════════════ */
@@ -32,6 +37,7 @@
     cot: { borrador: ['Borrador', '#64748B'], aprobada: ['Aprobada', '#1D2E73'], preorden: ['Pre-orden', '#7C3AED'], pagada: ['Pagada', '#15803D'], vencida: ['Vencida', '#B45309'], cancelada: ['Cancelada', '#991B1B'] },
     pag: { pendiente: ['Pendiente', '#64748B'], por_verificar: ['Por verificar', '#B45309'], preorden: ['Pre-orden', '#7C3AED'], pagado: ['Pagado', '#15803D'], fallido: ['Fallido', '#991B1B'], cancelado: ['Cancelado', '#64748B'] },
   };
+  var ORIGEN = { cartera: 'cliente de su cartera de Ventas', tienda: 'cliente que ya atendió por la tienda', asesor_indicado: 'el cliente escribió su nombre', tomada: 'la tomó', reasignada: 'reasignada por un administrador' };
   var METODO = { card: 'Tarjeta (Stripe)', mp: 'Mercado Pago', spei: 'Transferencia SPEI', preorder: 'Pre-orden' };
 
   var I = {
@@ -50,6 +56,8 @@
     vacio: '<path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/>',
     flecha: '<path d="m9 18 6-6-6-6"/>',
     descartar: '<circle cx="12" cy="12" r="9"/><path d="m15 9-6 6M9 9l6 6"/>',
+    persona: '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+    pasar: '<path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>',
   };
   function ico(n, s) { return '<svg width="' + (s || 16) + '" height="' + (s || 16) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + I[n] + '</svg>'; }
 
@@ -189,6 +197,13 @@
       else if (ov.classList.contains('show')) cerrar();
     });
     ov.addEventListener('click', manejarClic);
+    ov.addEventListener('change', function (e) {
+      var sel = e.target.closest('[data-cartera]'); if (!sel) return;
+      var correo = sel.getAttribute('data-cartera');
+      sb().then(function (c) { return c.from('tienda_staff').update({ nombre_cartera: sel.value || null, actualizado_por: yo() }).eq('correo', correo); })
+        .then(function (r) { if (r.error) throw r.error; toast('Guardado: ' + (sel.value || 'sin cartera') + '.'); var s = E.datos.eq.find(function (x) { return x.correo === correo; }); if (s) s.nombre_cartera = sel.value || null; })
+        .catch(function (er) { toast(errorLegible(er), true); });
+    });
     m.addEventListener('click', function (e) { if (e.target === m) cerrarModal(); });
   }
   function cerrar() { document.getElementById('cw-ov').classList.remove('show'); }
@@ -263,6 +278,12 @@
     if (E.tab === 'eq') { box.innerHTML = ''; return; }
     var est = ESTADOS[E.tab], lista = E.datos[E.tab];
     var html = '<button class="cw-chip' + (!E.filtro ? ' on' : '') + '" data-filtro="">Todas · ' + lista.length + '</button>';
+    if (E.tab === 'sol') {
+      var sd = lista.filter(function (x) { return !x.dueno && x.estado !== 'descartada'; }).length;
+      if (sd) html += '<button class="cw-chip' + (E.filtro === '__sin' ? ' on' : '') + '" data-filtro="__sin" title="Clientes nuevos que nadie ha tomado">Sin dueño · ' + sd + '</button>';
+      var mias = lista.filter(function (x) { return x.dueno === yo(); }).length;
+      if (mias && E.soyAdmin) html += '<button class="cw-chip' + (E.filtro === '__mias' ? ' on' : '') + '" data-filtro="__mias">Mías · ' + mias + '</button>';
+    }
     Object.keys(est).forEach(function (k) {
       var n = lista.filter(function (x) { return x.estado === k; }).length;
       if (n) html += '<button class="cw-chip' + (E.filtro === k ? ' on' : '') + '" data-filtro="' + k + '">' + esc(est[k][0]) + ' · ' + n + '</button>';
@@ -277,7 +298,9 @@
   function filtrados() {
     var q = norm(E.busca.trim());
     var lista = E.datos[E.tab].filter(function (x) {
-      if (E.filtro && x.estado !== E.filtro) return false;
+      if (E.filtro === '__sin') { if (x.dueno || x.estado === 'descartada') return false; }
+      else if (E.filtro === '__mias') { if (x.dueno !== yo()) return false; }
+      else if (E.filtro && x.estado !== E.filtro) return false;
       if (!q) return true;
       return norm(JSON.stringify([x.folio, x.nombre, x.empresa, x.correo, x.cliente_nombre, x.cliente_empresa, x.cliente_correo, x.referencia, x.partidas, empresaDePago(x)])).indexOf(q) >= 0;
     });
@@ -322,17 +345,25 @@
     var ab = E.abierto[s.id];
     var resumen = (s.partidas || []).length + ' producto(s) · C.P. ' + s.cp;
     var h = '<div class="cw-card"><div class="cw-row" data-abrir="' + s.id + '" title="Ver detalle"><div><div class="cw-t">' + esc(s.empresa) + ' · ' + esc(s.nombre) + '</div>' +
-      '<div class="cw-s">' + esc(s.folio) + ' · ' + fecha(s.creada_en) + ' · ' + esc(resumen) + (s.asignado_a ? ' · Atiende: ' + esc(nombreDe(s.asignado_a)) : '') + '</div></div><div>' + badge('sol', s.estado) + '</div></div>';
+      '<div class="cw-s">' + esc(s.folio) + ' · ' + fecha(s.creada_en) + ' · ' + esc(resumen) + '</div></div><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">' +
+      (s.dueno ? '<span class="cw-badge" style="--c:' + C.navy + '" title="Dueño del cliente">' + esc(s.dueno === yo() ? 'Mío' : nombreDe(s.dueno)) + '</span>' : '<span class="cw-badge" style="--c:#7C3AED" title="Cliente nuevo: el primero que la tome se queda con él">Sin dueño</span>') +
+      badge('sol', s.estado) + '</div></div>';
     if (ab) {
       var cot = E.datos.cot.find(function (c) { return c.solicitud_id === s.id; });
-      h += '<div class="cw-det"><div class="cw-grid"><div><b>Correo</b>' + esc(s.correo) + '</div><div><b>Teléfono</b>' + esc(s.telefono) + '</div><div><b>C.P. de entrega</b>' + esc(s.cp) + '</div><div><b>Origen</b>Tienda web</div></div>' +
+      var mia = s.dueno === yo(), puede = mia || E.soyAdmin;
+      h += '<div class="cw-det"><div class="cw-grid"><div><b>Correo</b>' + esc(s.correo) + '</div><div><b>Teléfono</b>' + esc(s.telefono) + '</div><div><b>C.P. de entrega</b>' + esc(s.cp) + '</div>' +
+        '<div><b>Vendedor</b>' + (s.dueno ? esc(nombreDe(s.dueno)) + (s.dueno_origen ? ' <span class="cw-s">(' + esc(ORIGEN[s.dueno_origen] || s.dueno_origen) + ')</span>' : '') : 'Sin dueño todavía') + '</div>' +
+        (s.cliente_cartera ? '<div><b>En la cartera como</b>' + esc(s.cliente_cartera) + '</div>' : '') +
+        (s.asesor_indicado ? '<div><b>Asesor que escribió el cliente</b>' + esc(s.asesor_indicado) + '</div>' : '') + '</div>' +
         tablaPartidas(s.partidas, false) + (s.notas ? '<div class="cw-help"><b>Comentarios del cliente:</b> ' + esc(s.notas) + '</div>' : '') +
         '<div class="cw-acc">' +
-        (s.estado === 'nueva' ? '<button class="cw-btn p" data-acc="tomar" data-id="' + s.id + '" title="Marcarla como tuya para que el equipo sepa que ya la atiendes">' + ico('mano') + 'Yo la atiendo</button>' : '') +
-        (cot ? '<button class="cw-btn" data-acc="ver-cot" data-id="' + cot.id + '" title="Abrir la cotización de esta solicitud">' + ico('flecha') + 'Ver cotización ' + esc(cot.folio || '(borrador)') + '</button>'
-          : (s.estado !== 'descartada' ? '<button class="cw-btn r" data-acc="cotizar" data-id="' + s.id + '" title="Poner precios y generar el folio">' + ico('lapiz') + 'Cotizar</button>' : '')) +
-        (wa(s.telefono) ? '<a class="cw-btn w" target="_blank" rel="noopener" title="Escribirle al cliente por WhatsApp" href="https://wa.me/' + wa(s.telefono) + '?text=' + encodeURIComponent('Hola ' + s.nombre + ', te escribe TecnoControl sobre tu solicitud ' + s.folio + '.') + '">' + ico('wa') + 'WhatsApp</a>' : '') +
-        (s.estado !== 'descartada' && s.estado !== 'cotizada' ? '<button class="cw-btn" data-acc="descartar" data-id="' + s.id + '" title="No procede (duplicada, spam, no se surte)">' + ico('descartar') + 'Descartar</button>' : '') +
+        (!s.dueno && s.estado !== 'descartada' ? '<button class="cw-btn p" data-acc="tomar" data-id="' + s.id + '" title="Te quedas con este cliente: sus siguientes solicitudes te llegarán a ti">' + ico('mano') + 'Yo la atiendo (me quedo con el cliente)</button>' : '') +
+        (mia && s.estado === 'nueva' ? '<button class="cw-btn p" data-acc="tomar" data-id="' + s.id + '" title="Marcarla como en atención">' + ico('mano') + 'Empezar a atender</button>' : '') +
+        (puede ? (cot ? '<button class="cw-btn" data-acc="ver-cot" data-id="' + cot.id + '" title="Abrir la cotización de esta solicitud">' + ico('flecha') + 'Ver cotización ' + esc(cot.folio || '(borrador)') + '</button>'
+          : (s.estado !== 'descartada' && s.dueno ? '<button class="cw-btn r" data-acc="cotizar" data-id="' + s.id + '" title="Poner precios y generar el folio">' + ico('lapiz') + 'Cotizar</button>' : '')) : '') +
+        (puede && s.dueno && wa(s.telefono) ? '<a class="cw-btn w" target="_blank" rel="noopener" title="Escribirle al cliente por WhatsApp" href="https://wa.me/' + wa(s.telefono) + '?text=' + encodeURIComponent('Hola ' + s.nombre + ', te escribe TecnoControl sobre tu solicitud ' + s.folio + '.') + '">' + ico('wa') + 'WhatsApp</a>' : '') +
+        (E.soyAdmin && s.estado !== 'descartada' ? '<button class="cw-btn" data-acc="reasignar" data-id="' + s.id + '" title="Pasar este cliente a otro vendedor">' + ico('pasar') + (s.dueno ? 'Reasignar' : 'Asignar a…') + '</button>' : '') +
+        (puede && s.dueno && s.estado !== 'descartada' && s.estado !== 'cotizada' ? '<button class="cw-btn" data-acc="descartar" data-id="' + s.id + '" title="No procede (duplicada, spam, no se surte)">' + ico('descartar') + 'Descartar</button>' : '') +
         '</div></div>';
     }
     return h + '</div>';
@@ -343,7 +374,7 @@
     var h = '<div class="cw-card"><div class="cw-row" data-abrir="' + c.id + '" title="Ver detalle"><div><div class="cw-t">' + esc(c.folio || 'Borrador') + ' · ' + esc(c.cliente_empresa) + '</div>' +
       '<div class="cw-s">' + dinero(c.total) + ' · vence ' + fechaCorta(c.vigencia) + (c.enviada_en ? ' · enviada ' + fecha(c.enviada_en) : ' · sin enviar') + '</div></div><div>' + badge('cot', c.estado) + '</div></div>';
     if (ab) {
-      h += '<div class="cw-det"><div class="cw-grid"><div><b>Cliente</b>' + esc(c.cliente_nombre) + '</div><div><b>Correo</b>' + esc(c.cliente_correo) + '</div><div><b>Teléfono</b>' + esc(c.cliente_telefono || '—') + '</div><div><b>Hizo</b>' + esc(nombreDe(c.creada_por)) + (c.aprobada_por ? ' · aprobó ' + esc(nombreDe(c.aprobada_por)) : '') + '</div></div>' +
+      h += '<div class="cw-det"><div class="cw-grid"><div><b>Cliente</b>' + esc(c.cliente_nombre) + '</div><div><b>Correo</b>' + esc(c.cliente_correo) + '</div><div><b>Teléfono</b>' + esc(c.cliente_telefono || '—') + '</div><div><b>Vendedor</b>' + esc(nombreDe(c.dueno || c.creada_por)) + (c.aprobada_por && c.aprobada_por !== c.dueno ? ' · aprobó ' + esc(nombreDe(c.aprobada_por)) : '') + '</div></div>' +
         tablaPartidas(c.partidas, true) +
         '<div class="cw-tot"><span>Flete</span><span>' + dinero(c.flete) + '</span><span>Subtotal</span><span>' + dinero(c.subtotal) + '</span><span>IVA 16%</span><span>' + dinero(c.iva) + '</span><span class="g">Total</span><span class="g">' + dinero(c.total) + '</span></div>' +
         (c.notas_internas ? '<div class="cw-help"><b>Notas internas:</b> ' + esc(c.notas_internas) + '</div>' : '') +
@@ -383,18 +414,29 @@
     var q = norm(E.busca.trim());
     if (q) eq = eq.filter(function (s) { return norm(s.nombre + ' ' + s.correo).indexOf(q) >= 0; });
     var sw = function (s, campo, txt) { return '<label title="' + esc(txt) + '" style="display:inline-flex;gap:4px;align-items:center;font-size:13px;margin-right:10px"><input type="checkbox" data-sw="' + campo + '" data-correo="' + esc(s.correo) + '"' + (s[campo] ? ' checked' : '') + '> ' + esc(txt) + '</label>'; };
-    return '<div class="cw-help">Aquí decides quién atiende la tienda y por dónde le llega cada aviso. Solo las personas de esta lista pueden ver Cotizaciones web. El WhatsApp va a 10 dígitos (se le agrega 52 solo).</div>' +
+    return '<div class="cw-help">Aquí decides quién atiende la tienda y por dónde le llega cada aviso. Solo las personas de esta lista pueden ver Cotizaciones web. El WhatsApp va a 10 dígitos (se le agrega 52 solo).<br><b>“Su nombre en la cartera de Ventas”</b> debe ser el mismo que aparece en “Vendedor asignado” de los clientes: así cada solicitud le llega sola a su vendedor.</div>' +
       '<div class="cw-card" style="padding:14px"><div class="cw-f">' +
       '<div><label for="cw-eq-nombre">Nombre completo</label><input class="cw-in" id="cw-eq-nombre" maxlength="80" placeholder="Nombre Apellido Apellido"></div>' +
       '<div><label for="cw-eq-correo">Correo con el que entra al portal</label><input class="cw-in" id="cw-eq-correo" maxlength="120" type="email"></div>' +
       '<div><label for="cw-eq-wa">WhatsApp (opcional)</label><input class="cw-in" id="cw-eq-wa" inputmode="numeric" maxlength="12" placeholder="6141234567"></div>' +
       '<div><label for="cw-eq-rol">Rol</label><select class="cw-in" id="cw-eq-rol"><option value="vendedor">Vendedor</option><option value="admin">Administrador</option></select></div>' +
+      '<div><label for="cw-eq-cartera">Su nombre en la cartera de Ventas</label><select class="cw-in" id="cw-eq-cartera">' + opcionesCartera('') + '</select></div>' +
       '</div><div class="cw-acc"><button class="cw-btn p" data-acc="alta-eq">' + ico('mas') + 'Dar de alta</button>' +
       '<button class="cw-btn" data-acc="probar" title="Manda un aviso de prueba a todo el equipo por portal, correo y WhatsApp">' + ico('campana') + 'Probar avisos</button></div></div>' +
       (eq.length ? eq.map(function (s) {
         return '<div class="cw-card" style="padding:12px 14px"><div class="cw-t">' + esc(s.nombre) + ' <span class="cw-s">· ' + esc(s.correo) + ' · ' + (s.rol === 'admin' ? 'Administrador' : 'Vendedor') + (s.whatsapp ? ' · WhatsApp ' + esc(s.whatsapp.slice(2)) : '') + '</span></div>' +
-          '<div style="margin-top:8px">' + sw(s, 'recibe_portal', 'Aviso en portal') + sw(s, 'recibe_correo', 'Correo') + sw(s, 'recibe_whatsapp', 'WhatsApp') + sw(s, 'activo', 'Activo') + '</div></div>';
+          '<div style="margin-top:8px">' + sw(s, 'recibe_portal', 'Aviso en portal') + sw(s, 'recibe_correo', 'Correo') + sw(s, 'recibe_whatsapp', 'WhatsApp') + sw(s, 'activo', 'Activo') + '</div>' +
+          '<div style="margin-top:8px;max-width:360px"><label style="font-size:12px;font-weight:700;color:' + C.gris + '">Nombre en la cartera de Ventas</label><select class="cw-in" data-cartera="' + esc(s.correo) + '" title="Debe coincidir con “Vendedor asignado” de sus clientes">' + opcionesCartera(s.nombre_cartera || '') + '</select></div></div>';
       }).join('') : '<div class="cw-empty">' + ico('vacio', 40) + '<p>Sin personas con esa búsqueda.</p></div>');
+  }
+
+  /** Nombres de "Vendedor asignado" del formulario de clientes de Ventas (index.html, #cl-vendedor) */
+  function opcionesCartera(actual) {
+    var sel = document.getElementById('cl-vendedor'), vals = [];
+    if (sel) Array.prototype.forEach.call(sel.options, function (o) { if (o.value) vals.push([o.value, o.textContent]); });
+    if (actual && !vals.some(function (v) { return v[0] === actual; })) vals.push([actual, actual]);
+    vals.sort(function (a, b) { return alfa(a[1], b[1]); });
+    return '<option value="">Sin cartera (solo clientes nuevos)</option>' + vals.map(function (v) { return '<option value="' + esc(v[0]) + '"' + (v[0] === actual ? ' selected' : '') + '>' + esc(v[1]) + '</option>'; }).join('');
   }
 
   function nombreDe(correo) {
@@ -418,7 +460,8 @@
     if (t.hasAttribute('data-abrir')) { var id = t.getAttribute('data-abrir'); E.abierto[id] = !E.abierto[id]; pintar(); return; }
     var acc = t.getAttribute('data-acc'), idA = t.getAttribute('data-id');
     var acciones = {
-      tomar: function () { actualizarSol(idA, { estado: 'en_atencion', asignado_a: yo() }, 'Listo, quedó a tu nombre.'); },
+      tomar: function () { rpc('tienda_tomar_solicitud', { p_id: idA }, 'Listo: el cliente quedó a tu nombre. Sus siguientes solicitudes te llegarán a ti.'); },
+      reasignar: function () { reasignar(idA); },
       descartar: function () { var m = prompt('¿Por qué se descarta? (se guarda en notas internas)'); if (m === null) return; actualizarSol(idA, { estado: 'descartada', notas_internas: String(m).slice(0, 500) }, 'Solicitud descartada.'); },
       cotizar: function () { editor(null, E.datos.sol.find(function (s) { return s.id === idA; })); },
       'nueva-cot': function () { editor(null, null); },
@@ -438,6 +481,25 @@
     sb().then(function (c) { return c.from('tienda_solicitudes').update(cambios).eq('id', id); })
       .then(function (r) { if (r.error) throw r.error; toast(ok); return cargar(); })
       .catch(function (e) { toast(errorLegible(e), true); });
+  }
+  function reasignar(id) {
+    var s = E.datos.sol.find(function (x) { return x.id === id; });
+    var gente = E.datos.eq.filter(function (x) { return x.activo; }).sort(function (a, b) { return alfa(a.nombre, b.nombre); });
+    var box = document.getElementById('cw-mbox');
+    box.innerHTML = '<div class="cw-head"><h2>' + (s.dueno ? 'Reasignar cliente' : 'Asignar cliente') + '<small>' + esc(s.empresa + ' · ' + s.folio) + '</small></h2><button class="cw-x" data-m="cerrar" title="Cerrar">' + ico('cerrar', 18) + '</button></div>' +
+      '<div class="cw-mbody"><div class="cw-help">El vendedor que elijas se queda con este cliente: ve la solicitud, su cotización y sus próximas solicitudes. Queda registrado en el historial.</div>' +
+      '<label for="cw-r-sel" style="font-size:12px;font-weight:700;color:' + C.gris + '">Vendedor</label><select id="cw-r-sel" class="cw-in">' +
+      gente.map(function (g) { return '<option value="' + esc(g.correo) + '"' + (g.correo === s.dueno ? ' selected' : '') + '>' + esc(g.nombre) + (g.nombre_cartera ? ' · ' + esc(g.nombre_cartera) : '') + '</option>'; }).join('') +
+      '</select><div class="cw-acc" style="justify-content:flex-end"><button class="cw-btn" data-m="cerrar">Cancelar</button><button class="cw-btn p" data-m="ok">' + ico('pasar') + 'Guardar</button></div></div>';
+    box.oninput = null;
+    box.onclick = function (e) {
+      var b = e.target.closest('[data-m]'); if (!b) return;
+      if (b.getAttribute('data-m') === 'cerrar') return cerrarModal();
+      var dest = document.getElementById('cw-r-sel').value;
+      cerrarModal();
+      rpc('tienda_reasignar_solicitud', { p_id: id, p_correo: dest }, 'Cliente asignado a ' + nombreDe(dest) + '.');
+    };
+    document.getElementById('cw-modal').classList.add('show');
   }
   function rpc(nombre, args, ok) {
     return sb().then(function (c) { return c.rpc(nombre, args); })
@@ -471,10 +533,11 @@
     var correo = document.getElementById('cw-eq-correo').value.trim().toLowerCase();
     var tel = document.getElementById('cw-eq-wa').value.replace(/\D/g, '');
     var rol = document.getElementById('cw-eq-rol').value;
+    var cartera = document.getElementById('cw-eq-cartera').value || null;
     if (nombre.length < 3) return toast('Escribe el nombre completo.', true);
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(correo)) return toast('Correo no válido.', true);
     if (tel && !wa(tel)) return toast('El WhatsApp debe tener 10 dígitos.', true);
-    var fila = { correo: correo, nombre: nombre, rol: rol, whatsapp: wa(tel) || null, recibe_whatsapp: !!wa(tel), activo: true, actualizado_por: yo() };
+    var fila = { correo: correo, nombre: nombre, rol: rol, nombre_cartera: cartera, whatsapp: wa(tel) || null, recibe_whatsapp: !!wa(tel), activo: true, actualizado_por: yo() };
     sb().then(function (c) { return c.from('tienda_staff').upsert(fila, { onConflict: 'correo' }); })
       .then(function (r) { if (r.error) throw r.error; toast(nombre + ' ya puede atender la tienda.'); return cargar(); })
       .catch(function (e) { toast(errorLegible(e), true); });
