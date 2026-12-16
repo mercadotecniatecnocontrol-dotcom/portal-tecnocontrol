@@ -1195,6 +1195,7 @@
     let cacheTraspasosPend = []; // ops_herramienta_traspasos con estatus "Pendiente recepción" — bloquea la pieza hasta que el receptor acepte/rechace/venza
     let cacheAutorizadoresCalibracion = []; // [{email,nombre}] — quién puede aprobar mover equipo con requiereAutorizacion=true
     let filtroFolioGrupo = "todos"; // Petro Seven / OXXO / Externos (21-oct-2026)
+    let opsFolVista = "facil", opsFolFacil = "pendientes", opsFolPag = 1; // 16-dic-2026 (Glen): vista fácil de Folios (tarjetas grandes); la tabla sigue disponible
     let filtroFolios = "", filtroFolioSemaforo = "todos", filtroFolioTipo = "servicio"; // servicio = folios normales (servicio+laboratorio); inspeccion = visitas de inspección — separados a propósito para no revolver a las personas
     let tabActual = "dashboard";
     let filtroHerr = "", filtroTec = "";
@@ -10311,7 +10312,9 @@
         if (!el) return;
         const gestion = opsPuedeHacer("gestionar_herramientas");
 
-        const calcTodos = cacheFolios.map(f => ({ f, info: opsCalcularSemaforoFolio(f) }));
+        // Dic-2026: ya no se trabaja con OXXO GAS — sus folios no se muestran hasta nuevo aviso.
+        if (filtroFolioGrupo === "oxxo") filtroFolioGrupo = "todos";
+        const calcTodos = cacheFolios.filter(f => opsGrupoClienteFolio(f) !== "oxxo").map(f => ({ f, info: opsCalcularSemaforoFolio(f) }));
         const numInspeccion = calcTodos.filter(x => x.f.tipoFolio === "inspeccion").length;
         const numServicio = calcTodos.length - numInspeccion;
         const calcTipo = calcTodos.filter(x => filtroFolioTipo === "inspeccion" ? x.f.tipoFolio === "inspeccion" : x.f.tipoFolio !== "inspeccion");
@@ -10347,7 +10350,6 @@
             <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
                 ${tabGrupo("todos", "Todos", "#334155", null)}
                 ${tabGrupo("petro", "Petro Seven", OPS_GRUPOS_FOLIO.petro.color, nGrupo("petro"))}
-                ${tabGrupo("oxxo", "OXXO", OPS_GRUPOS_FOLIO.oxxo.color, nGrupo("oxxo"))}
                 ${tabGrupo("externos", "Clientes externos", OPS_GRUPOS_FOLIO.externos.color, nGrupo("externos"))}
             </div>
             ${GR ? `<div style="display:flex;align-items:center;gap:14px;background:${GR.color};color:#fff;border-radius:14px;padding:14px 18px;margin-bottom:14px;">
@@ -10362,6 +10364,8 @@
                     return `<button onclick="opsFiltrarFolioTipo('${val}')" style="border:none;background:${on ? "#1D2E73" : "transparent"};color:${on ? "#fff" : "#475569"};padding:8px 16px;border-radius:8px;cursor:pointer;font-size:12.5px;font-weight:700;">${label}</button>`;
                 }).join("")}
             </div>
+            ${opsFolVistaSwitchHTML()}
+            ${opsFolVista === "facil" ? opsFoliosFacilHTML(calc, gestion) : `
             <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-bottom:18px;">
                 ${kpis.map(k => `
                     <div style="background:#fff;border-radius:12px;border:1px solid #e2e8f0;border-top:3px solid ${k.color};padding:12px 14px;">
@@ -10412,9 +10416,156 @@
                         <tbody>${filtrados.length ? filtrados.map(({ f, info }, i) => opsFilaFolio(f, info, i, gestion)).join("") : `<tr><td colspan="11" style="padding:22px;text-align:center;color:#94a3b8;">Sin folios registrados. ${gestion ? 'Usa "Nuevo folio" o "Importar Excel".' : ""}</td></tr>`}</tbody>
                     </table>
                 </div>
-            </div>`;
+            </div>`}`;
     }
     window.opsRenderFolios = opsRenderFolios;
+
+    // ═══════════ FOLIOS · VISTA FÁCIL (16-dic-2026, Glen) ═══════════
+    // Pedido: que hasta un niño lo entienda. Tarjetas grandes por color, en palabras simples:
+    // qué pasa, quién lo atiende y qué sigue, con un solo botón para cada cosa.
+    // Las herramientas avanzadas (importar, PDF, Excel, ligar, folio completo) quedan en «Más opciones».
+    const OPS_FOL_SVG = {
+        alerta: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="7" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+        reloj: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>',
+        ok: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>',
+        lista: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>',
+        duda: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+        persona: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>',
+        flecha: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>',
+        tabla: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="3" x2="9" y2="21"/></svg>',
+        tarjetas: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/></svg>',
+    };
+    // Grupo «fácil» de cada folio: en qué tarjeta de color cae.
+    function opsFolGrupoFacil(info) {
+        if (info.estado === "CANCELADO" || info.estado === "NO CORRESPONDE") return "fuera";
+        if (info.estado === "SOLUCIONADO") return "listos";
+        if (info.semaforo === "rojo") return "rojo";
+        if (info.semaforo === "naranja") return "naranja";
+        if (info.semaforo === "amarillo") return "amarillo";
+        if (info.semaforo === "verde") return "atiempo";
+        return "gris";
+    }
+    const OPS_FOL_FACIL = {
+        rojo:     { t: "Se pasó la hora", sub: "Atiéndelos primero", c: "#E7402B", bg: "#fef2f2", ic: "alerta" },
+        naranja:  { t: "Vencen hoy", sub: "Menos de 24 horas", c: "#ea580c", bg: "#fff7ed", ic: "reloj" },
+        amarillo: { t: "Vencen pronto", sub: "En 1 a 3 días", c: "#ca8a04", bg: "#fefce8", ic: "reloj" },
+        atiempo:  { t: "A tiempo", sub: "Todavía hay tiempo", c: "#1D2E73", bg: "#eef2ff", ic: "lista" },
+        listos:   { t: "Ya quedaron", sub: "Resueltos", c: "#15803d", bg: "#f0fdf4", ic: "ok" },
+        gris:     { t: "Revisar datos", sub: "Les falta una fecha", c: "#475569", bg: "#f1f5f9", ic: "duda" },
+    };
+    function opsFolVistaSwitchHTML() {
+        const b = (v, txt, ic, tip) => { const on = opsFolVista === v; return `<button title="${tip}" onclick="opsFolCambiarVista('${v}')" style="border:none;background:${on ? "#1D2E73" : "transparent"};color:${on ? "#fff" : "#475569"};padding:8px 14px;border-radius:8px;cursor:pointer;font-size:12.5px;font-weight:700;display:inline-flex;align-items:center;gap:6px;">${OPS_FOL_SVG[ic]}${txt}</button>`; };
+        return `<div style="display:flex;gap:4px;background:#f1f5f9;padding:3px;border-radius:10px;width:fit-content;margin-bottom:14px;">
+            ${b("facil", "Vista fácil", "tarjetas", "Tarjetas grandes con lo que hay que hacer")}${b("tabla", "Vista tabla (avanzada)", "tabla", "La tabla completa de antes, con todas las columnas y herramientas")}
+        </div>`;
+    }
+    window.opsFolCambiarVista = function (v) { opsFolVista = v === "tabla" ? "tabla" : "facil"; opsFolPag = 1; opsRenderFolios(); };
+    window.opsFolFiltroFacil = function (g) { opsFolFacil = opsFolFacil === g ? "pendientes" : g; opsFolPag = 1; opsRenderFolios(); };
+    window.opsFolPagina = function (n) { opsFolPag = Math.max(1, n); opsRenderFolios(); const t = document.getElementById("ops-fol-facil-lista"); if (t) t.scrollIntoView({ behavior: "smooth", block: "start" }); };
+
+    function opsFoliosFacilHTML(calc, gestion) {
+        const conG = calc.map(x => ({ ...x, g: opsFolGrupoFacil(x.info) }));
+        const n = g => conG.filter(x => x.g === g).length;
+        const nPend = conG.filter(x => x.g !== "listos" && x.g !== "fuera").length;
+        const partesQ = opsNormalizaTexto(filtroFolios).split(" ").filter(Boolean);
+        let lista = conG.filter(x => opsFolFacil === "pendientes" ? (x.g !== "listos" && x.g !== "fuera") : x.g === opsFolFacil);
+        if (partesQ.length) lista = lista.filter(({ f }) => {
+            const t = opsNormalizaTexto([f.estacion, f.estacionNombreComercial, f.estacionRazonSocial, f.estacionPermiso, f.comentarios, f.hojaComentarios, f.tareaFolio, opsResponsableFolio(f), f.folioOS, f.osTecnico, f.folioClienteId, f.clienteNombre].join(" "));
+            return partesQ.every(p => t.includes(p));
+        });
+        lista.sort(opsOrdenFolios);
+        const POR_PAG = 15, paginas = Math.max(1, Math.ceil(lista.length / POR_PAG));
+        if (opsFolPag > paginas) opsFolPag = paginas;
+        const pagina = lista.slice((opsFolPag - 1) * POR_PAG, opsFolPag * POR_PAG);
+
+        const tarjetaFiltro = g => {
+            const E = OPS_FOL_FACIL[g], on = opsFolFacil === g, num = n(g);
+            return `<button onclick="opsFolFiltroFacil('${g}')" title="${on ? "Toca otra vez para ver todos los pendientes" : "Ver solo: " + E.t}" style="text-align:left;border:2px solid ${on ? E.c : "#e2e8f0"};background:${on ? E.bg : "#fff"};border-radius:14px;padding:14px 16px;cursor:pointer;display:flex;align-items:center;gap:12px;${num ? "" : "opacity:.55;"}">
+                <span style="width:42px;height:42px;border-radius:12px;background:${E.bg};color:${E.c};display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">${OPS_FOL_SVG[E.ic]}</span>
+                <span><span style="display:block;font-size:26px;font-weight:900;color:${E.c};line-height:1;">${num}</span>
+                <span style="display:block;font-size:13px;font-weight:800;color:#1e293b;margin-top:3px;">${E.t}</span>
+                <span style="display:block;font-size:11px;color:#64748b;">${E.sub}</span></span>
+            </button>`;
+        };
+        const paso = (num, txt) => `<div style="display:flex;align-items:center;gap:8px;"><span style="width:24px;height:24px;border-radius:50%;background:#1D2E73;color:#fff;font-weight:900;font-size:12px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">${num}</span><span style="font-size:12.5px;color:#334155;">${txt}</span></div>`;
+
+        const tarjetaFolio = ({ f, info, g }) => {
+            const E = OPS_FOL_FACIL[g] || OPS_FOL_FACIL.gris;
+            const sinTec = !f.fechaSolucion && opsFolioSinTecnico(f);
+            const resp = opsResponsableFolio(f);
+            const queSigue = g === "listos" ? "Nada. Ya está listo."
+                : g === "gris" ? (info.motivo ? "Corrige las fechas: " + info.motivo + "." : "Ábrelo y ponle la fecha en que vence.")
+                : sinTec ? "Toca «Ver y asignar» y elige quién va."
+                : "Cuando " + (resp && resp !== "—" ? resp.split(" · ")[0] : "el técnico") + " termine, toca «Ya quedó».";
+            const cuando = g === "listos" ? "Resuelto el " + opsFmtFechaCorta(f.fechaSolucion || info.fechaLimite)
+                : g === "gris" ? (info.motivo || "Sin fecha de vencimiento")
+                : info.horas != null && info.horas < 0 ? info.diasTexto.replace(/VENCIDO( hace)?/, "Se pasó por") : "Le quedan " + info.diasTexto.replace(" restantes", "");
+            const id = f.folioClienteId || f.folioOS || "";
+            return `<div style="background:#fff;border:1px solid #e2e8f0;border-left:6px solid ${E.c};border-radius:14px;padding:14px 16px;display:flex;flex-wrap:wrap;align-items:center;gap:14px;">
+                <div style="flex:1;min-width:240px;cursor:pointer;" onclick="opsAbrirFichaFolio('${f.id}')" title="Ver todo el folio">
+                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                        <span style="background:${E.bg};color:${E.c};font-size:11px;font-weight:900;padding:3px 10px;border-radius:999px;">${E.t.toUpperCase()}</span>
+                        ${id ? `<span style="font-size:11px;color:#64748b;font-weight:700;">Folio ${opsEsc(id)}</span>` : ""}
+                        ${f.prioridad ? `<span title="Prioridad: P1 es la más importante" style="font-size:11px;color:#64748b;font-weight:700;">${opsEsc(OPS_PRIORIDAD_TXT[f.prioridad] || f.prioridad)}</span>` : ""}
+                    </div>
+                    <div style="font-size:17px;font-weight:900;color:#0f172a;margin-top:5px;">${opsEsc(f.estacion || "Sin estación")}</div>
+                    ${f.tareaFolio ? `<div style="font-size:12.5px;color:#475569;">${opsEsc(f.tareaFolio)}</div>` : ""}
+                    <div style="display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:8px;font-size:12.5px;">
+                        <span style="color:${E.c};font-weight:800;display:inline-flex;align-items:center;gap:5px;">${OPS_FOL_SVG.reloj.replace(/22/g, "16")}${opsEsc(cuando)}</span>
+                        <span style="color:${sinTec ? "#E7402B" : "#334155"};font-weight:700;display:inline-flex;align-items:center;gap:5px;">${OPS_FOL_SVG.persona}${sinTec ? "Nadie asignado" : opsEsc(resp)}</span>
+                    </div>
+                    <div style="margin-top:8px;font-size:12.5px;color:#1D2E73;font-weight:700;display:flex;align-items:center;gap:6px;">${OPS_FOL_SVG.flecha}Qué sigue: ${opsEsc(queSigue)}</div>
+                    ${opsHojaEstatusHTML(f)}
+                </div>
+                <div style="display:flex;flex-direction:column;gap:8px;min-width:160px;">
+                    ${gestion && g !== "listos" && g !== "gris" ? `<button title="Marca el folio como resuelto hoy" onclick="opsFolioAccion('${f.id}','completar')" style="background:#15803d;color:#fff;border:none;border-radius:10px;padding:11px 14px;font-size:13.5px;font-weight:900;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;">${OPS_FOL_SVG.ok.replace(/22/g, "17")}Ya quedó</button>` : ""}
+                    <button title="Abrir el folio para ver, asignar técnico o cambiar datos" onclick="opsAbrirFichaFolio('${f.id}')" style="background:#eef2ff;color:#1D2E73;border:none;border-radius:10px;padding:11px 14px;font-size:13px;font-weight:800;cursor:pointer;">${sinTec ? "Ver y asignar" : "Ver"}</button>
+                </div>
+            </div>`;
+        };
+
+        return `
+            <div style="background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:12px 16px;margin-bottom:14px;display:flex;flex-wrap:wrap;gap:10px 24px;">
+                <div style="font-size:13px;font-weight:900;color:#0f172a;width:100%;">Cómo se usa</div>
+                ${paso(1, "Empieza por los <b style='color:#E7402B;'>rojos</b>: ya se pasó la hora.")}
+                ${paso(2, "Si dice «Nadie asignado», toca <b>Ver y asignar</b>.")}
+                ${paso(3, "Cuando el trabajo esté hecho, toca <b style='color:#15803d;'>Ya quedó</b>.")}
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:14px;">
+                ${["rojo", "naranja", "amarillo", "atiempo", "listos"].map(tarjetaFiltro).join("")}
+                ${n("gris") ? tarjetaFiltro("gris") : ""}
+            </div>
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:12px;">
+                <input id="ops-folios-q" type="search" autocomplete="off" placeholder="Escribe estación, folio o técnico para buscar…" value="${opsEsc(filtroFolios)}" oninput="opsFiltrarFolios(this.value)" style="flex:1;min-width:240px;border:2px solid #cbd5e1;border-radius:12px;padding:11px 14px;font-size:14px;outline:none;">
+                ${gestion && opsPuedeGestionar() ? `<button title="Dar de alta un folio nuevo (9 datos)" onclick="opsAbrirProgramarFolio('${filtroFolioGrupo}')" style="background:#1D2E73;color:#fff;border:none;border-radius:12px;padding:12px 18px;font-size:14px;font-weight:900;cursor:pointer;">+ Nuevo folio</button>` : ""}
+                ${gestion ? `<details style="position:relative;">
+                    <summary title="Importar, exportar y herramientas avanzadas" style="list-style:none;cursor:pointer;background:#eef2f7;color:#1f2937;border-radius:12px;padding:12px 16px;font-size:13px;font-weight:800;">Más opciones</summary>
+                    <div style="position:absolute;right:0;top:48px;z-index:20;background:#fff;border:1px solid #e2e8f0;border-radius:12px;box-shadow:0 10px 30px rgba(15,23,42,.15);padding:8px;display:flex;flex-direction:column;gap:4px;min-width:260px;">
+                        ${opsPuedeGestionar() ? `<button onclick="opsCtsLoteAbrir('abiertos')" style="text-align:left;border:none;background:none;padding:9px 10px;border-radius:8px;cursor:pointer;font-size:12.5px;"><b>Ligar con servicios ya hechos</b><br><span style="color:#64748b;">Cierra solos los folios que ya se hicieron en Connecteam o en el portal</span></button>` : ""}
+                        ${opsPuedeCrear() ? `<button onclick="opsAbrirModalFolio()" style="text-align:left;border:none;background:none;padding:9px 10px;border-radius:8px;cursor:pointer;font-size:12.5px;"><b>Folio completo</b><br><span style="color:#64748b;">Con todos los campos</span></button>` : ""}
+                        <button onclick="document.getElementById('ops-folios-import-input').click()" style="text-align:left;border:none;background:none;padding:9px 10px;border-radius:8px;cursor:pointer;font-size:12.5px;"><b>Importar Excel</b></button>
+                        <input type="file" id="ops-folios-import-input" accept=".xlsx,.xls" style="display:none" onchange="opsImportarExcelFolios(this.files[0])">
+                        <button onclick="opsExportarFoliosPDF()" style="text-align:left;border:none;background:none;padding:9px 10px;border-radius:8px;cursor:pointer;font-size:12.5px;"><b>PDF de seguimiento</b></button>
+                        <button onclick="opsExportarFoliosExcel()" style="text-align:left;border:none;background:none;padding:9px 10px;border-radius:8px;cursor:pointer;font-size:12.5px;"><b>Excel completo</b></button>
+                    </div>
+                </details>` : ""}
+            </div>
+            <div id="ops-fol-facil-lista" style="font-size:13px;font-weight:800;color:#475569;margin-bottom:8px;">
+                ${opsFolFacil === "pendientes" ? `Pendientes: ${nPend}` : `${OPS_FOL_FACIL[opsFolFacil].t}: ${lista.length} · <a href="#" onclick="event.preventDefault();opsFolFiltroFacil('${opsFolFacil}')" style="color:#1D2E73;">ver todos los pendientes</a>`}
+            </div>
+            <div style="display:flex;flex-direction:column;gap:10px;">
+                ${pagina.length ? pagina.map(tarjetaFolio).join("") : `<div style="background:#fff;border:2px dashed #cbd5e1;border-radius:14px;padding:36px;text-align:center;">
+                    <div style="color:#15803d;display:inline-flex;">${OPS_FOL_SVG.ok}</div>
+                    <div style="font-size:16px;font-weight:900;color:#0f172a;margin-top:6px;">${partesQ.length ? "No encontré nada con esa búsqueda" : "No hay folios aquí"}</div>
+                    <div style="font-size:12.5px;color:#64748b;margin-top:4px;">${partesQ.length ? "Revisa cómo lo escribiste o borra la búsqueda." : "Todo en orden."}</div>
+                </div>`}
+            </div>
+            ${paginas > 1 ? `<div style="display:flex;align-items:center;justify-content:center;gap:12px;margin-top:14px;">
+                <button ${opsFolPag <= 1 ? "disabled" : ""} onclick="opsFolPagina(${opsFolPag - 1})" style="border:none;background:#eef2f7;border-radius:10px;padding:9px 16px;font-weight:800;cursor:pointer;${opsFolPag <= 1 ? "opacity:.4;cursor:default;" : ""}">Anterior</button>
+                <span style="font-size:12.5px;color:#475569;font-weight:700;">Página ${opsFolPag} de ${paginas}</span>
+                <button ${opsFolPag >= paginas ? "disabled" : ""} onclick="opsFolPagina(${opsFolPag + 1})" style="border:none;background:#eef2f7;border-radius:10px;padding:9px 16px;font-weight:800;cursor:pointer;${opsFolPag >= paginas ? "opacity:.4;cursor:default;" : ""}">Siguiente</button>
+            </div>` : ""}`;
+    }
 
     function opsFilaFolio(f, info, i, gestion) {
         const GRf = OPS_GRUPOS_FOLIO[opsGrupoClienteFolio(f)];
