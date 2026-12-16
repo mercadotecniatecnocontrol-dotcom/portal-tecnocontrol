@@ -29,6 +29,7 @@
   var LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAY4AAAB2CAYAAADfsnS8AAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAAIdUAACHVAQSctJ0AACKUSURBVHhe7Z0JlGVVee9vVw/V81RdXT1Ud1V3367h1r3VI9B0N7aP9/KCc0gACYKuDkiJCii4GDSkEcFu0OUqnrJ84BLz9PkEfJnMSlya5PmSmMGlIqCAIhoU0DgQh6Ak2PTJt2/9T2Xfff/n3DPec7vq+631767a+/99e59zz9nfOXWnkqIoiqIoiqIoiqIoiqIoiqIoiqIoiqIoiqIoiqIoiqIoiqIoiqIoiqIoiqIoiqIoiqIoiqIoiqIoiqIoiqIoiqIoiqIoiqIoiqIoJx1zBgYGFg4PDy8rl8vLK5XKUvm/G32KoijKbOTQoUPzdu/e/X9POeUUL6327NnzYqRVFEVRZhKywH9q7969Xt6qVqsjGHI2M0e0fOpHRVGUkwi5q7ibLe7tktyRrMNUFEVRlE6GLeJFSu52/gFTUxRFUToJWaDNIt2x2rlz588wVUVRFKVI2CLdydq1a9fHMXVFURSlncgV/Gd2797tnazq7+9fhE3JnNoZt3mdIEynDuvPWxg6FWP7jz7m5g3T6P6jr0JoLKoHjk3YedCcG/ZYTLAlZuueYytY3iCNHTz2fKl031yEK0r2sIX4ZBU2KVPYiVmEMJ06rD9vYejYjBy45ddYvrgaOePm9UjZErdwGKErF9yxXMEWm+r+o99n+WLpwK0fQzpFSc+uXbuuZYvvyS5sXmbQk7EAYTp1WH/ewtCR2Vw7uorlSavKoSNLMUQgrHAYoTtz2Fi2YItMZf/Rj7I8aTR++rFfR3pFSYYUDfP8QKbauXPn1yR1rNvjWq32qvHx8Z+yfGm0Y8eOzN5MyE7CIoTp1GH9eQtDR2Js/63PsRxZqXrw2AkMRQkqHEawZAobxxZskWDxWQrDKEo82EKbRFIovo2UmTEyMtLDxkoiKR7fRdpUsJOvCGE6dVh/3sLQLWGxeQlDNhFWOIxgyww2hi3Ywjl0ZB6LzUMYUVGiIYupWVBTCalyZ3R09CVs/LhCusSwE68IYTp1WH/ewtChsLg8hWGbaFU4jGDNBJbfFmyBlMu3d7O4PIWhFSUctqhGVa1W+xHSFAKbUxwhTSLYSVeEMJ06rD9vYehAWEyewrCUKIXDCPbUsNy2YAuExbRDGF5ROOPj414SScEI/Vtym5nH5hhVyNEW2ElqC7bEsJy2YGsbYweOHWfzaKWx/ceOVw7e+mjtjGMPyv//zDxMfeNXL8HQlKiFwwghqWB5bcFGYf4wVQ4c+yBCm6gePPY5FhMmhCpKI2wRjSIJ7ZrK0FlUKpU/ZPONIqTIHXaC2oItMSynLdjawshpR/ewOQSpVDoyD6GhjO6/9eMsfuTAbWfDEkicwmGEsMSwnLZga4J5g4SQyLAcTJWDxx5FiKJMwRbPVpK7jJ8jvKNhc2+lsbGxryI8V9gJagu2xLCctmBrC2x8pr7x94TeJQRR2X/ra/wclYPvvhfNocQtHEYITQTLZwu2Rir3LWBeV9UDt/4dImIjd4LPspyuYFcUOZhrNVMEYmloaGgc4ScFUgh+wbYjTHLHUkZ4brCT0xZsiWE5bcGWO5WDt36Wje8K9lRU9x+L/Cq5JIXDCOGxYblswdYA87mShf99sCdm7ODRp1luV7ArsxlZHD/KFs0wIfSkQ7b1Q2x7woTQ3GAnpi3YEsNy2oItd9jYrmBtK0kLhxFSxILlsQWbxZEu5rMldxo/hjk1tTOOnWBj2IJVmcV0yZW4+bNMZCHupGVkZOQQ264wITQX2IlpC7bEsJy2YMuV8v7btrGxbRX1eUlpCocR0kSG5bAF2zTM4wrWzGBj2Bo7eNvfwKrMRtgiGSaEnfSUy+VtbPuCJHcqv0Ro5rAT0xZsiWE5bcGWK2xcV7C2nbSFwwipIsHibcE2DfPY2r736FZYM2Ns/9E/YmPZglWZbciV93dlQTSLYiQhbMYwNDT0EradQUJY5tQOHPPCBFtiWE5bsOUKG9cWbIVQ3SeFg8wprpCuJSzWFmzTMI8t2DKHjWULNmW2wRbHICFkxiHF80/Y9gYJYZlSO/0WL0ywJYbltFU97d03pBGGCYWNawu2Qqjue9cEm5OvcvnybtbOhJShsDhbsNUZOeWG05nHV+W0d/0Q1sxh49kqlc7Vj2KfbbBFMUiDg4MDCJuRSPF4nm03k/loE4RlRu20d3lhgi0xLGeWwjChsDhbsBVC9dQbJ9icfJnCYXysj6meNAQWYwu2OqzfVv++t+b23TLVU2++h43pa2TvTefDqswGyuVyryyWXhQNDQ19C2EzGrbtQUJIZtROeacXJtgSw3JmKQwTyNjeI+ezOF+jO478BqyFUN0jhYPMy5dfOAysnwl2CvPbgq0O67cFW26wMW3BpswG3IUwTAjpKG6//fbu++67732f/OQnvSDdc889r4U9Mmz7mYaHh/8YIZlQ233ECxNsiWE5sxSGCaS66/few+J8DY6+o9A72uqO35tg8/JlFw4D8zDB3gTz2oKtDuu3BVtusDFtwabMdMzdhix8ZvFrKYR0BFIoHmEFIobehFSByN3V42w/MCEkE8Z33eCFCbbEsJxZCsMEUtv1jveyOF9DQ1etgbUQqjveMcHm5cstHAbmY4K9AeazBVsd1m8LttxgY9qCTZnpsEUwQIV+wq1B7hrOJwUgtZCeQvYD1fbt21t+BlJUxsff7oUJtsSwnFkKwwRSq13/Hhbna3T0mjFYC6FavX6CzcsXKxwG5mWCfRrmsQVbHdZvC7bcYGPagk2Z6chVtXneoqVgLwS5u3gLW/CzEIYIZMuWLbL5fJ+4QkhqxmvXe2GCLTEsZ5bCMIFUKte9ksX5qlSuuQXWQqhWr5lg8/IVVDgMzM8Eex3Wbwu2OqzfFmy5wcb0Vate+xxsykymXC7/ii2ArrZt2/YRhLSVe++9d9EnPvEJLy/JHUykz/Jh+4QJ9tSMV67xwgRbYljOLIVhQmFxtmArhGrlbRNsTr7CCoeBxTDBHmtf1Ebf9gLz+CqXr+mHNXPGKtf8JRvTV3Xkml+DVZnJsMWPCfa28rGPfczLWxiqJeZ5ILZfXInv3xGSivGRt3lhgi0xLKct2HKFjWsLtkKobn/rBJuTr1aFw8DimKJ46wnB6NYrtjOPr9rwVbld9bPxbIllzpRTmbGsWrVqhSx0ZrELldxtPIaQtnH33Xd7eQtDRYbtGybYUzE+dJUXJtgSw3Lagi1X2Li2xFLYIlQvHGROvsql1oXDwGKTCOmmYR5bsGUOG8sWbMpMhi16TLC3hTvvvHPkrrvu8vLWkSNHFmPIyGzZsuVzbP+4gj0V4+W3eGGCLTEspy3YcoWN6wrWtlPdeuUEm4+vqIXDwOLjCqmmYR5bYwNXZP5GPNknD7OxbMGqzGTkTsLcTbQU7Lnz/ve//1133HGHl7c+8IEPfAFDxobtH1dSYFJ/kdX4lsu9MMGWGJbTFmy5MtzzO8vY2LY2bHhTD+xtpTr4xgk2H19xCoeB5YgjpJlG2k64HlewZgYbw9bYwJuPwarMZNii52rz5s0XwZ4rk5OTf3D77bd7GegspGxCxnip8eDXRLB9xAR7YsYH3+yFCbbEsJy2YMsdNrYrWNtKvXCQufiKWzgMLE9UIUUDzGerOvCm47CmhuV3BasykxkYGLhArozN1XGoYM+V22677cPvfe97vTRCqtwZHBy8g+0nV7Anprb5jV6YYEsMy2kLttwZ65+4k43vCvZU1DZeFvmFC9VNExNsHr6SFA4DyxVFCG+A+VyNbbos9Vcdj216w69YblewKzMZttgxwZ4bt9xyy2VHjx71kkrie5GqbbD95ArWxNQ2vsELE2yJYTltwdYW2PhMld7Xvw4hsaitm7jbzzG27vVPoTmU6jopHNbYrpIWDgPL10oIbYJ5XVU3vP5fYY8Ny8cEuzLTYYudK7kr+RfYc+Hmm29ef9NNN3lJhTRth+0rV7LvPg97ImobLvXCBFtiWE5bsLWF8rrDvWwOQar0XfxmhIZS7bvkOyy+2nfpR2EJpLru9RMs1le5dFbiwmFgOcOEsCYq6y79KfMzlVdfEvn9HZXei89iOZhkX92GMGWmMzg4aD4aPVT9/f012HPhhhtu8JIKKQqB7StXUjhOwJ6I6rpL5IQMFmyJYTltwdY2Kr2/8wM2j7w0svZw6MfDVNZePMHifKUtHAaWN0gIoTB/mCq9h3803Pe6QYRPM9Z7eMdo3+HnWUyYEK7MBthi5wrWXLjuuuu8pEKKwti8efMP2f5yBXsiqmsv9sIEW2JYzryFoQNhMXlq65IL12LoJio9UjhIjK8sCoeB5WaCPRAW0w5heGWWMEcWP/OKqVDBmzlXX321l1RIUTTdbH+5gjcR1TWHvTDBlhiWM29h6FBYXJ7CsE1Uel47wfy+siocBpbfFayhsLg8hWGV2UJ/f/+pbKFzBXumXH755T+58sorvSRCio6A7S9XsCZibPXrvDDBlhiWM29h6Jaw2LyEIZuorHrtBPP7yrJwGNgYtmBrCYvNQxhOmU1I4fjdTZs2ea0Eeyq+d87+D+PH0tMv37P44d8+kxaFVkKKjoHtL1ewJmJs5UVemGBLDMuZtzB0JEZXXPinLEdWGl15Yei3WFaWv2aCxfnKunAY2Di+YIkEi89KIysu/BWGUWYbUjg+zxY6V7An5vvnHfCCdOUVV9ACwYR0HQXbX65gTYQsXF6YYEsMy5m3MHQsWJ60QupQKkt/e4LF+sqjcBjYWEbojszo0gtexPKk0dbSuSuQXpmNbNy48edsoXMFeyKePmf/g6xgfO+cA97Tv3m699TZp3tPvvI0WihsXXrppfORsqNg+8sVrImoLL3ACxNsiWE58xaGTsBZ3SxfTMV6lVtlkRQOnqeuvAqHgY2HrtgMLzzvapYvjoa6zzkT6ZTZjBQOL4pgT0RgwfiNffWC8d2Xn+p956WneE+ctde74bIJWjQuv/zyG5Gu42D7yxWsiagsPt8LE2yJYTnzFoZOxdDCV7+a5WYaXvjqf+0vnbMaobGoLDpvguX0lWfhMLjjoTkVowte/ftu3iANd593E8IUZYoNGzb8iC10rmCPTUPB+K39zQXjJVMF44n/vsf7p/+6y/v2mbu8x1+8o6FoXHHFFf+GdB0J21+uYFUURTn5Wb9+/Z9L8fBaCfZYfO/c0/+tqWC8orFg/JNVML4lBePxM8a9bx4QnVbzPnj+OfXCgXQdC9tfrmBVFEU5+enr67uYLXSuYI/Mk2efusMUDPP8xVOvcgrGr0uxCCgYj0nBeGxv1fvGrqr39dqY9/WxihaOEAYGBhaOj48vKZfLuf65JC379u1bZHTo0KF5aFIUny5zbPT39y8yP081KR1NT0/PiNx1eK0Ee2QaCsbLTmkoGN82BeO/7GwuGHusglGpeI8Oj3qPlke9R7aOeA/0ba0idcfB9pcrWBOzZ8+ec/bu3evF1e7du/chRbuYI3N9ls0lSLt27XoIsZnRzkJqxrKF5jpuX1ZC+jqs31WlUlmAol3o17nKYz3OjoEwScyHEJ4Vc+19I78nKVYfEZnz2tfsgy10rmCNhHn+oqlg/Lfd/1kwXoSCcboUC7dgjErBGJJiYQrGlhHv4c3D3tc2DHtfXTfkPbBq29UYoqNg+8sVrLGRRdjLSkiZC3Jy38XGjCvJ8w6kTIVZcHbs2LETv+aKu9ChuY7bl5WQvg7rTyLZ91chZeZI7p+xxzuuZKFP/QnYkmfS3m75/Vx0RcXs/xdP/TiNaevYi9tcYAudK1hb8sTL9v4f8wqp75gnvP2CYf4cRQrGN0zB2CHFwi0Yg1IwNqFg9A15D63Z7j20suw9uKz+pUgd9QX4fX19D7L95Qr2yNgnS9bCEJkgdzSvYWOkVbVaPR1DJMLPg19zxZ63O6bbl5WQvg7rT6Px8fE7kDo1UjAeY2OkFdInQuIn7Vw7d+6MUzguFb1C9EciMw+j50SGVPM66ZDFz2ul3t7ewG/Ts6kXDPP8hVswzBPepmCcIsXCLxhjlYaCgRR1vrpWCkYPCsbSbd4Di0ULtnpfmdueL5SKCttXTLC3RK6Sr5HF2PyJqaXkgH9B9CnRnaI/lNjnmI9JFofU30PN8jLJ4vEFczUrc3yt/H5Efn7S9QQJQ8UmixxRscdyx3P7shLS12H9WQjpE8NyMslx8QdyTLxB/r9E9AFpe8H1MIk30Z84ZaxJJ0+cwuHvF1M4fioyf+by267H/7MDttC5Wrt27fOwB9JQMMzzF27B2EUKxla5u5A7DKRo4Eul9YsfWISC0bXFu780pQdKfYGfZNpu2L5yJfvue7CHIgv/cTmozUJLJf3/C9ZISHH4TZbHl5wwkb8Fz6GL5fMl4/5/+CIh8/gJy+MLtljYC4MRmnMhbCyZ/++2khvPPK6Qvk7ceDmO/ofs88+7cUwYIha1Wu0tMk7DY2hL+i+BtSXmCXOWwxaskZGYrAqHeSOp+d3/yolh/D87kIXNLG4tBTvlWy/e+UxTwTDPX7gFY6SxYDzcP9yU176N3LN7z3TB8PWl0mCq77fIErafXMEaipzMpjBQjY2NbYMtMSyvL1gisX79+sUsh5EUjOtgS4QsKJ9heY2kO9YTmO7iYoSuzEk7TtHxBnnshtw8RrLvH4QlEtVq9dPuY+erUqkkegOmD8vpC5ZIiH/S3saYhcP/fC7/jsPgj59o35+0rFy58hBb8FzBTnHfg+EXDP8ltQ0FwzzhLQXja+uGvCPWgiALx/9zDwijv57bWDiMEFIoa9asSb3fDHLSmkW3SbI/7oUlE0ZGRobYOEawtKKLxRqhPxNYfiN0R4IdR5LjBXRnijsOmiNTdLyNmytOPika73MfMyM5jv8eliyYx8YwQn9LZJ6T9vbJ/JI8Oe6ySjT7PvSRLXiuVq1aFfg8B31JrRQM+yW1fsEwr5D6qnnCe/V2+wFYIFfW5uq6QXKV8s9nbRl5aycWDraPmGCnyEH8ghy45uBtELpzgY0n8/gKugNhcfL4fBDdmSJ5v8TGQ3dL2MJiJNv5NCyZ4Y6B5sgUHe/i5pN99gV0hTGXPV7mfUbozxQ2lhG6QzGFw94+iYtbOAxmLHPO3IqfZ+cnBcvVsxdFsFMaXlLrFwzz5yjrJbV+wXhwebkhl1wNe76Gh4cbPmLk/tLg2zqxcLD946qnpyfweQTZzt9ixRLdueKOKSePuWIKxPVD5tUluTE6OnojGTPS/rEXE6KG5wjS4uZHc2SKjneRffz7cXO6j5ERunKDjSnHTMu7G1M4nO1LUjgUA1v0mGCnNL2k1i8Y5hVS/ktqpWCYV0g9Viq5b2Iyr9GuC03TuEXji6XNT6CrMFauXHkB2z+uYKfIVbW5Ym8QutpC1DGlmL/cnqORtN2N7lyR4vo37tiyOFyG7kDYomKrr69vCaypcXOjOTJFxzPi5JTH6Hn3MZLmtnxCgDsuxg5FPJP2tsnvWjhS0CtXx+YKOVSrV6/+BPx1HimX9zUVDPP8hVsw7JfUztva9OBu2bLF84WmOo+U1qx3Cwe6CoXtGybYm7DvsHyZJ57R3VGQuebyXEEQZPwoi0PTguIK1tSkzVt0PCNOTvexkULS1k/Tdcc3QhdF+iftbZP5auFIA1v4mGCv475CarpgrCYFAy+pRWgD/vdW9Pf3NyxKbtEIim83bL8QBb76Sw5Wc8BOa2hoyH+FRkexffv2z7pzRVdbceewbdu2R9FFYQuJ2+a3pyVtzqLjGVFzuo+LEbraxrp163rJHAI/ckaO6Ul728SvhSMNq1atMk+At9SKFSv+N0JK0wXDPH/hFoyFjQXD6AulDT0InWb58uXb/HdY9/X1+e/CpEWDxbcbtk+YYG/CPciN0NVxuPOUAncXutqKnOyfdueCLkqQ1223+5KSNl/R8YyoOYmvkE92cOeBuVBM4XC8WjjSwhZAJthLD/Vu+0e/YJjnL4IKhi+ENdDb23vCfQXSvaXSIjc2KL7dsP3BBHsTsviaBXhacvX8dXR1Gl3uXNFeCO5c5CIj8I2grhfN9fehuH12fxLS5io6nhElpxy334riaxNzos7FFA7bVy6XtXCkhS2AQUKIeS1a11TBmHr+ghUMoy+VBr6BkAZYThaPrkKx5xqmlStXfhEhLgvsFwKwFwN0Cu48ZaEo9M9pW7dufdadE7qaCPMNDg6e5/bLtv0C3bFxc6E5MkXHu7j5gnK6HvMnI3QVgjsf8zijq4EtW7ZMOl4tHGnp7u4elEXPLHyRhLA695cGn2MLviuxTt/OLl++3PO1bNmy+vMbLObLpc176gEFInN8O9sHTAhpQg7ap2SRMgvVtNDVcXTiPKPOqZVPHoevux5p+wy6Y+HmQXNkio632bRp0yvcfJs3b96K7gZcH5oLQy4s/jrKnEzhsD3yuxaOLGALYZBWrFjxaYTV+WJpc9OroJi+XBp8ZvHixZ4tEy//dBHv8XrygmHbzyT7JPDNQHKQTr96zEiuikKf5C0Sd65oLpSoc4ricz1Gskieie7IuDnQHJmi430GBgbe4OYKyid3F6NRfO0mypykfdL2yGOuhSMjFth3Aq2EmDpSAB42be7iH6SFC7o9ucuZzsE86CoUd5vDhBCKFApTLKYlTXOnejoPMtfCiTqnpL4wbxAne7zcZZzn5vAl3fOnXI1IkXnY9kmOH6CrUOw5GaG5AZn7pO3RwpEhsgCecBfEICGkjt3+osWrm4oA10D9k3fN/25fPWnBLF269AF7u8K0ZMmSbyKMIgepOVCnheaOo7+//2x7nvJ7y09Hbgf2nIw2bNiwCV0NuD40U1xvK79LmlhD1vFZaePGjRdhiCZcr7kDQVehuPNCcwNyLE86Pi0cWbJs2TLzvENLwW4W2M+yfrcYRNdglh+OlgiZ/5C7PWFCWCDmvSq20NxxyIL8TXue8vsz6CoUWcyes+cliwD91jXbY4TmQFx/lBifpHE+WcdnofXr129Georrz/Kd+Glw54XmBuRYnrQ9ckxp4cgatji6gjXUe+38PlIYwoW0hcK2JUhib3nyyEFqDtRpobnjcOcpJ9sj6CoUmcuP7XmtWbNmF7oasD1GaA6jy42JGJf6Mc06Po3kcf4+0obixqG5cKLMyxQO2yN3S1o4cmAVWyR9wVOH9btiBYIJKQuFzT9MCAtFDlpzck4LzR2HO0+5Av0hugpFrmx/Yc9r7dq14+hqwPYYoTmU1atXb3TjZLtbvjDDjUFzZLKOjytZOP9C0tDnMoJwc0hTWz6bqhVkXk3I9k7aHi0c+bFo6dKlnitpb3iXKPO4ElvX/aVNT7Bi4evvS/2LpjIWB5t7mBDWEvPueFto7jhkQf6wPU85uX6OrkKx54R5DaCrAdeH5pZIYbrWjZV9Efqhmq4fzZHJM97tk/2VyeeMuXl7e3vXoatQ3HmhuQFTOGyPFo72QD9+e/HixRexBdUV7IY5rGgYob8oFrN5h0liIl9t2QesEZo7kTmdOFcyJ/qqNCkA9a/t9YXmSMgi+EM3vqen50Z0N+F60RyZPOPl99PcftmWj6A7MVJMf2k/DrL4HkFXodhzMkJzA/L4Ttr7Q37XwlEUixYteqf9nowgwT7N/aXB427h+HJpoJCr24ULF97J5hwmiWl4H0sr7APWaM2aNe9GV8fhzhXNhRJ1Tubja2yhOTJuvJFcJNB3Rrs+NEcm7/jVq1c/28oTF1N8oj4W7STKnEzhsPeFFo4C6e7uPostrK5gb+CR0oYeu3Cgua1I4XuBzbeVEB4ZOYkfsA9aI3R1HJ04z6hzsr8TxQjNsXBzBOWJ4gmjHfGuJ8gXh6iPRbuQbfqfUeYkRW/S3g9aOApGFl+vlcRGP77A8JXSwE782E6WsnlGEeLjMtc+aI3Q3nG481y5cuUF6CoEKbqPu3NCVxNRfa1w87Bcrfpb0a541xfmjUKWubLAnY8cr29EVwNaODoMtrgywV44MpcT7tyiCikSIQeu/Z0d5p3zg+jqKGSh/pQ7V3QVgjuX5cuXb0NXE64XzYlwc7n5wvqi0Mb4Ja53xYoVT6EvNm4uOV4avvK53bjzQXMTq1atmrR9Mm8tHEXCFtggIaQQZKH+MZtTVCFNYtxP0jVCV8fRKfNctmzZy+LMJY43AvPdfHbOoPaotDNersLvcf3StgPdsTDP+bi50NV2ZBuOR52LXHBM2j4pnlo4imT+/PmHzedORZWEVKYi28OCBQueZ/OII6RKjRzo0x+KaLR48WL6RraicedphK62QuYR+v4K14/mxMjjs9PNKQvQL02f214PiEG7411/lJgg3DyyCP87utqKOw9p2jjV04wpHLZXC0cHwBbbVpKCk+jjrKMguT/HxkwipMwE87lWrtDVcbjzlLuuv0JXW5C7jSfdOaArkLj+KMg87nTzylX3p9022CNTRLwbEzXOZcmSJW8medr6ZkB3fMwhEOmftL3yGGrhKJqurq6L5MreSypZ6M3fSc+eyhYfGf+w5Dnu5k2jefPm5fI5Tf47zm2hqy3IVfRZ+DGUgue50h1bFqs/Q18gbgyaUyNj/9LN7QrWyBQV78bJApro6wvcPEboyh15PL5Nxg4tXLKdk7ZfC0eHwBbfk1WyOcNTW5U9snA/IwetOXCnJSdCu2711/ljLly48Fq0BWLP0Re6ciXpuEliouLmdgVbZIqKlzvHc91YOSbfju5YuHmM0JUbcq5c5Y4pbS2/yVG2cdKJ08LRKchVurlSP6mFTckVOYgb3hcCBX4RVBZ0d3dfRsY8ge4g5pCYXPdRmvGSxkXFzW8LlsgUGS/+42nifaQIvdvNkzRXFORi50NJx5PYSTvGFFB0KZ0AW4xPBs2ZMyfw4yXywLxSiwndmSInzbMpxhphsXJn1vKOJQ4yx0+xcaQr8meYkdjMccfwhe7IdFp8khwGedx+nlWuMCTnr9wxjNDdElM47Dg5frVwdBpsYe5kYdptxz6QbcndwcdhScs8lt/I9E1ZWjN37txzWQ4jWFLB8hpJV6z3utgvajBCc+a44yQZq+h4g5sjaR5ZlJ9nj5+0/wyWxMyfP3+c5TaCJRKybZP2dmrh6FBksfE6XTLNhk/6LQL7YHYlJ83fwhaXYZbPl/Qn2e4RlstITsIkn766lOXyJf2xvyTIPD9lC8150J12rKLjwWo3j5wXX0NfLCT2p+xxNJK+2B/PL/O4keXyBVtkJN+kvZ0iLRwdzJn+It1JknkVXjBsnAOaSorIT8S6fyqiGdmuR1icK9iTMofldIWC5+7jQbm7e5L5XcEfm3beScr+fmmasezYIuJ9urq6/pHkSvpx6TvZ42lLjo3nZd8dhX8aaXuV9D3DYlwhJBaSf9LdzjRCWiVnLpkzZ455HqFIPY65dCRyAr+GHaBZSYY4dWqk9LD8WUj2wXcxRCJkcXAvEHJFjqm/SDqWPc8i4m3cXGnzscc2C0nqwAunVsg2TbrbmEZIq7QLOdlOWIt53jJ/Qumou4tWyOL5d+xATSrZB01Xd1nBxksqpEyF89i35eSWcY4nGcueZxHxLm6+DHJ2s8c5ieSc+ApypmGSbWNSIadSEP0i8yBkqfWimcASdsBGlcTTLzvKibeyObSSxF04FZ4Z33DULpKMlXauaeNdzAWWm/NhUWrksf6J+9hHkYT2TGXIhOtF7valkdKBLBVtF71PZK42zJc8mQPJvJv7j0WvFNFvJZzBmBPb/O35TtEPRGZ/fF90h6hP1EmsFt0gMn96MvN8UmRe7mzaFcUcrx8UmfPZHB8PiQ6LzHmvKIqiKIqiKIqiKIqiKIqiKIqiKIqiKIqiKIqiKIqiKIqiKIqiKIqiKIqiKIqiKIqiKIqiZEGp9B/ybrjBGkbRhAAAAABJRU5ErkJggg==';
   var BUCKET = 'dc3-privado';
   var RUTA_PLANTILLA = 'plantilla/dc3-plantilla.docx';
+  var RUTA_FIRMAS = 'firmas/indice.json';
   var MAX_XLSX = 8 * 1024 * 1024;
   var MAX_LOTE = 300;
   var MINUTOS_INACTIVO = 20;
@@ -173,7 +174,18 @@
   };
 
   // ── Texto seguro para XML (Word) ──
-  N.llaveInstructor = function (nombre) { return INSTRUCTORES_FIRMA[N.mayus(nombre)] || null; };
+  // Firmas de instructores subidas en Ajustes (aparte de la plantilla). NOMBRE → { llave, data, bytes, w, h }
+  N.firmasCat = {};
+  N.llaveInstructor = function (nombre) {
+    var n = N.mayus(nombre);
+    if (Object.prototype.hasOwnProperty.call(N.firmasCat, n)) return N.firmasCat[n].llave;
+    return INSTRUCTORES_FIRMA[n] || null;
+  };
+  // Nombres de instructores que ya tienen firma (para elegirlos con un clic), en orden alfabético
+  N.instructoresConFirma = function () {
+    var v = {}; Object.keys(N.firmasCat).forEach(function (k) { v[k] = 1; }); Object.keys(INSTRUCTORES_FIRMA).forEach(function (k) { v[k] = 1; });
+    return Object.keys(v).sort(function (a, b) { return a.localeCompare(b, 'es'); });
+  };
   N.xml = function (s) {
     return String(s == null ? '' : s)
       .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '')
@@ -241,6 +253,33 @@
         if ((bloques[bi].match(/descr="(FIRMA_[A-Z_0-9]+)"/) || [])[1] === llaveInstr) { ridPrestado = (bloques[bi].match(/r:embed="([^"]+)"/) || [])[1] || null; break; }
       }
     }
+    // Firma subida en Ajustes: se agrega la imagen al Word y se pone en el lugar del instructor
+    var cat = null;
+    if (llaveInstr && llaveInstr.indexOf('FIRMA_CAT_') === 0) {
+      Object.keys(N.firmasCat).forEach(function (nn) { if (N.firmasCat[nn].llave === llaveInstr) cat = N.firmasCat[nn]; });
+    }
+    if (cat && cat.bytes) {
+      var relF = zip.file('word/_rels/document.xml.rels'), ctF = zip.file('[Content_Types].xml');
+      if (relF && ctF) {
+        var rels = await relF.async('string'), ct = await ctF.async('string');
+        ridPrestado = 'rIdDc3FirmaCat';
+        zip.file('word/media/dc3_firma_instructor.png', cat.bytes);
+        if (rels.indexOf('Id="' + ridPrestado + '"') < 0) rels = rels.replace('</Relationships>', '<Relationship Id="' + ridPrestado + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/dc3_firma_instructor.png"/></Relationships>');
+        if (!/<Default[^>]*Extension="png"/i.test(ct)) ct = ct.replace('</Types>', '<Default Extension="png" ContentType="image/png"/></Types>');
+        zip.file('word/_rels/document.xml.rels', rels); zip.file('[Content_Types].xml', ct);
+      }
+    }
+    // Ajusta el tamaño de la firma a su proporción real, centrada en el mismo espacio
+    function ajustarTam(bloque, w, hh) {
+      var mm = bloque.match(/<wp:extent cx="(\d+)" cy="(\d+)"/); if (!mm || !w || !hh) return bloque;
+      var cx0 = +mm[1], cy0 = +mm[2], r = w / hh, cx = cx0, cy = cy0;
+      if (cx0 / cy0 > r) cx = Math.round(cy0 * r); else cy = Math.round(cx0 / r);
+      var dx = Math.round((cx0 - cx) / 2), dy = Math.round((cy0 - cy) / 2);
+      return bloque.replace(/(<wp:extent cx=")\d+(" cy=")\d+/, '$1' + cx + '$2' + cy)
+        .replace(/(<a:ext cx=")\d+(" cy=")\d+/g, '$1' + cx + '$2' + cy)
+        .replace(/(<wp:positionH[^>]*>\s*<wp:posOffset>)(-?\d+)/, function (_, a, n) { return a + (+n + dx); })
+        .replace(/(<wp:positionV[^>]*>\s*<wp:posOffset>)(-?\d+)/, function (_, a, n) { return a + (+n + dy); });
+    }
     xml = xml.replace(/<w:drawing>[\s\S]*?<\/w:drawing>/g, function (bloque) {
       var k = (bloque.match(/descr="(FIRMA_[A-Z_0-9]+)"/) || [])[1];
       if (!k) return bloque;
@@ -248,7 +287,8 @@
         if (ridPrestado) {
           if (prestadoUsado) return '';
           prestadoUsado = true;
-          return bloque.replace(/r:embed="[^"]+"/, 'r:embed="' + ridPrestado + '"');
+          var nb = bloque.replace(/r:embed="[^"]+"/, 'r:embed="' + ridPrestado + '"');
+          return cat ? ajustarTam(nb, cat.w, cat.h) : nb;
         }
         return k === llaveInstr ? bloque : '';
       }
@@ -573,7 +613,7 @@
     edCurso: {}, edEmp: {},
     previaIdx: 0, formato: 'ambos',
     plantilla: null, recursos: null,
-    hist: [], histBuscar: ''
+    hist: [], histBuscar: '', firmasLista: []
   };
   var app = document.getElementById('app');
 
@@ -685,7 +725,59 @@
     var bytes = new Uint8Array(await r.data.arrayBuffer());
     S.plantilla = bytes;
     S.recursos = await N.recursosPlantilla(bytes);
+    await cargarFirmasCat();
     return bytes;
+  }
+  // ── Firmas de instructores (Ajustes): firmas/indice.json + una imagen PNG por persona ──
+  function bytesAUrl(bytes) {
+    return new Promise(function (ok, mal) { var fr = new FileReader(); fr.onload = function () { ok(fr.result); }; fr.onerror = mal; fr.readAsDataURL(new Blob([bytes], { type: 'image/png' })); });
+  }
+  async function leerIndiceFirmas() {
+    var r = await S.sb.storage.from(BUCKET).download(RUTA_FIRMAS);
+    if (r.error || !r.data) return [];
+    try { var l = JSON.parse(await r.data.text()); return Array.isArray(l) ? l.filter(function (x) { return x && x.nombre && /^firmas\/[A-Za-z0-9_-]+\.png$/.test(x.archivo || ''); }) : []; } catch (e) { return []; }
+  }
+  async function cargarFirmasCat() {
+    var lista = await leerIndiceFirmas(), cat = {};
+    for (var i = 0; i < lista.length; i++) {
+      try {
+        var r = await S.sb.storage.from(BUCKET).download(lista[i].archivo);
+        if (r.error || !r.data) continue;
+        var bytes = new Uint8Array(await r.data.arrayBuffer());
+        var bmp = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+        var nom = N.mayus(lista[i].nombre);
+        cat[nom] = { llave: 'FIRMA_CAT_' + i, data: await bytesAUrl(bytes), bytes: bytes, w: bmp.width, h: bmp.height, archivo: lista[i].archivo };
+        bmp.close && bmp.close();
+      } catch (e) {}
+    }
+    N.firmasCat = cat;
+    S.firmasLista = lista;
+    if (S.recursos) Object.keys(cat).forEach(function (k) { S.recursos[cat[k].llave] = cat[k].data; });
+  }
+  // Limpia la foto de la firma: quita el fondo claro, recorta los bordes y la deja en PNG
+  async function limpiarFirma(file) {
+    var bmp = await createImageBitmap(file);
+    var esc = Math.min(1, 900 / bmp.width), W = Math.max(1, Math.round(bmp.width * esc)), H = Math.max(1, Math.round(bmp.height * esc));
+    var cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    var cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, W, H); cx.drawImage(bmp, 0, 0, W, H);
+    var im = cx.getImageData(0, 0, W, H), px = im.data, x0 = W, y0 = H, x1 = -1, y1 = -1;
+    for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) {
+      var o = (y * W + x) * 4, lum = 0.299 * px[o] + 0.587 * px[o + 1] + 0.114 * px[o + 2];
+      if (lum > 175) { px[o + 3] = 0; continue; }
+      px[o + 3] = lum > 120 ? Math.round(255 * (175 - lum) / 55) : 255;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+    if (x1 < 0) throw new Error('No se ve ninguna firma en la imagen. Usa una foto con la firma en tinta oscura sobre fondo blanco.');
+    cx.putImageData(im, 0, 0);
+    var pad = 6; x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(W - 1, x1 + pad); y1 = Math.min(H - 1, y1 + pad);
+    var out = document.createElement('canvas'); out.width = x1 - x0 + 1; out.height = y1 - y0 + 1;
+    out.getContext('2d').drawImage(cv, x0, y0, out.width, out.height, 0, 0, out.width, out.height);
+    return new Promise(function (ok, mal) { out.toBlob(function (b) { b ? ok(b) : mal(new Error('No se pudo preparar la firma')); }, 'image/png'); });
+  }
+  async function guardarIndiceFirmas(lista) {
+    lista.sort(function (a, b) { return a.nombre.localeCompare(b.nombre, 'es'); });
+    var r = await S.sb.storage.from(BUCKET).upload(RUTA_FIRMAS, new Blob([JSON.stringify(lista)], { type: 'application/json' }), { upsert: true, contentType: 'application/json', cacheControl: '0' });
+    if (r.error) throw r.error;
   }
 
   // ── Inicio ──
@@ -843,7 +935,7 @@
 
   var refrescar = function () {};
   function vGenerar(main) {
-    if (!S.plantilla) plantilla().then(function () { refrescar(); }).catch(function (e) { S.errPlantilla = errTxt(e); refrescar(); });
+    if (!S.plantilla) plantilla().then(function () { pintarCurso(); refrescar(); }).catch(function (e) { S.errPlantilla = errTxt(e); refrescar(); });
     var izq = h('div'), der = h('div', { class: 'lado' });
     main.appendChild(h('div', { class: 'generar' }, izq, der));
     var marcas = {};
@@ -869,7 +961,18 @@
         h('div', { class: 'rejilla r2' }, campo('Nombre del curso', inp(S.edCurso, 'nombre', { mayus: true })), campo('Duración en horas', inp(S.edCurso, 'horas', { type: 'number', min: '0.5', max: '1000', step: '0.5', inputmode: 'decimal', maxlength: 6 }))),
         h('div', { class: 'rejilla r2' }, campo('Área temática', areaSel, 'catálogo STPS'), campo('Agente capacitador', inp(S.edCurso, 'agente', { mayus: true }))),
         campo('Instructor o tutor', inp(S.edCurso, 'instructor', { mayus: true, maxlength: 120 })),
+        elegirInstructor(),
         h('div', { class: 'fila-acc' }, guardar, h('span', { class: 'contador', text: 'Los cambios aquí solo aplican a esta emisión si no los guardas.' }))));
+    }
+    // Botones con los instructores que tienen firma: un clic y cambia el instructor (con su firma)
+    function elegirInstructor() {
+      var nombres = N.instructoresConFirma();
+      if (!nombres.length) return null;
+      var act = N.mayus(S.edCurso.instructor);
+      return h('div', { class: 'fila-acc', style: 'gap:6px;flex-wrap:wrap' }, h('span', { class: 'contador', text: 'Elegir instructor con firma:' }),
+        nombres.map(function (n) {
+          return h('button', { type: 'button', class: 'btn chico ' + (n === act ? 'azul' : 'suave'), title: 'Poner a ' + n + ' como instructor', onclick: function () { S.edCurso.instructor = n; S.form.firmas.instructor = true; pintarCurso(); refrescar(); } }, n);
+        }));
     }
     selCurso.addEventListener('change', function () { S.form.curso_id = selCurso.value; tomarCurso(); pintarCurso(); refrescar(); });
     pintarCurso();
@@ -948,7 +1051,7 @@
 
     // 5 firmas
     var cajaFirmas = h('div');
-    izq.appendChild(paso(5, 'Firmas', 'Las firmas escaneadas solo se ponen si el nombre coincide con la persona que firmó la plantilla.', cajaFirmas));
+    izq.appendChild(paso(5, 'Firmas', 'Solo el instructor lleva firma: sale sola si tiene firma subida en Ajustes. Patrón y representante de los trabajadores firman a mano.', cajaFirmas));
 
     // Lado derecho: vista previa + emitir
     var marcoHoja = h('div', { class: 'hoja-escala' }), contHoja = h('div', { style: 'overflow:hidden' }, marcoHoja);
@@ -1393,7 +1496,10 @@
   function editarCurso(c) {
     var iN = h('input', { value: c ? c.nombre : '', maxlength: 200 }), iH = h('input', { type: 'number', min: '0.5', max: '1000', step: '0.5', value: c ? c.horas : '' });
     var iA = h('select', null, opciones(AREAS_TEMATICAS, c ? c.area_tematica : '6000 - SEGURIDAD', '— Elige —'));
-    var iG = h('input', { value: c ? c.agente_capacitador : 'HEDMA TECNOCONTROL S.A. DE C.V.', maxlength: 200 }), iI = h('input', { value: c ? c.instructor : '', maxlength: 120 });
+    var iG = h('input', { value: c ? c.agente_capacitador : 'HEDMA TECNOCONTROL S.A. DE C.V.', maxlength: 200 }), iI = h('input', { value: c ? c.instructor : '', maxlength: 120, list: 'dc3-lista-instructores' });
+    var dl = document.getElementById('dc3-lista-instructores');
+    if (!dl) { dl = h('datalist', { id: 'dc3-lista-instructores' }); document.body.appendChild(dl); }
+    vaciar(dl); N.instructoresConFirma().forEach(function (n) { dl.appendChild(h('option', { value: n })); });
     var iAct = h('input', { type: 'checkbox', checked: c ? c.activo : true });
     var d = dialogo(c ? 'Editar curso' : 'Nuevo curso', h('div', { class: 'rejilla' }, campo('Nombre del curso', iN), h('div', { class: 'rejilla r2' }, campo('Duración en horas', iH), campo('Área temática', iA)),
       campo('Agente capacitador', iG, 'quien imparte, o STPS'), campo('Instructor o tutor', iI), h('label', { class: 'check' }, iAct, 'Activo (aparece al generar)')), [
@@ -1521,10 +1627,60 @@
 
   // ═════════════ AJUSTES (solo administradores) ═════════════
   function vAjustes(main) {
-    var cuerpoP = h('div'), cuerpoT = h('div');
+    var cuerpoP = h('div'), cuerpoT = h('div'), cuerpoF = h('div');
     main.appendChild(h('div', { class: 'rejilla', style: 'gap:18px' },
+      h('div', { class: 'panel' }, h('div', { class: 'panel-cab' }, h('h2', { text: 'Firmas de instructores' })), cuerpoF),
       h('div', { class: 'panel' }, h('div', { class: 'panel-cab' }, h('h2', { text: 'Plantilla del DC-3' })), cuerpoT),
       h('div', { class: 'panel' }, h('div', { class: 'panel-cab' }, h('h2', { text: 'Quién puede usar DC-3' })), cuerpoP)));
+    // firmas de instructores
+    async function cargarF() {
+      vaciar(cuerpoF);
+      cuerpoF.appendChild(h('p', { style: 'margin:0 0 12px;color:#5b6b82', text: 'Sube la foto o escaneo de la firma de cada instructor (tinta oscura sobre hoja blanca). Cuando elijan a esa persona como instructor, su firma sale sola en la constancia. Si subes otra firma con el mismo nombre, reemplaza la anterior.' }));
+      var nNom = h('input', { maxlength: 120, autocomplete: 'off', placeholder: 'NOMBRE COMPLETO DEL INSTRUCTOR' });
+      nNom.addEventListener('input', function () { var p = nNom.selectionStart; nNom.value = nNom.value.toLocaleUpperCase('es-MX'); try { nNom.setSelectionRange(p, p); } catch (e) {} });
+      var nArch = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp' });
+      cuerpoF.appendChild(h('div', { class: 'fila-acc', style: 'margin-bottom:12px' }, h('div', { style: 'flex:1;min-width:220px' }, campo('Nombre del instructor', nNom)), campo('Imagen de la firma', nArch),
+        h('button', { class: 'btn azul', style: 'align-self:end', onclick: async function () {
+          var nom = N.mayus(N.limpiar(nNom.value)), f = nArch.files[0];
+          if (nom.length < 5) { aviso('Escribe el nombre completo', null, 'er'); return; }
+          if (!f || !/^image\/(png|jpeg|webp)$/.test(f.type) || f.size > 8 * 1024 * 1024) { aviso('Elige la imagen de la firma', 'PNG, JPG o WEBP de máximo 8 MB.', 'er'); return; }
+          try {
+            var png = await limpiarFirma(f);
+            var ruta = 'firmas/' + N.nombreArchivo(nom).replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 60) + '-' + Date.now() + '.png';
+            var r = await S.sb.storage.from(BUCKET).upload(ruta, png, { upsert: true, contentType: 'image/png', cacheControl: '0' });
+            if (r.error) throw r.error;
+            var lista = await leerIndiceFirmas(), viejas = lista.filter(function (x) { return N.mayus(x.nombre) === nom; });
+            lista = lista.filter(function (x) { return N.mayus(x.nombre) !== nom; }); lista.push({ nombre: nom, archivo: ruta });
+            await guardarIndiceFirmas(lista);
+            if (viejas.length) await S.sb.storage.from(BUCKET).remove(viejas.map(function (x) { return x.archivo; }));
+            S.plantilla = null; S.recursos = null;
+            aviso('Firma guardada', nom, 'ok'); cargarF();
+          } catch (e) { aviso('No se guardó la firma', errTxt(e), 'er'); }
+        } }, ico('mas'), 'Guardar firma')));
+      cuerpoF.appendChild(h('div', { class: 'nota', text: 'Cargando firmas…' }));
+      try { await plantilla(); } catch (e) { try { await cargarFirmasCat(); } catch (e2) {} }
+      cuerpoF.lastChild.remove();
+      var lista = S.firmasLista || [];
+      if (!lista.length) { cuerpoF.appendChild(h('div', { class: 'nota', text: 'Todavía no hay firmas subidas.' })); return; }
+      var tb = h('tbody');
+      lista.forEach(function (x) {
+        var nom = N.mayus(x.nombre), c = N.firmasCat[nom];
+        tb.appendChild(h('tr', null, h('td', { text: nom }),
+          h('td', null, c ? h('img', { src: c.data, alt: 'Firma de ' + nom, style: 'max-height:48px;max-width:180px;background:#fff;border:1px solid #e3e9f1;border-radius:6px;padding:2px' }) : h('small', { text: 'No se pudo leer' })),
+          h('td', null, h('button', { class: 'btn chico peligro', title: 'Quitar la firma de ' + nom, onclick: async function () {
+            if (!(await confirmar('Quitar firma', 'Las constancias nuevas de ' + nom + ' saldrán sin firma (solo el nombre). Las ya generadas no cambian.', 'Sí, quitar', true))) return;
+            try {
+              var l = (await leerIndiceFirmas()).filter(function (y) { return N.mayus(y.nombre) !== nom; });
+              await guardarIndiceFirmas(l);
+              await S.sb.storage.from(BUCKET).remove([x.archivo]);
+              S.plantilla = null; S.recursos = null;
+              aviso('Firma quitada', nom, 'ok'); cargarF();
+            } catch (e) { aviso('No se quitó', errTxt(e), 'er'); }
+          } }, 'Quitar'))));
+      });
+      cuerpoF.appendChild(h('div', { class: 'tabla-c' }, h('table', null, h('thead', null, h('tr', null, h('th', { text: 'Instructor' }), h('th', { text: 'Firma' }), h('th', { text: '' }))), tb)));
+    }
+    cargarF();
     // plantilla
     var arch = h('input', { type: 'file', accept: '.docx' });
     cuerpoT.appendChild(h('p', { style: 'margin:0 0 12px;color:#5b6b82', text: 'La plantilla (con logo y firmas escaneadas) se guarda en un espacio privado: solo la descargan quienes tienen acceso a DC-3. Nunca la subas al repositorio de GitHub.' }));
