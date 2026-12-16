@@ -39,9 +39,11 @@
   };
   // Instructores con firma escaneada dentro de la plantilla (nombre → etiqueta de la imagen).
   // Para agregar otro instructor: se mete su firma en la plantilla con su propia etiqueta y se agrega aquí.
+  // Si el instructor ya firma la plantilla en otro lugar (ej. Martín como patrón), se reutiliza esa misma firma.
   var INSTRUCTORES_FIRMA = {
     'KENIA YADIRA GUZMAN NEAVE': 'FIRMA_INSTRUCTOR',
-    'ZAIRA SIBEL PARRA BLANCO': 'FIRMA_INSTRUCTOR_2'
+    'ZAIRA SIBEL PARRA BLANCO': 'FIRMA_INSTRUCTOR_2',
+    'MARTIN ROBERTO DE LA O MAESE': 'FIRMA_PATRON'
   };
 
   var OCUPACIONES = [
@@ -230,10 +232,26 @@
     });
     var firmas = d.firmas || {};
     var llaveInstr = firmas.instructor ? N.llaveInstructor(d.instructor) : null;
+    // Firma prestada: el instructor usa una firma que en la plantilla está en otro lugar (ej. la del patrón).
+    // Se pone esa imagen en el lugar del instructor, usando el primer espacio de firma de instructor.
+    var ridPrestado = null, prestadoUsado = false;
+    if (llaveInstr && llaveInstr.indexOf('FIRMA_INSTRUCTOR') !== 0) {
+      var bloques = xml.match(/<w:drawing>[\s\S]*?<\/w:drawing>/g) || [];
+      for (var bi = 0; bi < bloques.length; bi++) {
+        if ((bloques[bi].match(/descr="(FIRMA_[A-Z_0-9]+)"/) || [])[1] === llaveInstr) { ridPrestado = (bloques[bi].match(/r:embed="([^"]+)"/) || [])[1] || null; break; }
+      }
+    }
     xml = xml.replace(/<w:drawing>[\s\S]*?<\/w:drawing>/g, function (bloque) {
       var k = (bloque.match(/descr="(FIRMA_[A-Z_0-9]+)"/) || [])[1];
       if (!k) return bloque;
-      if (k.indexOf('FIRMA_INSTRUCTOR') === 0) return k === llaveInstr ? bloque : '';
+      if (k.indexOf('FIRMA_INSTRUCTOR') === 0) {
+        if (ridPrestado) {
+          if (prestadoUsado) return '';
+          prestadoUsado = true;
+          return bloque.replace(/r:embed="[^"]+"/, 'r:embed="' + ridPrestado + '"');
+        }
+        return k === llaveInstr ? bloque : '';
+      }
       if (k === 'FIRMA_PATRON') return firmas.patron ? bloque : '';
       if (k === 'FIRMA_REP') return firmas.rep ? bloque : '';
       return bloque;
@@ -790,7 +808,9 @@
   }
   function firmaDisponible(k) {
     var n = k === 'instructor' ? S.edCurso.instructor : k === 'patron' ? S.edEmp.patron : S.edEmp.rep_trab;
-    var llave = k === 'instructor' ? N.llaveInstructor(n) : (N.mayus(n) === FIRMANTES[k] ? { patron: 'FIRMA_PATRON', rep: 'FIRMA_REP' }[k] : null);
+    // Solo el instructor lleva firma escaneada. Patrón y representante de los trabajadores son de la empresa cliente (ej. OXXO GAS): firman a mano.
+    if (k !== 'instructor') return false;
+    var llave = N.llaveInstructor(n);
     return !!(llave && S.recursos && S.recursos[llave]);
   }
   function firmasActuales() {
