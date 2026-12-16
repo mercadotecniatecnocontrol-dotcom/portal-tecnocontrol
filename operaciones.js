@@ -13878,7 +13878,8 @@
                     ${ma ? `<div><b>Material de almacén:</b> ${ma.usado ? opsEsc(ma.almacen || "Sí") + (ma.detalle ? " · " + opsEsc(ma.detalle) : "") : "No se utilizó"}</div>` : ""}
                 </div>` : "";
             b2.innerHTML = `<div class="opf-sec"><div class="opf-sec-tit">Evidencias (${ev.length})</div>${cierreHTML}
-                ${ev.length ? `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">${ev.map((e, i) => `<div onclick="opsVerEvidencia(${i})" style="cursor:pointer;">
+                ${ev.length ? `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">${ev.map((e, i) => `<div onclick="opsVerEvidencia(${i})" style="cursor:pointer;position:relative;">
+                    ${opsPuedeGestionar() ? `<button title="Eliminar esta evidencia" onclick="event.stopPropagation();opsEvidEliminar('${f.id}',${i})" style="position:absolute;top:4px;right:4px;z-index:2;width:24px;height:24px;border:none;border-radius:50%;background:#E7402B;color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;box-shadow:0 1px 3px rgba(0,0,0,.35);"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>` : ""}
                     ${e.tipo === "video"
                         ? `<div style="position:relative;"><video src="${e.imagen || ""}" muted playsinline preload="metadata" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:7px;border:1px solid #e2e8f0;background:#0f172a;"></video><div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;"><svg width="28" height="28" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="rgba(0,0,0,.55)"/><path d="M10 8l6 4-6 4z" fill="#fff"/></svg></div></div>`
                         : `<img src="${e.imagen || ""}" alt="Evidencia" style="width:100%;aspect-ratio:1;object-fit:${e.tipo === "firma" ? "contain" : "cover"};background:#fff;border-radius:7px;border:1px solid #e2e8f0;">`}
@@ -13921,6 +13922,27 @@
             if (est) est.textContent = ok + (tipo === "orden_servicio" ? " foto(s) de O.S. agregada(s)" : " foto(s) agregada(s)");
         } catch (e) {
             alert("Se subieron " + ok + " de " + files.length + " foto(s). Error: " + (e.message || e));
+        }
+        opsPanelEvidenciasPintar(f);
+    };
+    // Eliminar una evidencia desde Revisión de cierres (16-dic-2026): borra el registro, el archivo en
+    // Supabase Storage y deja constancia en los comentarios del folio (quién, cuándo y qué tipo).
+    window.opsEvidEliminar = async function (id, i) {
+        if (!opsPuedeGestionar()) return;
+        const f = cacheFolios.find(x => x.id === id); if (!f) return;
+        const e = (window.__opsEvidencias || [])[i]; if (!e || !e.id) return;
+        const et = { orden_servicio: "foto de la orden de servicio", foto: "foto del trabajo", pausa: "foto de tiempo muerto", firma: "firma de conformidad", video: "video de evidencia" };
+        const nombre = et[e.tipo] || "evidencia";
+        if (!confirm("¿Eliminar esta " + nombre + "?\n\nSe borra para siempre y no se puede recuperar.")) return;
+        const est = document.getElementById("ops-evid-estado");
+        if (est) est.textContent = "Eliminando…";
+        try {
+            const { db, fs } = await opsGetFB();
+            await fs.deleteDoc(fs.doc(db, COL_FOLIOS, id, "evidencias", e.id));
+            if (e.ruta) { try { const sb = await opsSb(); await sb.storage.from(e.bucket || "ops-evidencias").remove([e.ruta]); } catch (er) { console.warn("[OPS evidencia] no se borró el archivo:", er); } }
+            try { await fs.addDoc(fs.collection(db, COL_FOLIOS, id, "comentarios"), { texto: "[Revisión de cierre] Se eliminó una " + nombre + (e.por ? " (subida por " + e.por + ")" : ""), autor: opsNombreActual(), autorEmail: opsUsuarioActual(), tipo: "revision", createdAt: opsFechaHora() }); } catch (er) {}
+        } catch (er) {
+            alert("No se pudo eliminar la evidencia: " + (er.message || er));
         }
         opsPanelEvidenciasPintar(f);
     };
