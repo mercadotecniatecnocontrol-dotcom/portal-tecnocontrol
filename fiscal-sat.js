@@ -4,12 +4,12 @@
  * sesión; este módulo solo agrega el acceso directo en el encabezado de
  * Indicadores Contabilidad.
  *
- * Para cambiar la dirección (cuando quede fiscal.tecnocontrol.site con
- * Cloudflare), edita FISCAL_SAT_URL aquí abajo.
+ * La plataforma está en Vercel. Si después se usa fiscal.tecnocontrol.site,
+ * cambia FISCAL_SAT_URL aquí abajo.
  * ===================================================================== */
 (function () {
   'use strict';
-  var FISCAL_SAT_URL = window.FISCAL_SAT_URL || 'http://192.168.0.180:3000/';
+  var FISCAL_SAT_URL = window.FISCAL_SAT_URL || 'https://contpaq.vercel.app/';
 
   function insertarBoton() {
     var header = document.querySelector('#conta-dashboard .rh-dash-header > div:last-child');
