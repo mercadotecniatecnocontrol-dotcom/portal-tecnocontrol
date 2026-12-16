@@ -82,7 +82,7 @@
   function badge(tipo, estado) { var e = ESTADOS[tipo][estado] || [estado, C.gris]; return '<span class="cw-badge" style="--c:' + e[1] + '">' + esc(e[0]) + '</span>'; }
   function toast(msg, error) {
     if (typeof window.mostrarToast === 'function') { window.mostrarToast(error ? 'No se pudo' : 'Cotizaciones web', msg, error ? '⚠' : '✅'); return; }
-    alert(msg);
+    dialogo({ titulo: error ? 'No se pudo' : 'Listo', texto: msg, soloOk: true });
   }
   function errorLegible(e) {
     var m = (e && (e.message || e.error || e.details)) || String(e);
@@ -141,7 +141,7 @@
       '.cw-tbl th{text-align:left;font-size:12px;color:' + C.gris + ';border-bottom:1px solid ' + C.linea + ';padding:6px 4px}',
       '.cw-tbl td{border-bottom:1px solid ' + C.linea + ';padding:6px 4px;vertical-align:top}',
       '.cw-acc{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}',
-      '.cw-btn{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;border-radius:10px;border:1px solid ' + C.linea + ';background:#fff;font-weight:700;font-size:13px;cursor:pointer;color:' + C.tinta + '}',
+      '.cw-btn{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;border-radius:10px;border:1px solid ' + C.linea + ';background:#fff;font-weight:700;font-size:13px;cursor:pointer;color:' + C.tinta + ';text-decoration:none}',
       '.cw-btn:hover{background:' + C.fondo + '}',
       '.cw-btn.p{background:' + C.navy + ';border-color:' + C.navy + ';color:#fff}',
       '.cw-btn.r{background:' + C.rojo + ';border-color:' + C.rojo + ';color:#fff}',
@@ -165,9 +165,52 @@
       '.cw-tot .g{font-size:18px;font-weight:800}',
       '.cw-help{font-size:13px;color:' + C.gris + ';background:' + C.fondo + ';border-radius:10px;padding:10px 12px;margin-bottom:12px}',
       '@media(max-width:640px){.cw-tbl.st thead{display:none}.cw-tbl.st tr{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:8px 0;border-bottom:1px solid ' + C.linea + '}.cw-tbl.st td{border:0;padding:2px 0}}',
+      '.cw-dlg-ov{position:fixed;inset:0;z-index:10000;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;padding:16px}',
+      '.cw-dlg{background:#fff;border-radius:16px;width:min(460px,100%);padding:20px;box-shadow:0 24px 60px rgba(0,0,0,.3);font-family:inherit;color:' + C.tinta + '}',
+      '.cw-dlg-t{font-size:17px;font-weight:800;margin-bottom:6px}',
+      '.cw-dlg-p{margin:0 0 12px;font-size:14px;color:' + C.gris + ';line-height:1.5;white-space:pre-line}',
+      '.cw-dlg-l{display:block;font-size:12px;font-weight:700;color:' + C.gris + ';margin-bottom:6px}',
+      '.cw-envio{display:grid;gap:8px;margin:6px 0 4px}',
+      '.cw-envio .cw-btn{justify-content:flex-start;min-height:46px;font-size:14px}',
       '@media (prefers-reduced-motion:reduce){.cw-sk{animation:none}}',
     ].join('\n');
     document.head.appendChild(s);
+  }
+
+  // ───────────────────────── diálogo propio ─────────────────────────
+  // Reemplaza confirm/prompt/alert del navegador (feos y con la dirección del sitio arriba).
+  // dialogo({ titulo, texto, html, campo:{ etiqueta, placeholder, obligatorio }, ok, cancelar, peligro, soloOk })
+  //   → Promise: true | texto escrito (si hay campo) | null (canceló)
+  function dialogo(o) {
+    css();
+    return new Promise(function (resolver) {
+      var cont = document.createElement('div');
+      cont.className = 'cw-dlg-ov';
+      cont.innerHTML = '<div class="cw-dlg" role="alertdialog" aria-modal="true" aria-labelledby="cw-dlg-t">' +
+        '<div class="cw-dlg-t" id="cw-dlg-t">' + esc(o.titulo || 'Confirmar') + '</div>' +
+        (o.texto ? '<p class="cw-dlg-p">' + esc(o.texto) + '</p>' : '') + (o.html || '') +
+        (o.campo ? '<label class="cw-dlg-l">' + esc(o.campo.etiqueta || '') + '<textarea class="cw-in" rows="2" maxlength="300" placeholder="' + esc(o.campo.placeholder || '') + '"></textarea></label>' : '') +
+        '<div class="cw-acc" style="justify-content:flex-end">' +
+        (o.soloOk ? '' : '<button class="cw-btn" data-d="no">' + esc(o.cancelar || 'Cancelar') + '</button>') +
+        '<button class="cw-btn ' + (o.peligro ? 'r' : 'p') + '" data-d="si">' + esc(o.ok || 'Aceptar') + '</button></div></div>';
+      document.body.appendChild(cont);
+      var area = cont.querySelector('textarea');
+      (area || cont.querySelector('[data-d="si"]')).focus();
+      var fin = function (v) { document.removeEventListener('keydown', tecla, true); cont.remove(); resolver(v); };
+      var tecla = function (e) { if (e.key === 'Escape') { e.stopPropagation(); fin(null); } };
+      document.addEventListener('keydown', tecla, true);
+      cont.addEventListener('click', function (e) {
+        if (e.target === cont) return fin(null);
+        var b = e.target.closest('[data-d]'); if (!b) return;
+        if (b.getAttribute('data-d') === 'no') return fin(null);
+        if (area) {
+          var v = area.value.trim();
+          if (o.campo.obligatorio && !v) { area.focus(); area.style.borderColor = C.rojo; return; }
+          return fin(v);
+        }
+        fin(true);
+      });
+    });
   }
 
   // ───────────────────────── estructura ─────────────────────────
@@ -387,7 +430,7 @@
     var h = '';
     if (c.estado === 'borrador' || c.estado === 'aprobada') h += '<button class="cw-btn" data-acc="editar" data-id="' + c.id + '" title="Cambiar precios o datos">' + ico('lapiz') + 'Editar</button>';
     if (c.estado === 'aprobada') {
-      h += '<button class="cw-btn p" data-acc="enviar-correo" data-id="' + c.id + '" title="Mandar la cotización con su folio al correo del cliente">' + ico('correo') + 'Enviar por correo</button>';
+      h += '<button class="cw-btn p" data-acc="enviar-cliente" data-id="' + c.id + '" title="WhatsApp, correo o copiar el mensaje con el folio">' + ico('correo') + 'Enviar al cliente</button>';
       if (wa(c.cliente_telefono)) h += '<a class="cw-btn w" target="_blank" rel="noopener" title="Mandar el folio por WhatsApp" href="https://wa.me/' + wa(c.cliente_telefono) + '?text=' + encodeURIComponent(mensajeCliente(c)) + '">' + ico('wa') + 'WhatsApp</a>';
       h += '<button class="cw-btn" data-acc="copiar" data-id="' + c.id + '" title="Copiar el mensaje para pegarlo donde quieras">' + ico('copiar') + 'Copiar mensaje</button>';
     }
@@ -462,17 +505,28 @@
     var acciones = {
       tomar: function () { rpc('tienda_tomar_solicitud', { p_id: idA }, 'Listo: el cliente quedó a tu nombre. Sus siguientes solicitudes te llegarán a ti.'); },
       reasignar: function () { reasignar(idA); },
-      descartar: function () { var m = prompt('¿Por qué se descarta? (se guarda en notas internas)'); if (m === null) return; actualizarSol(idA, { estado: 'descartada', notas_internas: String(m).slice(0, 500) }, 'Solicitud descartada.'); },
+      descartar: function () {
+        dialogo({ titulo: 'Descartar solicitud', texto: 'La solicitud no se borra: queda en el historial como descartada.', campo: { etiqueta: '¿Por qué se descarta?', placeholder: 'Ej. duplicada, no se surte, spam…', obligatorio: true }, ok: 'Descartar', peligro: true })
+          .then(function (m) { if (m) actualizarSol(idA, { estado: 'descartada', notas_internas: String(m).slice(0, 500) }, 'Solicitud descartada.'); });
+      },
       cotizar: function () { editor(null, E.datos.sol.find(function (s) { return s.id === idA; })); },
       'nueva-cot': function () { editor(null, null); },
       'ver-cot': function () { E.tab = 'cot'; E.filtro = ''; E.abierto[idA] = true; E.busca = ''; document.getElementById('cw-busca').value = ''; pintar(); },
       editar: function () { editor(E.datos.cot.find(function (c) { return c.id === idA; }), null); },
       'enviar-correo': function () { enviarCorreo(idA, t); },
+      'enviar-cliente': function () { enviarAlCliente(E.datos.cot.find(function (x) { return x.id === idA; })); },
       copiar: function () { var c = E.datos.cot.find(function (x) { return x.id === idA; }); copiar(mensajeCliente(c)); },
-      cancelar: function () { var m = prompt('Motivo de la cancelación'); if (m === null) return; rpc('tienda_cancelar_cotizacion', { p_id: idA, p_motivo: m }, 'Cotización cancelada.'); },
-      'confirmar-pago': function () { if (confirm('¿Ya verificaste en el banco que el dinero está en la cuenta?\nEsto marca el folio como PAGADO.')) rpc('tienda_confirmar_pago', { p_id: idA }, 'Pago confirmado.'); },
+      cancelar: function () {
+        dialogo({ titulo: 'Cancelar cotización', texto: 'El cliente ya no podrá pagar con este folio. No se borra: queda en el historial.', campo: { etiqueta: 'Motivo de la cancelación', obligatorio: true }, ok: 'Cancelar cotización', cancelar: 'Regresar', peligro: true })
+          .then(function (m) { if (m) rpc('tienda_cancelar_cotizacion', { p_id: idA, p_motivo: m }, 'Cotización cancelada.'); });
+      },
+      'confirmar-pago': function () {
+        var pg = E.datos.pag.find(function (x) { return x.id === idA; }) || {};
+        dialogo({ titulo: 'Confirmar pago recibido', texto: 'Folio ' + (pg.folio || '') + ' · ' + dinero(pg.monto) + '\n\nConfírmalo solo si ya revisaste en el banco que el dinero está en la cuenta. El folio quedará como PAGADO.', ok: 'Sí, ya está en la cuenta' })
+          .then(function (ok) { if (ok) rpc('tienda_confirmar_pago', { p_id: idA }, 'Pago confirmado.'); });
+      },
       'alta-eq': altaEquipo,
-      probar: function () { t.disabled = true; funcion({ accion: 'probar_avisos' }).then(function (r) { alert('Resultado de la prueba:\n' + Object.keys(r.resultados || {}).map(function (k) { return '· ' + k + ': ' + r.resultados[k]; }).join('\n')); }).catch(function (er) { toast(errorLegible(er), true); }).then(function () { t.disabled = false; }); },
+      probar: function () { t.disabled = true; funcion({ accion: 'probar_avisos' }).then(function (r) { dialogo({ titulo: 'Resultado de la prueba', texto: Object.keys(r.resultados || {}).map(function (k) { return k + ': ' + r.resultados[k]; }).join('\n'), soloOk: true }); }).catch(function (er) { toast(errorLegible(er), true); }).then(function () { t.disabled = false; }); },
     };
     if (acciones[acc]) acciones[acc]();
   }
@@ -507,15 +561,37 @@
       .catch(function (e) { toast(errorLegible(e), true); });
   }
   function copiar(txt) {
-    if (navigator.clipboard) navigator.clipboard.writeText(txt).then(function () { toast('Mensaje copiado.'); }, function () { prompt('Copia el mensaje:', txt); });
-    else prompt('Copia el mensaje:', txt);
+    var manual = function () { dialogo({ titulo: 'Copia el mensaje', html: '<textarea class="cw-in" rows="7" readonly>' + esc(txt) + '</textarea>', soloOk: true, ok: 'Listo' }); };
+    if (navigator.clipboard) navigator.clipboard.writeText(txt).then(function () { toast('Mensaje copiado. Pégalo donde quieras.'); }, manual);
+    else manual();
   }
   function enviarCorreo(id, btn) {
     var c = E.datos.cot.find(function (x) { return x.id === id; });
-    if (!c || !confirm('¿Mandar la cotización ' + c.folio + ' a ' + c.cliente_correo + '?')) return;
-    btn.disabled = true;
-    funcion({ accion: 'enviar_cotizacion', cotizacion_id: id }).then(function () { toast('Cotización enviada a ' + c.cliente_correo); return cargar(); })
-      .catch(function (e) { toast(errorLegible(e), true); btn.disabled = false; });
+    if (!c) return;
+    if (btn) btn.disabled = true;
+    return funcion({ accion: 'enviar_cotizacion', cotizacion_id: id }).then(function () { toast('Cotización enviada a ' + c.cliente_correo); return cargar(); })
+      .catch(function (e) { toast(errorLegible(e), true); if (btn) btn.disabled = false; });
+  }
+
+  /** Ventana "Enviar al cliente": WhatsApp, correo o copiar el mensaje. Se abre sola al aprobar un folio. */
+  function enviarAlCliente(c) {
+    if (!c || !c.folio) return;
+    var tel = wa(c.cliente_telefono);
+    var html = '<div class="cw-help" style="margin:0 0 10px"><b>' + esc(c.folio) + '</b> · ' + esc(c.cliente_empresa) + '<br>Total ' + dinero(c.total) + ' · vence ' + fechaCorta(c.vigencia) + '</div><div class="cw-envio">' +
+      (tel ? '<a class="cw-btn w" target="_blank" rel="noopener" data-env="wa" href="https://wa.me/' + tel + '?text=' + encodeURIComponent(mensajeCliente(c)) + '">' + ico('wa', 18) + 'Enviar por WhatsApp a ' + esc(c.cliente_telefono) + '</a>' : '<div class="cw-s">El cliente no tiene teléfono registrado para WhatsApp.</div>') +
+      '<button class="cw-btn" data-env="correo">' + ico('correo', 18) + 'Enviar por correo a ' + esc(c.cliente_correo) + '</button>' +
+      '<button class="cw-btn" data-env="copiar">' + ico('copiar', 18) + 'Copiar el mensaje</button></div>';
+    var cont;
+    dialogo({ titulo: 'Enviar el folio al cliente', texto: 'Con este folio y su correo, el cliente paga o aparta en la tienda en línea.', html: html, soloOk: true, ok: 'Cerrar' });
+    cont = document.querySelector('.cw-dlg-ov:last-child');
+    if (!cont) return;
+    cont.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-env]'); if (!b) return;
+      var k = b.getAttribute('data-env');
+      if (k === 'copiar') copiar(mensajeCliente(c));
+      else if (k === 'correo') enviarCorreo(c.id, b);
+      else if (k === 'wa') setTimeout(function () { toast('Se abrió WhatsApp con el mensaje listo. Solo presiona enviar.'); }, 300);
+    });
   }
   function cambiarSwitch(inp) {
     var campo = inp.getAttribute('data-sw'), correo = inp.getAttribute('data-correo'), fila = {};
@@ -616,7 +692,16 @@
     if (d.partidas.some(function (p) { return !(p.cantidad > 0) || !(p.precio_unitario >= 0); })) return toast('Revisa cantidades y precios: todos deben tener número.', true);
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(d.cliente_correo)) return toast('El correo del cliente no es válido; con él paga en la página.', true);
     if (d.cliente_nombre.length < 2 || d.cliente_empresa.length < 2) return toast('Falta nombre o empresa del cliente.', true);
-    if (aprobar && !confirm('¿Aprobar y generar el folio? El cliente podrá pagar en línea con él.')) return;
+    if (aprobar) {
+      var total = d.flete || 0;
+      d.partidas.forEach(function (p) { total += Math.round(p.cantidad * Math.round(p.precio_unitario * 100)) / 100; });
+      dialogo({ titulo: 'Aprobar y generar folio', texto: d.cliente_empresa + '\nTotal con IVA: ' + dinero(total + Math.round(total * 16) / 100) + '\n\nSe genera el folio TC y el cliente podrá pagar o apartar en línea con él. Después todavía puedes editarla mientras no esté pagada.', ok: 'Aprobar y generar folio' })
+        .then(function (ok) { if (ok) guardarYa(id, d, true, box); });
+      return;
+    }
+    guardarYa(id, d, false, box);
+  }
+  function guardarYa(id, d, aprobar, box) {
     d.aprobar = aprobar;
     Array.prototype.forEach.call(box.querySelectorAll('[data-m="guardar"],[data-m="aprobar"]'), function (b) { b.disabled = true; });
     sb().then(function (c) { return c.rpc('tienda_guardar_cotizacion', { p_id: id, p: d }); })
@@ -624,9 +709,9 @@
         if (r.error) throw r.error;
         var row = Array.isArray(r.data) ? r.data[0] : r.data;
         cerrarModal();
-        toast(aprobar ? 'Folio generado: ' + row.folio + '. Ahora envíalo al cliente.' : 'Borrador guardado.');
+        toast(aprobar ? 'Folio generado: ' + row.folio : 'Borrador guardado.');
         E.tab = 'cot'; E.filtro = ''; E.abierto[row.id] = true;
-        return cargar();
+        return cargar().then(function () { if (aprobar) enviarAlCliente(row); });
       })
       .catch(function (e) { toast(errorLegible(e), true); Array.prototype.forEach.call(box.querySelectorAll('[data-m="guardar"],[data-m="aprobar"]'), function (b) { b.disabled = false; }); });
   }
