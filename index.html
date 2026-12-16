@@ -1255,6 +1255,9 @@ function portalGenerarPDFCot(id){ if(window._portalGenPDFReal) window._portalGen
                     <button class="vsi-btn" id="vsi-mispedidos" onclick="if(window.abrirMisPedidosVentas){abrirMisPedidosVentas();}else{alert('El módulo de Mis Pedidos está cargando, intenta de nuevo en un momento.');}" title="Mis pedidos · pedidos que tú subiste" style="color:#93c5fd;">
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
                     </button>
+                    <button class="vsi-btn" id="vsi-cotweb" style="display:none" onclick="if(window.abrirCotizacionesWeb){abrirCotizacionesWeb();}else{alert('El módulo de Cotizaciones web está cargando, intenta de nuevo en un momento.');}" title="Cotizaciones web · solicitudes de la tienda en línea">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l1.5-5h15L21 9"/><path d="M3 9h18v2a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0z"/><path d="M5 13v8h14v-8"/><path d="M10 21v-5h4v5"/></svg>
+                    </button>
                     <button class="vsi-btn" id="vsi-correos" onclick="abrirGmailInbox()" title="Correos">
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
                     </button>
@@ -2968,8 +2971,8 @@ function escucharFlotillaNotifs() {
                 mensajeCorto,
                 icono,
                 esMencion,
-                // 11-nov-2026: los avisos de permisos/vacaciones abren su módulo (RH u Operaciones), no Flotilla.
-                { area: (/^(permiso_|ext_)/.test(tipo) && moduloNotif && moduloNotif !== 'Sin clasificar') ? moduloNotif : 'Flotilla', esMencion, claseExtra }
+                // 11-nov-2026: los avisos de permisos/vacaciones abren su módulo (RH u Operaciones), no Flotilla. 16-dic-2026: también los de la tienda web (tienda_*) abren Ventas.
+                { area: (/^(permiso_|ext_|tienda_)/.test(tipo) && moduloNotif && moduloNotif !== 'Sin clasificar') ? moduloNotif : 'Flotilla', esMencion, claseExtra }
             );
     };
     window._tcProcesarNotif = procesarNotif;
@@ -6327,6 +6330,7 @@ window.irAlmacen = function(btn){
 <script src="notif-matriz.js?v=1"></script>
 <script src="logistica.js?v=3"></script>
 <script src="mis-pedidos.js?v=3"></script>
+<script src="cotizaciones-web.js?v=1"></script>
 <script src="gestoria-agenda.js?v=2"></script>
 <script src="gestoria.js?v=margenes1"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
