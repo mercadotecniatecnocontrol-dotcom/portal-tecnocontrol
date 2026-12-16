@@ -28,7 +28,7 @@
 
   var SB_URL = 'https://vlbyjoqessxcmkejcujp.supabase.co';
   var SB_KEY = 'sb_publishable_18A7j06AwZqdw3gmqUDJHQ_Twu0t2a8';
-  var TIENDA_URL = 'https://mercadotecniatecnocontrol-dotcom.github.io/tecnocontrol-tienda/';
+  var TIENDA_URL = 'https://tienda.tecnocontrol.site/';
   var POR_PAGINA = 15;
   var C = { navy: '#1D2E73', rojo: '#E7402B', tinta: '#0F172A', gris: '#64748B', linea: '#E2E8F0', fondo: '#F8FAFC' };
 
