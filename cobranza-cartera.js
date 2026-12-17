@@ -28,8 +28,29 @@
     function cargarCartera() {
       if (!window.tcAspel) { C.err = new Error('No cargó la conexión con Aspel (portal-supabase.js).'); return Promise.resolve(); }
       C.cargando = true;
-      return Promise.all([window.tcAspel.estadoCuenta(null, C.emp), window.tcAspel.facturas({ empresa: C.emp, limite: 3000 })])
-        .then(function (r) { C.datos = r[0] || []; C.facts = r[1] || []; C.err = null; })
+      // 17-dic-2026: antes se leían las 3,000 facturas más recientes (pagadas o no) y se perdían las viejas con saldo
+      // (por eso "Más de 90 días" salía en $0). Ahora se leen TODAS las que tienen saldo, en páginas de 1,000.
+      function factsConSaldo() {
+        return M.sb().then(function (c) {
+          var out = [];
+          function pag(p) {
+            return c.from('v_aspel_facturas').select('*').eq('empresa', C.emp).gt('saldo', 0.5).order('fecha_venc', { ascending: true }).range(p, p + 999)
+              .then(function (r) { if (r.error) throw r.error; out = out.concat(r.data || []); return (r.data || []).length === 1000 && p < 20000 ? pag(p + 1000) : out; });
+          }
+          return pag(0);
+        });
+      }
+      // Último corte subido desde Excel para esta empresa (JOMAR, VH… mientras Aspel no se sincronice)
+      function archivo() {
+        return M.sb().then(function (c) {
+          return c.from('cob_cartera_archivo').select('fecha_corte').eq('empresa', EMP_ASPEL[C.emp]).order('fecha_corte', { ascending: false }).limit(1).then(function (r) {
+            var f = r.data && r.data[0] && r.data[0].fecha_corte; if (!f) return [];
+            return c.from('cob_cartera_archivo').select('*').eq('empresa', EMP_ASPEL[C.emp]).eq('fecha_corte', f).limit(5000).then(function (q) { return q.data || []; });
+          });
+        }).catch(function () { return []; });
+      }
+      return Promise.all([window.tcAspel.estadoCuenta(null, C.emp).catch(function () { return []; }), factsConSaldo().catch(function () { return []; }), archivo()])
+        .then(function (r) { C.datos = r[0] || []; C.facts = r[1] || []; C.arch = r[2] || []; C.err = null; })
         .catch(function (e) { C.err = e; C.datos = []; C.facts = []; }).finally(function () { C.cargando = false; });
     }
     function pick(o, ks) { for (var i = 0; i < ks.length; i++) if (o[ks[i]] != null && o[ks[i]] !== '') return o[ks[i]]; return null; }
@@ -39,26 +60,90 @@
       fVenc: ['fecha_venc', 'fecha_vencimiento', 'fch_venc', 'vencimiento'], fDoc: ['fecha_doc', 'fecha'], doc: ['cve_doc', 'folio', 'documento'], fImporte: ['importe', 'total', 'can_tot'], fSaldo: ['saldo', 'saldo_pendiente', 'por_cobrar'], plaza: ['plaza']
     };
     function antig(f) { var fv = pick(f, K.fVenc); return fv ? M.diasEntre(fv) : null; }
+    /* Vista cuando la empresa no está en el sincronizador: último Excel de antigüedad de saldos subido */
+    function pintarArchivo(el, ctx) {
+      var A = C.arch || [], q = M.norm(C.q), codigos = Object.keys(EMP_ASPEL);
+      var B = [['al_corriente', 'Al corriente', '#2F5BEA'], ['d1_30', '1 a 30 días', '#F59E0B'], ['d31_60', '31 a 60 días', '#EA580C'], ['d61_90', '61 a 90 días', '#DC2626'], ['d91_mas', 'Más de 90 días', '#7F1D1D']];
+      var tot = function (k) { return A.reduce(function (t, x) { return t + Number(x[k] || 0); }, 0); };
+      var total = tot('saldo'), venc = total - tot('al_corriente');
+      var l = A.filter(function (x) { return Number(x.saldo) > 0.5 && (!q || M.norm(x.cliente + ' ' + x.clave).indexOf(q) >= 0); }).sort(function (a, b) { return Number(b.d91_mas) - Number(a.d91_mas) || Number(b.saldo) - Number(a.saldo); });
+      el.innerHTML = '<div class="tcm-hd"><div><h3>Cartera · ' + esc(EMP_ASPEL[C.emp]) + '</h3><p>' + (A.length ? 'Antigüedad de saldos al <b>' + M.fecha(A[0].fecha_corte) + '</b>, cargada desde el Excel de Aspel (' + esc(A[0].archivo || '') + '). Esta empresa todavía no llega por el sincronizador; sube un corte nuevo cuando lo tengas.' : 'Esta empresa todavía no llega por el sincronizador de Aspel. Sube el reporte "Antigüedad de saldos" de Aspel en Excel.') + '</p></div>' +
+        '<div class="tcm-acc"><select class="tcm-se" data-emp>' + codigos.map(function (c) { return '<option value="' + c + '"' + (C.emp === c ? ' selected' : '') + '>' + esc(EMP_ASPEL[c]) + '</option>'; }).join('') + '</select><button type="button" class="tcm-b pri" data-subir>' + svg(IC.subir) + 'Subir antigüedad de saldos</button>' + (A.length ? '<button type="button" class="tcm-b" data-csv>' + svg(IC.bajar) + 'Exportar</button>' : '') + '</div></div>' +
+        (A.length ? '<div class="tcm-kpis"><div class="tcm-kpi"><small>Total por cobrar</small><b>' + M.money(total) + '</b><span>' + l.length + ' clientes con saldo</span></div><div class="tcm-kpi"><small>Vencido</small><b style="color:#DC2626">' + M.money(venc) + '</b><span>' + (total ? Math.round(venc / total * 100) : 0) + '% de la cartera</span></div><div class="tcm-kpi"><small>Más de 90 días</small><b style="color:#7F1D1D">' + M.money(tot('d91_mas')) + '</b><span>Riesgo alto</span></div></div>' +
+          '<div style="display:flex;height:14px;border-radius:7px;overflow:hidden;margin-bottom:6px;background:#F1F5F9">' + B.map(function (b) { var v = tot(b[0]); return v ? '<div title="' + b[1] + ': ' + M.money(v) + '" style="flex:' + v + ';background:' + b[2] + '"></div>' : ''; }).join('') + '</div>' +
+          '<div style="display:flex;gap:14px;flex-wrap:wrap;font-size:11.5px;color:#475569;margin-bottom:14px">' + B.map(function (b) { return '<span><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:' + b[2] + ';margin-right:5px"></i>' + b[1] + ' · <b>' + M.money(tot(b[0])) + '</b></span>'; }).join('') + '</div>' +
+          '<div class="tcm-bar"><input class="tcm-in" style="min-width:260px" placeholder="Buscar cliente…" value="' + esc(C.q) + '" data-q></div>' +
+          '<div class="tcm-tw"><table class="tcm-tb"><thead><tr><th>Cliente</th><th class="r">Saldo</th>' + B.map(function (b) { return '<th class="r">' + b[1] + '</th>'; }).join('') + '<th></th></tr></thead><tbody>' + l.map(function (x) {
+            return '<tr><td><b>' + esc(x.cliente) + '</b><small>Clave ' + esc(x.clave || '') + '</small></td><td class="r"><b>' + M.money(x.saldo) + '</b></td>' + B.map(function (b) { var v = Number(x[b[0]] || 0); return '<td class="r" style="color:' + (v ? (b[0] === 'al_corriente' ? '#0A1628' : b[2]) : '#CBD5E1') + '">' + M.money(v) + '</td>'; }).join('') +
+              '<td class="tcm-ac"><button type="button" class="tcm-ib" title="Registrar llamada o promesa de este cliente" data-gest="' + esc(x.clave || '') + '" data-nom="' + esc(x.cliente) + '">' + svg(IC.mas, 15) + '</button></td></tr>';
+          }).join('') + '</tbody></table></div>' : M.vacio('Sin cartera de esta empresa', 'Sube el Excel de "Antigüedad de saldos" que genera Aspel para esta empresa.'));
+      var se = el.querySelector('[data-emp]'); se.onchange = function () { C.emp = se.value; el.innerHTML = M.skeleton(5); cargarCartera().then(function () { pintarCartera(el, ctx); }); };
+      var qi = el.querySelector('[data-q]'); if (qi) qi.oninput = function () { C.q = qi.value; clearTimeout(qi._t); qi._t = setTimeout(function () { pintarArchivo(el, ctx); var n = el.querySelector('[data-q]'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 250); };
+      el.querySelectorAll('[data-gest]').forEach(function (b) { b.onclick = function () { nuevaGestion({ empresa: EMP_ASPEL[C.emp], cliente_clave: b.getAttribute('data-gest'), cliente_nombre: b.getAttribute('data-nom') }, null); }; });
+      var cs = el.querySelector('[data-csv]'); if (cs) cs.onclick = function () { M.csv('cartera_' + C.emp + '_' + (A[0] && A[0].fecha_corte), [['Clave', 'Cliente', 'Saldo', 'Al corriente', '1-30', '31-60', '61-90', '91 o más']].concat(l.map(function (x) { return [x.clave, x.cliente, x.saldo, x.al_corriente, x.d1_30, x.d31_60, x.d61_90, x.d91_mas]; }))); };
+      el.querySelector('[data-subir]').onclick = function () { subirAntiguedad(el, ctx); };
+    }
+    /* Lee el reporte "Antigüedad de saldos" de Aspel (Excel), sin detalle */
+    function subirAntiguedad(el, ctx) {
+      var inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.xlsx,.xls,.csv';
+      inp.onchange = function () {
+        var f = inp.files[0]; if (!f) return;
+        M.leerTabla(f).then(function (filas) {
+          var h = -1; for (var i = 0; i < Math.min(filas.length, 60); i++) if ((filas[i] || []).some(function (v) { return /al corriente/.test(M.norm(v)); })) { h = i; break; }
+          if (h < 0) throw new Error('No encontré la columna "Al Corriente". Debe ser el reporte de Antigüedad de saldos de Aspel.');
+          var enc = filas[h].map(M.norm), col = function (rx) { for (var j = 0; j < enc.length; j++) if (rx.test(enc[j])) return j; return -1; };
+          var C2 = { saldo: col(/^total/), al_corriente: col(/al corriente/), d1_30: col(/^1 ?- ?30/), d31_60: col(/^31/), d61_90: col(/^61/), d91_mas: col(/^91/) };
+          var corte = ''; filas.slice(0, h).forEach(function (r) { (r || []).forEach(function (v, j) { if (/fecha de referencia/.test(M.norm(v))) { for (var k = j + 1; k < r.length; k++) { var d = M.fechaDe(r[k]); if (d) { corte = d; break; } } } }); });
+          var out = [];
+          for (var i2 = h + 1; i2 < filas.length; i2++) {
+            var r = filas[i2] || [], clave = null, cli = null;
+            for (var j2 = 0; j2 < Math.min(r.length, C2.saldo > 0 ? C2.saldo : 6); j2++) { var v = String(r[j2] == null ? '' : r[j2]).trim(); if (!v) continue; if (clave == null && /^\d+$/.test(v)) clave = v; else if (clave != null && !cli && /[a-z]/i.test(v)) cli = v; }
+            if (!clave || !cli) continue;
+            var o = { clave: clave, cliente: cli }; Object.keys(C2).forEach(function (k) { o[k] = C2[k] >= 0 ? M.num(r[C2[k]]) : 0; });
+            out.push(o);
+          }
+          if (!out.length) throw new Error('No encontré clientes en el archivo.');
+          corte = prompt('Fecha del corte (AAAA-MM-DD):', corte || M.hoy()); if (!corte) return;
+          var emp = EMP_ASPEL[C.emp], u = M.usuario();
+          if (!confirm(out.length + ' clientes por ' + M.money(out.reduce(function (t, x) { return t + x.saldo; }, 0)) + ' para ' + emp + ' al ' + corte + '.\n\nSi ya había un corte con esa fecha, se reemplaza. ¿Guardar?')) return;
+          return M.sb().then(function (c) {
+            return c.from('cob_cartera_archivo').delete().eq('empresa', emp).eq('fecha_corte', corte).then(function () {
+              return c.from('cob_cartera_archivo').insert(out.map(function (x) { return Object.assign(x, { empresa: emp, fecha_corte: corte, archivo: f.name, cargado_por: u.correo }); }));
+            });
+          }).then(function (r) { if (r.error) throw r.error; return cargarCartera(); }).then(function () { pintarCartera(el, ctx); });
+        }).catch(function (e) { alert(e.message || e); });
+      };
+      inp.click();
+    }
     function pintarCartera(el, ctx) {
       if (C.err) { el.innerHTML = '<div class="tcm-hd"><div><h3>Cartera de Aspel</h3></div></div>' + M.errorHTML(C.err) + '<p class="tcm-muted" style="margin-top:10px">Si dice que no tienes permiso, pide que agreguen tu correo a la lista de lectores de Aspel (aspel_lectores en Supabase).</p>'; return; }
       var F = (C.facts || []).filter(function (f) { return Number(pick(f, K.fSaldo) || 0) > 0.5; });
+      if (!F.length && !(C.datos || []).some(function (e) { return Number(pick(e, K.saldo) || 0) > 0.5; })) return pintarArchivo(el, ctx);
       var cubetas = [['Por vencer', function (d) { return d == null || d <= 0; }, '#2F5BEA'], ['1 a 30 días', function (d) { return d > 0 && d <= 30; }, '#F59E0B'], ['31 a 60 días', function (d) { return d > 30 && d <= 60; }, '#EA580C'], ['61 a 90 días', function (d) { return d > 60 && d <= 90; }, '#DC2626'], ['Más de 90 días', function (d) { return d > 90; }, '#7F1D1D']];
       var sum = cubetas.map(function (c) { return F.filter(function (f) { return c[1](antig(f)); }).reduce(function (t, f) { return t + Number(pick(f, K.fSaldo) || 0); }, 0); });
-      var total = sum.reduce(function (a, b) { return a + b; }, 0), venc = total - sum[0];
+      // Cifra oficial = estado de cuenta de Aspel (la misma que usa el Panel de Administración).
+      // Las cubetas de antigüedad salen de las facturas; lo que el estado de cuenta trae y no es factura
+      // (saldos antiguos, notas de cargo) se muestra aparte como "Otros documentos".
+      var sumFact = sum.reduce(function (a, b) { return a + b; }, 0);
+      var E = (C.datos || []).filter(function (e) { return Number(pick(e, K.saldo) || 0) > 0.5; });
+      var total = E.length ? E.reduce(function (t, e) { return t + Number(pick(e, K.saldo) || 0); }, 0) : sumFact;
+      var venc = E.length ? E.reduce(function (t, e) { return t + Number(pick(e, K.vencido) || 0); }, 0) : sumFact - sum[0];
+      var otros = Math.round((total - sumFact) * 100) / 100;
+      if (otros > 1) { cubetas.push(['Otros documentos (no factura)', function () { return false; }, '#94A3B8']); sum.push(otros); }
       var hoy = M.hoy(), semana = F.filter(function (f) { var d = antig(f); return d != null && d <= 0 && d >= -7; });
       var q = M.norm(C.q);
       // agrupado por cliente (desde facturas; si no hay, desde el estado de cuenta)
       var porCli = {};
-      F.forEach(function (f) { var k = pick(f, K.clave) || pick(f, ['cve_clpv']) || '—'; var o = porCli[k] || (porCli[k] = { clave: k, nombre: pick(f, K.nombre) || '', saldo: 0, vencido: 0, dias: 0, n: 0 }); var s = Number(pick(f, K.fSaldo) || 0), d = antig(f) || 0; o.saldo += s; if (d > 0) o.vencido += s; o.dias = Math.max(o.dias, d); o.n++; });
-      (C.datos || []).forEach(function (e) { var k = pick(e, K.clave); if (!k) return; var o = porCli[k] || (porCli[k] = { clave: k, nombre: '', saldo: Number(pick(e, K.saldo) || 0), vencido: Number(pick(e, K.vencido) || 0), dias: Number(pick(e, K.dias) || 0), n: 0 }); o.nombre = o.nombre || pick(e, K.nombre) || ''; });
+      F.forEach(function (f) { var k = String(pick(f, K.clave) || pick(f, ['cve_clpv']) || '—').trim(); var o = porCli[k] || (porCli[k] = { clave: k, nombre: pick(f, K.nombre) || '', saldo: 0, vencido: 0, dias: 0, n: 0 }); var s = Number(pick(f, K.fSaldo) || 0), d = antig(f) || 0; o.saldo += s; if (d > 0) o.vencido += s; o.dias = Math.max(o.dias, d); o.n++; });
+      E.forEach(function (e) { var k = String(pick(e, K.clave) || '').trim(); if (!k) return; var o = porCli[k] || (porCli[k] = { clave: k, nombre: '', n: 0 }); o.saldo = Number(pick(e, K.saldo) || 0); o.vencido = Number(pick(e, K.vencido) || 0); o.dias = Number(pick(e, K.dias) || 0); o.nombre = pick(e, K.nombre) || o.nombre || ''; });
       var clientes = Object.keys(porCli).map(function (k) { return porCli[k]; }).filter(function (o) { return o.saldo > 0.5 && (!q || M.norm(o.nombre + ' ' + o.clave).indexOf(q) >= 0); }).sort(function (a, b) { return b.vencido - a.vencido || b.saldo - a.saldo; });
       var facts = F.filter(function (f) { return !q || M.norm([pick(f, K.nombre), pick(f, K.doc), pick(f, K.clave)].join(' ')).indexOf(q) >= 0; }).sort(function (a, b) { return (antig(b) || -999) - (antig(a) || -999); });
       var codigos = Object.keys(EMP_ASPEL);
       el.innerHTML =
-        '<div class="tcm-hd"><div><h3>Cartera de Aspel · cuentas por cobrar y vencidas</h3><p>Lo que dicen las facturas de Aspel SAE, actualizado por el sincronizador de la PC de Aspel. Para registrar llamadas y promesas usa la pestaña “Gestión de cobranza”.</p></div>' +
+        '<div class="tcm-hd"><div><h3>Cartera de Aspel · cuentas por cobrar y vencidas</h3><p>Saldos del estado de cuenta de Aspel SAE (la misma cifra del Panel de Administración) y la antigüedad factura por factura, actualizados por el sincronizador de la PC de Aspel. Para registrar llamadas y promesas usa la pestaña “Gestión de cobranza”.</p></div>' +
         '<div class="tcm-acc"><select class="tcm-se" data-emp>' + codigos.map(function (c) { return '<option value="' + c + '"' + (C.emp === c ? ' selected' : '') + '>' + esc(EMP_ASPEL[c]) + '</option>'; }).join('') + '</select><button type="button" class="tcm-b" data-rec title="Volver a leer de Aspel">' + svg(IC.rec) + 'Actualizar</button><button type="button" class="tcm-b" data-csv>' + svg(IC.bajar) + 'Exportar</button></div></div>' +
         (!F.length && !(C.datos || []).length ? M.vacio('Sin datos de esta empresa', 'Puede que el sincronizador de Aspel todavía no lea esta empresa. Revisa con Sistemas que la incluya.') :
-          '<div class="tcm-kpis"><div class="tcm-kpi"><small>Total por cobrar</small><b>' + M.money(total) + '</b><span>' + F.length + ' facturas con saldo</span></div><div class="tcm-kpi"><small>Vencido</small><b style="color:#DC2626">' + M.money(venc) + '</b><span>' + (total ? Math.round(venc / total * 100) : 0) + '% de la cartera</span></div><div class="tcm-kpi"><small>Vence esta semana</small><b>' + M.money(semana.reduce(function (t, f) { return t + Number(pick(f, K.fSaldo) || 0); }, 0)) + '</b><span>' + semana.length + ' facturas</span></div><div class="tcm-kpi"><small>Más de 90 días</small><b style="color:#7F1D1D">' + M.money(sum[4]) + '</b><span>Riesgo alto</span></div></div>' +
+          '<div class="tcm-kpis"><div class="tcm-kpi"><small>Total por cobrar</small><b>' + M.money(total) + '</b><span>' + F.length + ' facturas con saldo</span></div><div class="tcm-kpi"><small>Vencido</small><b style="color:#DC2626">' + M.money(venc) + '</b><span>' + (total ? Math.round(venc / total * 100) : 0) + '% de la cartera</span></div><div class="tcm-kpi"><small>Vence esta semana</small><b>' + M.money(semana.reduce(function (t, f) { return t + Number(pick(f, K.fSaldo) || 0); }, 0)) + '</b><span>' + semana.length + ' facturas</span></div><div class="tcm-kpi"><small>Más de 90 días</small><b style="color:#7F1D1D">' + M.money(sum[4]) + '</b><span>Riesgo alto' + (otros > 1 ? ' · + ' + M.money(otros) + ' en otros documentos' : '') + '</span></div></div>' +
           '<div style="display:flex;height:14px;border-radius:7px;overflow:hidden;margin-bottom:6px;background:#F1F5F9">' + sum.map(function (v, i) { return v ? '<div title="' + cubetas[i][0] + ': ' + M.money(v) + '" style="flex:' + v + ';background:' + cubetas[i][2] + '"></div>' : ''; }).join('') + '</div>' +
           '<div style="display:flex;gap:14px;flex-wrap:wrap;font-size:11.5px;color:#475569;margin-bottom:14px">' + cubetas.map(function (c, i) { return '<span><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:' + c[2] + ';margin-right:5px"></i>' + c[0] + ' · <b>' + M.money(sum[i]) + '</b></span>'; }).join('') + '</div>' +
           '<div class="tcm-tabs"><button type="button" class="tcm-tab' + (C.vista === 'clientes' ? ' on' : '') + '" data-v="clientes">Por cliente<em>' + clientes.length + '</em></button><button type="button" class="tcm-tab' + (C.vista === 'facturas' ? ' on' : '') + '" data-v="facturas">Por factura<em>' + facts.length + '</em></button></div>' +
