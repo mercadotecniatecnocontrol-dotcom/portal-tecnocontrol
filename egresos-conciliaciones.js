@@ -90,6 +90,11 @@
       }).catch(function (e) { console.warn('[egresos] pagos aplicados:', e.message || e); P.pagos = []; });
     }
     function saldo(x) { return x.estado === 'Pagada' ? 0 : Number(x.saldo != null ? x.saldo : x.importe || 0); }
+    // Montos en su moneda (Cristi maneja MXN, USD y EUR): los totales en pesos solo suman MXN y aparte se muestran USD/EUR.
+    function esMXN(x) { return !x.moneda || x.moneda === 'MXN'; }
+    function fmt(x, v) { return esMXN(x) ? M.money(v) : Number(v || 0).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ' + x.moneda; }
+    function totMon(l, f) { var t = { MXN: 0, USD: 0, EUR: 0 }; l.forEach(function (x) { var m = x.moneda || 'MXN'; t[m] = (t[m] || 0) + f(x); }); return t; }
+    function txtMon(t) { return ['USD', 'EUR'].filter(function (m) { return t[m]; }).map(function (m) { return '+ ' + Number(t[m]).toLocaleString('es-MX', { maximumFractionDigits: 0 }) + ' ' + m; }).join(' · '); }
     function pagosSinBaja() {
       var usados = new Set((P.lista || []).map(function (x) { return x.pago_ref_id; }).filter(Boolean));
       return (P.pagos || []).filter(function (p) { return !usados.has(p.id); });
@@ -108,14 +113,14 @@
       ctx.contador('egr-prov', psb.length);
       var base = P.tab === 'pend' ? pend : P.tab === 'venc' ? venc : P.tab === 'falta' ? falta : P.tab === 'pag' ? L.filter(function (x) { return x.estado === 'Pagada'; }) : P.tab === 'rep' ? pend : L;
       var l = base.filter(function (x) { return (!P.prov || x.proveedor === P.prov) && (!q || M.norm([x.proveedor, x.rfc, x.folio, x.uuid, x.notas].join(' ')).indexOf(q) >= 0); });
-      var porProv = {}; pend.forEach(function (x) { var k = x.proveedor || '—'; var o = porProv[k] || (porProv[k] = { p: k, rfc: x.rfc, saldo: 0, venc: 0, n: 0, prox: null }); o.saldo += saldo(x); o.n++; if (x.vencimiento && x.vencimiento < hoy) o.venc += saldo(x); if (x.vencimiento && x.vencimiento >= hoy && (!o.prox || x.vencimiento < o.prox)) o.prox = x.vencimiento; });
+      var porProv = {}; pend.forEach(function (x) { var k = (x.proveedor || '—') + '|' + (x.moneda || 'MXN'); var o = porProv[k] || (porProv[k] = { p: x.proveedor || '—', moneda: x.moneda || 'MXN', rfc: x.rfc, saldo: 0, venc: 0, n: 0, prox: null }); o.saldo += saldo(x); o.n++; if (x.vencimiento && x.vencimiento < hoy) o.venc += saldo(x); if (x.vencimiento && x.vencimiento >= hoy && (!o.prox || x.vencimiento < o.prox)) o.prox = x.vencimiento; });
       var rep = Object.keys(porProv).map(function (k) { return porProv[k]; }).filter(function (o) { return !q || M.norm(o.p + ' ' + o.rfc).indexOf(q) >= 0; }).sort(function (a, b) { return M.norm(a.p).localeCompare(M.norm(b.p)); });
       var puede = M.tieneRol('egresos_baja');
       var tabs = [['pend', 'Por pagar', pend.length], ['venc', 'Vencidas', venc.length], ['falta', 'Falta factura', falta.length], ['pag', 'Pagadas', L.length - pend.length - falta.length], ['rep', 'Reporte por proveedor', rep.length]];
       el.innerHTML =
         '<div class="tcm-hd"><div><h3>Proveedores · auxiliar y facturas pagadas</h3><p>Sube el auxiliar de proveedores; cuando Pagos aplica un pago, aquí aparece con la factura que le corresponde para que ' + esc(M.nombresRol('egresos_baja')) + ' la den de baja. El reporte por proveedor siempre queda al día.</p></div>' +
         '<div class="tcm-acc"><button type="button" class="tcm-b" data-roles>' + svg(IC.user) + 'Responsables</button><button type="button" class="tcm-b" data-imp>' + svg(IC.subir) + 'Subir auxiliar de proveedores</button><button type="button" class="tcm-b" data-csv>' + svg(IC.bajar) + 'Exportar</button><button type="button" class="tcm-b pri" data-nueva>' + svg(IC.mas) + 'Factura</button></div></div>' +
-        '<div class="tcm-kpis"><button type="button" class="tcm-kpi" data-tab="pend"><small>Por pagar</small><b>' + M.money(pend.reduce(function (t, x) { return t + saldo(x); }, 0)) + '</b><span>' + pend.length + ' facturas</span></button><button type="button" class="tcm-kpi" data-tab="venc"><small>Vencido</small><b style="color:#DC2626">' + M.money(venc.reduce(function (t, x) { return t + saldo(x); }, 0)) + '</b><span>' + venc.length + ' facturas</span></button><button type="button" class="tcm-kpi" data-tab="falta"><small>Falta factura</small><b>' + falta.length + '</b><span>Pagos sin CFDI</span></button><div class="tcm-kpi"><small>Pagos por dar de baja</small><b style="color:' + (psb.length ? '#E7402B' : '#15803D') + '">' + psb.length + '</b><span>Aplicados por Pagos</span></div></div>' +
+        '<div class="tcm-kpis"><button type="button" class="tcm-kpi" data-tab="pend"><small>Por pagar (pesos)</small><b>' + M.money(totMon(pend, saldo).MXN) + '</b><span>' + pend.length + ' facturas ' + esc(txtMon(totMon(pend, saldo))) + '</span></button><button type="button" class="tcm-kpi" data-tab="venc"><small>Vencido (pesos)</small><b style="color:#DC2626">' + M.money(totMon(venc, saldo).MXN) + '</b><span>' + venc.length + ' facturas ' + esc(txtMon(totMon(venc, saldo))) + '</span></button><button type="button" class="tcm-kpi" data-tab="falta"><small>Falta factura</small><b>' + falta.length + '</b><span>Pagos sin CFDI</span></button><div class="tcm-kpi"><small>Pagos por dar de baja</small><b style="color:' + (psb.length ? '#E7402B' : '#15803D') + '">' + psb.length + '</b><span>Aplicados por Pagos</span></div></div>' +
         (psb.length ? '<div class="tcm-sec" style="color:#E7402B">Pagos que ya aplicó Pagos · falta dar de baja la factura</div><div class="tcm-tw" style="margin-bottom:14px"><table class="tcm-tb" data-ui-nopage><thead><tr><th>Pago</th><th>Proveedor</th><th class="r">Monto</th><th>Fecha</th><th>Factura sugerida</th><th></th></tr></thead><tbody>' + psb.slice(0, 50).map(function (p) {
           var s = sugerir(p);
           return '<tr><td><b>' + esc(p.folio || p.id.slice(0, 8)) + '</b></td><td>' + esc(p.proveedor || '—') + '</td><td class="r">' + M.money(p.monto) + '</td><td>' + M.fecha(p.fechaPago) + '</td><td>' + (s.length ? '<select class="tcm-se" data-sug="' + p.id + '">' + s.map(function (x) { return '<option value="' + x.id + '">' + esc((x.folio || x.uuid || '').slice(0, 20) + ' · ' + M.money(saldo(x))) + '</option>'; }).join('') + '<option value="">Elegir otra…</option></select>' : '<span class="tcm-muted">Sin coincidencia exacta</span>') + '</td>' +
@@ -126,12 +131,12 @@
         '<select class="tcm-se" data-prov><option value="">Todos los proveedores</option>' + Array.from(new Set(L.map(function (x) { return x.proveedor; }).filter(Boolean))).sort().map(function (p) { return '<option' + (P.prov === p ? ' selected' : '') + '>' + esc(p) + '</option>'; }).join('') + '</select>' +
         (P.sel.size && puede ? '<button type="button" class="tcm-b ok" data-bajasel>' + svg(IC.ok) + 'Dar de baja ' + P.sel.size + ' seleccionadas</button>' : '') + '</div>' +
         (P.tab === 'rep'
-          ? (rep.length ? '<div class="tcm-tw"><table class="tcm-tb"><thead><tr><th>Proveedor</th><th>RFC</th><th class="r">Facturas</th><th class="r">Saldo</th><th class="r">Vencido</th><th>Próximo vencimiento</th></tr></thead><tbody>' + rep.map(function (o) { return '<tr><td><b>' + esc(o.p) + '</b></td><td>' + esc(o.rfc || '') + '</td><td class="r">' + o.n + '</td><td class="r"><b>' + M.money(o.saldo) + '</b></td><td class="r" style="color:' + (o.venc ? '#DC2626' : '#94A3B8') + '">' + M.money(o.venc) + '</td><td>' + M.fecha(o.prox) + '</td></tr>'; }).join('') + '<tr><td colspan="3"><b>Total</b></td><td class="r"><b>' + M.money(rep.reduce(function (t, o) { return t + o.saldo; }, 0)) + '</b></td><td class="r"><b>' + M.money(rep.reduce(function (t, o) { return t + o.venc; }, 0)) + '</b></td><td></td></tr></tbody></table></div>' : M.vacio('Sin saldos', ''))
+          ? (rep.length ? '<div class="tcm-tw"><table class="tcm-tb"><thead><tr><th>Proveedor</th><th>RFC</th><th class="r">Facturas</th><th class="r">Saldo</th><th class="r">Vencido</th><th>Próximo vencimiento</th></tr></thead><tbody>' + rep.map(function (o) { return '<tr><td><b>' + esc(o.p) + '</b></td><td>' + esc(o.rfc || '') + '</td><td class="r">' + o.n + '</td><td class="r"><b>' + fmt(o, o.saldo) + '</b></td><td class="r" style="color:' + (o.venc ? '#DC2626' : '#94A3B8') + '">' + fmt(o, o.venc) + '</td><td>' + M.fecha(o.prox) + '</td></tr>'; }).join('') + '<tr><td colspan="3"><b>Total en pesos</b><small>' + esc(txtMon(totMon(rep, function (o) { return o.saldo; }))) + '</small></td><td class="r"><b>' + M.money(totMon(rep, function (o) { return o.saldo; }).MXN) + '</b></td><td class="r"><b>' + M.money(totMon(rep, function (o) { return o.venc; }).MXN) + '</b></td><td></td></tr></tbody></table></div>' : M.vacio('Sin saldos', ''))
           : (l.length ? '<div class="tcm-tw"><table class="tcm-tb"><thead><tr>' + (puede && P.tab !== 'pag' ? '<th style="width:28px"></th>' : '') + '<th>Proveedor</th><th>Factura</th><th>Fecha</th><th>Vence</th><th class="r">Importe</th><th class="r">Saldo</th><th>Estado</th><th></th></tr></thead><tbody>' + l.map(function (x) {
             var d = x.vencimiento ? M.diasEntre(x.vencimiento) : null;
             return '<tr>' + (puede && P.tab !== 'pag' ? '<td><input type="checkbox" data-chk="' + x.id + '"' + (P.sel.has(String(x.id)) ? ' checked' : '') + (x.estado === 'Pagada' ? ' disabled' : '') + '></td>' : '') +
               '<td><b>' + esc(x.proveedor) + '</b><small>' + esc(x.rfc || '') + (x.empresa ? ' · ' + esc(x.empresa) : '') + '</small></td><td><span style="font-family:monospace">' + esc(x.folio || '—') + '</span><small>' + esc((x.uuid || '').slice(0, 13)) + (x.uuid ? '…' : '') + '</small></td>' +
-              '<td>' + M.fecha(x.fecha) + '</td><td>' + M.fecha(x.vencimiento) + (x.estado !== 'Pagada' && d > 0 ? '<small style="color:#DC2626">' + d + ' días vencida</small>' : '') + '</td><td class="r">' + M.money(x.importe) + '</td><td class="r"><b>' + M.money(saldo(x)) + '</b></td>' +
+              '<td>' + M.fecha(x.fecha) + '</td><td>' + M.fecha(x.vencimiento) + (x.estado !== 'Pagada' && d > 0 ? '<small style="color:#DC2626">' + d + ' días vencida</small>' : '') + '</td><td class="r">' + fmt(x, x.importe) + '</td><td class="r"><b>' + fmt(x, saldo(x)) + '</b></td>' +
               '<td>' + M.badge(x.estado || 'Pendiente', x.estado === 'Pagada' ? 'ok' : x.estado === 'Falta factura' ? 'bad' : d > 0 ? 'bad' : 'warn') + (x.estado === 'Pagada' ? '<small>' + M.fecha(x.pago_fecha) + ' · ' + esc(x.dado_baja_nombre || '') + '</small>' : '') + '</td>' +
               '<td class="tcm-ac"><button type="button" class="tcm-ib" title="Ver, editar o dar de baja" data-ver="' + x.id + '">' + svg(IC.ver, 15) + '</button></td></tr>';
           }).join('') + '</tbody></table></div>' : M.vacio('Sin facturas aquí', L.length ? 'Cambia el filtro.' : 'Sube el auxiliar de proveedores para empezar.')));
@@ -153,8 +158,8 @@
       });
       el.querySelector('[data-imp]').onclick = function () { importarAux(el, ctx); };
       el.querySelector('[data-csv]').onclick = function () {
-        if (P.tab === 'rep') return M.csv('reporte_proveedores', [['Proveedor', 'RFC', 'Facturas', 'Saldo', 'Vencido', 'Próximo vencimiento']].concat(rep.map(function (o) { return [o.p, o.rfc, o.n, o.saldo.toFixed(2), o.venc.toFixed(2), o.prox]; })));
-        M.csv('facturas_proveedores', [['Empresa', 'Proveedor', 'RFC', 'Folio', 'UUID', 'Fecha', 'Vencimiento', 'Importe', 'Saldo', 'Estado', 'Fecha de pago', 'Referencia', 'Dio de baja', 'Notas']].concat(l.map(function (x) { return [x.empresa, x.proveedor, x.rfc, x.folio, x.uuid, x.fecha, x.vencimiento, x.importe, saldo(x), x.estado, x.pago_fecha, x.pago_referencia, x.dado_baja_nombre, x.notas]; })));
+        if (P.tab === 'rep') return M.csv('reporte_proveedores', [['Proveedor', 'RFC', 'Moneda', 'Facturas', 'Saldo', 'Vencido', 'Próximo vencimiento']].concat(rep.map(function (o) { return [o.p, o.rfc, o.moneda, o.n, o.saldo.toFixed(2), o.venc.toFixed(2), o.prox]; })));
+        M.csv('facturas_proveedores', [['Empresa', 'Proveedor', 'RFC', 'Folio', 'UUID', 'Fecha', 'Vencimiento', 'Moneda', 'Importe', 'Saldo', 'Estado', 'Fecha de pago', 'Referencia', 'Dio de baja', 'Notas']].concat(l.map(function (x) { return [x.empresa, x.proveedor, x.rfc, x.folio, x.uuid, x.fecha, x.vencimiento, x.moneda || 'MXN', x.importe, saldo(x), x.estado, x.pago_fecha, x.pago_referencia, x.dado_baja_nombre, x.notas]; })));
       };
     }
     function darBaja(ids, pago, el, ctx) {
@@ -199,8 +204,16 @@
       };
     }
     function importarAux(el, ctx) {
-      var campos = [['proveedor', 'Proveedor', 'text', true, /proveedor|nombre|razon social|beneficiario/], ['rfc', 'RFC', 'text', false, /^rfc/], ['folio', 'Folio / factura', 'text', false, /folio|factura|documento|serie/], ['uuid', 'UUID', 'text', false, /uuid|folio fiscal/], ['fecha', 'Fecha', 'fecha', false, /^fecha$|fecha (doc|factura|emision)|^fecha/], ['vencimiento', 'Vencimiento', 'fecha', false, /venc/], ['importe', 'Importe', 'num', true, /importe|total|cargo|monto/], ['saldo', 'Saldo pendiente', 'num', false, /saldo|pendiente|por pagar/]];
-      mapeador('Subir auxiliar de proveedores', campos, /proveedor|rfc|folio|factura|importe|saldo|venc|uuid/, function (datos, archivo, ov) {
+      var campos = [['proveedor', 'Proveedor', 'text', true, /proveedor|nombre|razon social|beneficiario/], ['rfc', 'RFC', 'text', false, /^rfc/], ['folio', 'Folio / factura', 'text', false, /folio|factura|documento|serie/], ['uuid', 'UUID', 'text', false, /uuid|folio fiscal/], ['fecha', 'Fecha', 'fecha', false, /^fecha$|fecha (doc|factura|emision)|^fecha/], ['vencimiento', 'Vencimiento', 'fecha', false, /venc/], ['importe', 'Importe en pesos', 'num', false, /^mxn|importe|^total|cargo|monto/], ['usd', 'Importe en dólares', 'num', false, /^usd|dolar/], ['eur', 'Importe en euros', 'num', false, /^eur/], ['saldo', 'Saldo pendiente', 'num', false, /^saldo|por pagar/],
+        ['estado_pago', 'Estado de pago (Pagada / Parcial / Pendiente)', 'text', false, /estado|^pagad/], ['responsable', 'Responsable', 'text', false, /respon/], ['observacion', 'Observación', 'text', false, /observ|columna ?2/]];
+      mapeador('Subir auxiliar de proveedores', campos, /proveedor|emisor|rfc|folio|factura|importe|saldo|venc|uuid|mxn|usd/, function (datos, archivo, ov) {
+        // Formato de Cristi: un monto en MXN, USD o EUR; estado PAGADA/PARCIAL/PENDIENTE; responsable y observación.
+        datos = datos.map(function (o) {
+          if (!o.importe && o.usd) { o.importe = o.usd; o.moneda = 'USD'; } else if (!o.importe && o.eur) { o.importe = o.eur; o.moneda = 'EUR'; } else o.moneda = 'MXN';
+          var ep = M.norm(o.estado_pago), notas = [ep === 'parcial' ? 'Pago parcial' : '', o.responsable ? 'Responsable: ' + o.responsable : '', o.observacion || ''].filter(Boolean).join(' · ');
+          var r = { proveedor: o.proveedor, rfc: o.rfc || null, folio: o.folio || null, uuid: o.uuid || (/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(o.folio || '') ? o.folio : null), fecha: o.fecha || null, vencimiento: o.vencimiento || null, importe: o.importe, saldo: o.saldo != null ? o.saldo : (/^pagad/.test(ep) ? 0 : o.importe), moneda: o.moneda, notas: notas || null };
+          return r;
+        }).filter(function (o) { return o.importe; });
         var u = M.usuario(), clave = function (o) { return o.uuid ? 'u:' + M.norm(o.uuid) : 'f:' + M.norm(o.proveedor) + '|' + M.norm(o.folio); };
         var prev = {}; (P.lista || []).forEach(function (x) { prev[clave(x)] = x; });
         return M.sb().then(function (c) {
@@ -213,7 +226,10 @@
               else nuevas.push(Object.assign({}, o, { estado: Number(o.saldo) <= 0.5 ? 'Pagada' : 'Pendiente', origen: 'auxiliar', carga_id: cid, historial: [M.historialItem('Cargada desde auxiliar', archivo.name)] }));
             });
             var lotes = []; for (var i = 0; i < nuevas.length; i += 500) lotes.push(c.from('egr_facturas_proveedor').insert(nuevas.slice(i, i + 500)));
-            return Promise.all(lotes.concat(upd)).then(function (rs) { var e = rs.find(function (z) { return z.error; }); if (e) throw e.error; alert(nuevas.length + ' facturas nuevas y ' + upd.length + ' saldos actualizados.'); });
+            var enArchivo = {}; datos.forEach(function (o) { enArchivo[clave(o)] = 1; });
+            var yaNo = (P.lista || []).filter(function (x) { return x.estado === 'Pendiente' && x.origen === 'auxiliar' && !enArchivo[clave(x)]; });
+            return Promise.all(lotes.concat(upd)).then(function (rs) { var e = rs.find(function (z) { return z.error; }); if (e) throw e.error;
+              alert(nuevas.length + ' facturas nuevas y ' + upd.length + ' saldos actualizados.' + (yaNo.length ? '\n\n' + yaNo.length + ' facturas pendientes ya no vienen en este corte: probablemente se pagaron. Revísalas en "Por pagar" y dalas de baja.' : '')); });
           });
         }).then(function () { ov.remove(); return cargarProv(); }).then(function () { pintarProv(el, ctx); });
       });
