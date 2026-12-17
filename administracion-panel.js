@@ -38,7 +38,7 @@
       return Promise.all([
         seguro(q('fact_solicitudes', 'id,folio,tipo,estado,importe,creado_en,actualizado_en')),
         seguro(q('adm_lineas_telefonicas', 'id,estatus,costo_mensual,bloqueo_redes,fecha_vencimiento,asignado_nombre')),
-        seguro(window.tcAspel ? window.tcAspel.estadoCuenta(null, '01') : Promise.resolve([])),
+        seguro(M.sb().then(function (c) { return c.from('v_aspel_estado_cuenta').select('saldo_total,vencido').eq('empresa', '01').gt('saldo_total', 0.5).limit(5000); }).then(function (r) { if (r.error) throw r.error; return r.data || []; })),
         seguro(q('cob_gestiones', 'id,cliente_nombre,monto_prometido,fecha_promesa,estado_promesa,proximo_contacto,creado_en')),
         seguro(q('cob_comisiones_base', 'id')),
         seguro(q('egr_facturas_proveedor', 'id,estado,saldo,importe,vencimiento,pago_ref_id')),
