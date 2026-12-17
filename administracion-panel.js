@@ -47,7 +47,9 @@
         seguro(q('cp_importaciones', 'id,estado,documentos')),
         seguro(M.sb().then(function (c) { return c.from('fl_docs').select('placasEstado:datos->>placasEstado,status:datos->>status').eq('col', 'flotilla_vehiculos').limit(2000); }).then(function (r) { if (r.error) throw r.error; return r.data || []; })),
         seguro(fs),
-        M.roles(true).catch(function () { return {}; })
+        M.roles(true).catch(function () { return {}; }),
+        seguro(q('caja_movimientos', 'entrada,salida,estado,pendiente_pago,soporte')),
+        seguro(M.sb().then(function (c) { return c.from('caja_config').select('valor').eq('clave', 'general').maybeSingle(); }).then(function (r) { if (r.error) throw r.error; return r.data ? r.data.valor : {}; }))
       ]);
     }
 
@@ -133,6 +135,17 @@
           filas: [['Vehículos activos', va.length], ['Placas de Chihuahua', va.length - sd.length - fo.length], ['Placas foráneas', fo.length], ['Sin definir', sd.length]],
           estado: sd.length ? 'warn' : 'ok', nota: sd.length ? 'Falta capturar' : 'Completo' });
       }
+      /* Caja chica */
+      if (R[12] && R[12].ok) {
+        var cm = R[12].d.filter(function (x) { return x.estado !== 'Cancelado'; }), cfg = (R[13] && R[13].d) || {};
+        var cs = cm.reduce(function (t, x) { return t + n(x.entrada) - n(x.salida); }, 0), cmin = n(cfg.minimo || 10000), cmax = n(cfg.maximo || 50000);
+        var cpend = cm.filter(function (x) { return x.pendiente_pago === 'SI' || x.pendiente_pago === 'PARCIAL'; }), csin = cm.filter(function (x) { return n(x.salida) > 0 && (!x.soporte || x.soporte === 'Sin soporte'); });
+        if (cm.length && cs < cmin) alertas.push(['bad', 'Caja chica por debajo del mínimo (' + M.money(cs) + '): reponer ' + M.money(Math.max(0, cmax - cs)), ['caja']]);
+        if (cpend.length) alertas.push(['warn', cpend.length + ' gasto(s) de caja chica pendientes de pago', ['caja']]);
+        card({ t: 'Caja chica', ic: 'M2 7h20v12H2zM2 11h20M6 15h4', ir: ['caja'],
+          filas: [['Saldo en caja', M.money(cs)], ['Para llegar al máximo', M.money(Math.max(0, cmax - cs))], ['Pendientes de pago', cpend.length], ['Gastos sin soporte', csin.length]],
+          estado: cm.length && cs < cmin ? 'bad' : cpend.length || csin.length ? 'warn' : 'ok', nota: cm.length ? '' : 'Sin cargar' });
+      }
       /* 7. Responsables */
       var sinCorreo = Object.keys(roles).filter(function (k) { return k !== 'admin_finanzas' && !(roles[k].correos || []).length; });
       if (sinCorreo.length) alertas.push(['bad', 'Pasos sin responsable con correo: ' + sinCorreo.map(function (k) { return roles[k].descripcion || k; }).join(', ') + '. Sin correo nadie recibe el aviso.', ['__roles']]);
@@ -150,7 +163,7 @@
         (alertas.length ? '<div style="display:flex;flex-direction:column;gap:6px;margin-bottom:16px">' + alertas.map(function (a, i) {
           return '<button type="button" data-al="' + i + '" style="display:flex;align-items:center;gap:10px;text-align:left;border:1px solid ' + col[a[0]][1] + ';background:' + col[a[0]][1] + '55;border-left:4px solid ' + col[a[0]][0] + ';border-radius:10px;padding:9px 12px;font:600 13px inherit;font-family:inherit;color:#0A1628;cursor:pointer">' + esc(a[1]) + '<span style="margin-left:auto;color:' + col[a[0]][0] + ';font-size:12px;white-space:nowrap">Atender →</span></button>';
         }).join('') + '</div>' : '<div class="tcm-note" style="background:#F0FDF4;border-color:#BBF7D0;color:#166534">Nada detenido. Todo al día.</div>') +
-        '<div class="tcm-sec">Los 6 frentes</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px">' + tarjetas.map(function (c, i) {
+        '<div class="tcm-sec">Frentes</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px">' + tarjetas.map(function (c, i) {
           var k = col[c.estado];
           return '<div style="border:1px solid #E2E8F0;border-radius:14px;padding:14px;background:#fff;border-top:4px solid ' + k[0] + '"><div style="display:flex;align-items:center;gap:10px;margin-bottom:10px"><span style="width:34px;height:34px;border-radius:10px;background:#EEF2FF;color:#1D2E73;display:flex;align-items:center;justify-content:center">' + svg(c.ic, 17) + '</span><b style="font-size:14px">' + esc(c.t) + '</b>' + (c.nota ? '<span class="tcm-bd" style="margin-left:auto;color:' + k[0] + ';background:' + k[1] + '"><i style="background:' + k[0] + '"></i>' + esc(c.nota) + '</span>' : '') + '</div>' +
             c.filas.map(function (f) { return '<div style="display:flex;justify-content:space-between;gap:10px;font-size:12.5px;padding:5px 0;border-bottom:1px solid #F1F5F9"><span style="color:#475569">' + esc(f[0]) + '</span><b style="font-variant-numeric:tabular-nums;text-align:right">' + esc(f[1]) + '</b></div>'; }).join('') +
