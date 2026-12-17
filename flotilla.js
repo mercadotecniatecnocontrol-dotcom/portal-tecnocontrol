@@ -1547,7 +1547,15 @@ function padded(h){return`<div style="padding:16px">${h}</div>`;}
 // VISTA ADMIN — Gestión de vehículos, solicitudes y usuarios
 // ══════════════════════════════════════════════════════
 let admEditId=null;
-let admFiltro=''; let admFiltroPlaza=''; let admFiltroStatus='';
+let admFiltro=''; let admFiltroPlaza=''; let admFiltroStatus=''; let admFiltroPlacas='';
+// 17-dic-2026: origen de las placas (Chihuahua o foráneas de otro estado). Se guarda en el vehículo como placasEstado.
+const FL_ESTADOS_MX=['Chihuahua','Aguascalientes','Baja California','Baja California Sur','Campeche','Coahuila','Colima','Chiapas','Ciudad de México','Durango','Guanajuato','Guerrero','Hidalgo','Jalisco','Estado de México','Michoacán','Morelos','Nayarit','Nuevo León','Oaxaca','Puebla','Querétaro','Quintana Roo','San Luis Potosí','Sinaloa','Sonora','Tabasco','Tamaulipas','Tlaxcala','Veracruz','Yucatán','Zacatecas','Federales'];
+const flPlacasOrigen=v=>!v||!v.placasEstado?'':(v.placasEstado==='Chihuahua'?'chih':'foranea');
+const flPlacasSel=(id,val)=>`<select class="fl-adm-sel" id="${id}" title="Estado que expidió las placas" style="width:130px"><option value="">¿De qué estado?</option>${FL_ESTADOS_MX.map(e=>`<option ${val===e?'selected':''}>${e}</option>`).join('')}</select>`;
+const flPlacasTag=v=>{const o=flPlacasOrigen(v);
+  if(!o)return '<span title="Falta indicar de qué estado son las placas" style="display:inline-block;margin-top:3px;font-size:9.5px;font-weight:800;color:#64748B;background:#F1F5F9;border-radius:100px;padding:1px 7px">Sin definir</span>';
+  return o==='chih'?'<span title="Placas de Chihuahua" style="display:inline-block;margin-top:3px;font-size:9.5px;font-weight:800;color:#1D2E73;background:#EEF2FF;border-radius:100px;padding:1px 7px">Chihuahua</span>'
+    :`<span title="Placas foráneas: ${v.placasEstado}" style="display:inline-block;margin-top:3px;font-size:9.5px;font-weight:800;color:#B45309;background:#FEF3C7;border-radius:100px;padding:1px 7px">Foránea · ${v.placasEstado}</span>`;};
 let admTab='vehs';
 let admCumplMes=null;
 
@@ -1696,6 +1704,12 @@ function rAdmTabVehs(plazas){
         <option ${admFiltroStatus==='comision'?'selected':''}>comision</option>
         <option ${admFiltroStatus==='baja'?'selected':''}>baja</option>
       </select>
+      <select class="fl-adm-fsel" id="adm-placas-orig" onchange="admFiltrar()" title="Filtra por el estado que expidió las placas">
+        <option value="">Todas las placas</option>
+        <option value="chih" ${admFiltroPlacas==='chih'?'selected':''}>Placas de Chihuahua</option>
+        <option value="foranea" ${admFiltroPlacas==='foranea'?'selected':''}>Placas foráneas</option>
+        <option value="sin" ${admFiltroPlacas==='sin'?'selected':''}>Sin definir</option>
+      </select>
       <button class="fb gho sm" onclick="admLimpiarFiltros()">&#x2715; Limpiar</button>
       <span style="font-size:11px;color:#94A3B8;margin-left:auto" id="adm-count">${flV.length} vehículos</span>
     </div>
@@ -1767,6 +1781,10 @@ function rAdmTabNuevo(){
             <label style="font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;color:#94A3B8;display:block;margin-bottom:4px">${label}</label>
             <input id="${id}" type="${type}" placeholder="${ph}" style="width:100%;padding:9px 12px;border:1.5px solid #E2E8F0;border-radius:9px;font-family:inherit;font-size:13px;outline:none;box-sizing:border-box" onfocus="this.style.borderColor='#2563EB'" onblur="this.style.borderColor='#E2E8F0'">
           </div>`).join('')}
+        <div>
+          <label style="font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;color:#94A3B8;display:block;margin-bottom:4px">Estado de las placas</label>
+          <select id="adm-nv-placasedo" style="width:100%;padding:9px 12px;border:1.5px solid #E2E8F0;border-radius:9px;font-family:inherit;font-size:13px;outline:none">${FL_ESTADOS_MX.map(e=>`<option>${e}</option>`).join('')}</select>
+        </div>
         <div>
           <label style="font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;color:#94A3B8;display:block;margin-bottom:4px">Tipo</label>
           <select id="adm-nv-tipo" style="width:100%;padding:9px 12px;border:1.5px solid #E2E8F0;border-radius:9px;font-family:inherit;font-size:13px;outline:none">
@@ -2285,7 +2303,7 @@ function renderAdmRows(lista){
       return`<tr class="editing" id="adm-row-${v.id}">
         <td><strong style="font-family:'JetBrains Mono',monospace">${v.eco}</strong></td>
         <td><input class="fl-adm-inp" id="adm-unidad-${v.id}" value="${v.unidad||''}"></td>
-        <td><input class="fl-adm-inp" id="adm-placas-${v.id}" value="${v.placas||''}"></td>
+        <td><input class="fl-adm-inp" id="adm-placas-${v.id}" value="${v.placas||''}"><div style="margin-top:4px">${flPlacasSel('adm-placasedo-'+v.id,v.placasEstado||'')}</div></td>
         <td><input class="fl-adm-inp" id="adm-resp-${v.id}" value="${v.responsable||''}"></td>
         <td><input class="fl-adm-inp" id="adm-plaza-${v.id}" value="${v.plaza||''}"></td>
         <td><select class="fl-adm-sel" id="adm-status-${v.id}">
@@ -2333,7 +2351,7 @@ function renderAdmRows(lista){
     return`<tr id="adm-row-${v.id}">
       <td><strong style="font-family:'JetBrains Mono',monospace;font-size:13px">${v.eco}</strong></td>
       <td style="font-weight:600">${v.unidad||'—'}</td>
-      <td style="font-family:'JetBrains Mono',monospace;font-size:11px">${v.placas||'—'}</td>
+      <td><span style="font-family:'JetBrains Mono',monospace;font-size:11px">${v.placas||'—'}</span><br>${flPlacasTag(v)}</td>
       <td>${v.responsable&&v.responsable!=='—'?flNombrePorCorreo(v.responsable):`<span style="color:#EF4444;font-size:11px;font-weight:700">Sin asignar</span>`}</td>
       <td><span style="font-size:11px">${v.plaza||'—'}</span></td>
       <td><span class="fl-adm-badge ${statCls}">${v.status||'activo'}</span></td>
@@ -2385,6 +2403,7 @@ window.admGuardar=async function(id){
   const nuevos={
     unidad:document.getElementById('adm-unidad-'+id)?.value?.trim()||v.unidad,
     placas:document.getElementById('adm-placas-'+id)?.value?.trim()||v.placas,
+    placasEstado:document.getElementById('adm-placasedo-'+id)?.value||v.placasEstado||'',
     responsable:document.getElementById('adm-resp-'+id)?.value?.trim()||v.responsable,
     plaza:document.getElementById('adm-plaza-'+id)?.value?.trim()||v.plaza,
     status:document.getElementById('adm-status-'+id)?.value||v.status,
@@ -2436,6 +2455,7 @@ function admGetFiltrado(){
     res=res.filter(v=>(v.eco+v.unidad+v.responsable+v.placas+v.serie+'').toLowerCase().includes(q));
   }
   if(admFiltroPlaza)res=res.filter(v=>v.plaza===admFiltroPlaza);
+  if(admFiltroPlacas)res=res.filter(v=>admFiltroPlacas==='sin'?!flPlacasOrigen(v):flPlacasOrigen(v)===admFiltroPlacas);
   if(admFiltroStatus==='ocupado') res=res.filter(v=>!!(window._flUsuariosMap||{})[String(v.eco)]);
   else if(admFiltroStatus==='libre') res=res.filter(v=>!(window._flUsuariosMap||{})[String(v.eco)]);
   else if(admFiltroStatus) res=res.filter(v=>(v.status||'activo')===admFiltroStatus);
@@ -2446,6 +2466,7 @@ window.admFiltrar=function(){
   admFiltro=document.getElementById('adm-q')?.value||'';
   admFiltroPlaza=document.getElementById('adm-plaza')?.value||'';
   admFiltroStatus=document.getElementById('adm-status')?.value||'';
+  admFiltroPlacas=document.getElementById('adm-placas-orig')?.value||'';
   admEditId=null;
   const lista=admGetFiltrado();
   const tbody=document.getElementById('adm-tbody');
@@ -2455,7 +2476,7 @@ window.admFiltrar=function(){
 };
 
 window.admLimpiarFiltros=function(){
-  admFiltro='';admFiltroPlaza='';admFiltroStatus='';
+  admFiltro='';admFiltroPlaza='';admFiltroStatus='';admFiltroPlacas='';
   const q=document.getElementById('adm-q');if(q)q.value='';
   const p=document.getElementById('adm-plaza');if(p)p.value='';
   const s=document.getElementById('adm-status');if(s)s.value='';
@@ -2464,8 +2485,8 @@ window.admLimpiarFiltros=function(){
 
 // EXPORTAR CSV
 window.admExportar=function(){
-  const cols=['ECO','Unidad','Placas','Responsable','Plaza','Estatus','KM','NIP','Póliza','Vto.Póliza','Color','Tipo','Serie','Año','Rendimiento'];
-  const rows=flV.map(v=>[v.eco,v.unidad||'',v.placas||'',v.responsable||'',v.plaza||'',v.status||'activo',v.km||0,v.nip||'',v.pol||'',v.pv||'',v.color||'',v.tipo||'',v.serie||'',v.año||'',v.rend||'']);
+  const cols=['ECO','Unidad','Placas','Estado de placas','Origen de placas','Responsable','Plaza','Estatus','KM','NIP','Póliza','Vto.Póliza','Color','Tipo','Serie','Año','Rendimiento'];
+  const rows=flV.map(v=>[v.eco,v.unidad||'',v.placas||'',v.placasEstado||'',({chih:'Chihuahua',foranea:'Foránea'})[flPlacasOrigen(v)]||'Sin definir',v.responsable||'',v.plaza||'',v.status||'activo',v.km||0,v.nip||'',v.pol||'',v.pv||'',v.color||'',v.tipo||'',v.serie||'',v.año||'',v.rend||'']);
   const csv=[cols,...rows].map(r=>r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(',')).join('\n');
   const blob=new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'});
   const url=URL.createObjectURL(blob);
@@ -2705,7 +2726,7 @@ window.admNuevoGuardar=async function(){
     }
     const doc={
       eco,unidad:g('adm-nv-unidad'),año:Number(g('adm-nv-año'))||0,
-      placas:g('adm-nv-placas'),serie:g('adm-nv-serie'),
+      placas:g('adm-nv-placas'),placasEstado:document.getElementById('adm-nv-placasedo')?.value||'Chihuahua',serie:g('adm-nv-serie'),
       responsable:g('adm-nv-resp')||'—',plaza:g('adm-nv-plaza'),
       color:g('adm-nv-color'),nip:g('adm-nv-nip'),pol:g('adm-nv-pol'),
       pv:g('adm-nv-pv')||'—',rend:g('adm-nv-rend')||'—',
