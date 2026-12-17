@@ -1,0 +1,201 @@
+/* ══════════════════════════════════════════════════════════════════════
+   cobranza-cartera.js — Cartera de Aspel, gestión de cobranza y comisiones
+   (Cobranza, 17-dic-2026). Pestañas registradas en modulos-area.js.
+
+   1. Cartera Aspel: cuentas por cobrar y vencidas por empresa (HEDMA, VH,
+      JOMAR…), leídas de Supabase (v_aspel_estado_cuenta / v_aspel_facturas,
+      que llena el sincronizador de la PC de Aspel). Solo lectura.
+   2. Gestión de cobranza: bitácora por cliente de llamadas, mensajes,
+      visitas, promesas de pago y atenciones, con agenda de próximo contacto
+      y control de promesas cumplidas/incumplidas. Tabla: cob_gestiones.
+   3. Comisiones: apartado en espera del archivo base de Cristi para definir
+      el cálculo; aquí se sube y queda el recordatorio. Tabla: cob_comisiones_base.
+   ══════════════════════════════════════════════════════════════════════ */
+(function () {
+  'use strict';
+  if (window.__cobCarteraCargado) return; window.__cobCarteraCargado = true;
+
+  function iniciar() {
+    var M = window.tcMod; if (!M || !window.tcRegistrarModulo) return setTimeout(iniciar, 300);
+    var esc = M.esc, svg = M.svg, IC = M.IC;
+    // Número de empresa en Aspel SAE → nombre. Confirmar con la PC de Aspel cuáles empresas se sincronizan.
+    var EMP_ASPEL = { '01': 'HEDMA Tecnocontrol', '02': 'VH Verificación de Hidrocarburos', '03': 'JOMAR Verificaciones', '04': 'Desarrollos Tecno-Control' };
+    var TIPOS = ['Llamada', 'WhatsApp', 'Correo', 'Visita', 'Promesa de pago', 'Atención / aclaración', 'Envío de estado de cuenta'];
+    var RESULTADOS = ['Contestó', 'No contestó', 'Buzón / número equivocado', 'Pidió factura o documento', 'Pidió aclaración', 'Comprometió pago', 'Pagó', 'Se niega a pagar'];
+
+    /* ───────── 1. CARTERA ASPEL ───────── */
+    var C = { emp: '01', vista: 'clientes', datos: null, facts: null, err: null, q: '', cargando: false };
+    function cargarCartera() {
+      if (!window.tcAspel) { C.err = new Error('No cargó la conexión con Aspel (portal-supabase.js).'); return Promise.resolve(); }
+      C.cargando = true;
+      return Promise.all([window.tcAspel.estadoCuenta(null, C.emp), window.tcAspel.facturas({ empresa: C.emp, limite: 3000 })])
+        .then(function (r) { C.datos = r[0] || []; C.facts = r[1] || []; C.err = null; })
+        .catch(function (e) { C.err = e; C.datos = []; C.facts = []; }).finally(function () { C.cargando = false; });
+    }
+    function pick(o, ks) { for (var i = 0; i < ks.length; i++) if (o[ks[i]] != null && o[ks[i]] !== '') return o[ks[i]]; return null; }
+    var K = {
+      nombre: ['nombre', 'cliente', 'razon_social', 'nombre_cliente'], clave: ['clave', 'cve_clpv', 'cliente_clave'], saldo: ['saldo', 'saldo_total', 'por_cobrar', 'total'],
+      vencido: ['vencido', 'saldo_vencido', 'importe_vencido'], dias: ['dias_vencido', 'dias_max', 'max_dias_vencido', 'antiguedad'],
+      fVenc: ['fecha_venc', 'fecha_vencimiento', 'fch_venc', 'vencimiento'], fDoc: ['fecha_doc', 'fecha'], doc: ['cve_doc', 'folio', 'documento'], fImporte: ['importe', 'total', 'can_tot'], fSaldo: ['saldo', 'saldo_pendiente', 'por_cobrar'], plaza: ['plaza']
+    };
+    function antig(f) { var fv = pick(f, K.fVenc); return fv ? M.diasEntre(fv) : null; }
+    function pintarCartera(el, ctx) {
+      if (C.err) { el.innerHTML = '<div class="tcm-hd"><div><h3>Cartera de Aspel</h3></div></div>' + M.errorHTML(C.err) + '<p class="tcm-muted" style="margin-top:10px">Si dice que no tienes permiso, pide que agreguen tu correo a la lista de lectores de Aspel (aspel_lectores en Supabase).</p>'; return; }
+      var F = (C.facts || []).filter(function (f) { return Number(pick(f, K.fSaldo) || 0) > 0.5; });
+      var cubetas = [['Por vencer', function (d) { return d == null || d <= 0; }, '#2F5BEA'], ['1 a 30 días', function (d) { return d > 0 && d <= 30; }, '#F59E0B'], ['31 a 60 días', function (d) { return d > 30 && d <= 60; }, '#EA580C'], ['61 a 90 días', function (d) { return d > 60 && d <= 90; }, '#DC2626'], ['Más de 90 días', function (d) { return d > 90; }, '#7F1D1D']];
+      var sum = cubetas.map(function (c) { return F.filter(function (f) { return c[1](antig(f)); }).reduce(function (t, f) { return t + Number(pick(f, K.fSaldo) || 0); }, 0); });
+      var total = sum.reduce(function (a, b) { return a + b; }, 0), venc = total - sum[0];
+      var hoy = M.hoy(), semana = F.filter(function (f) { var d = antig(f); return d != null && d <= 0 && d >= -7; });
+      var q = M.norm(C.q);
+      // agrupado por cliente (desde facturas; si no hay, desde el estado de cuenta)
+      var porCli = {};
+      F.forEach(function (f) { var k = pick(f, K.clave) || pick(f, ['cve_clpv']) || '—'; var o = porCli[k] || (porCli[k] = { clave: k, nombre: pick(f, K.nombre) || '', saldo: 0, vencido: 0, dias: 0, n: 0 }); var s = Number(pick(f, K.fSaldo) || 0), d = antig(f) || 0; o.saldo += s; if (d > 0) o.vencido += s; o.dias = Math.max(o.dias, d); o.n++; });
+      (C.datos || []).forEach(function (e) { var k = pick(e, K.clave); if (!k) return; var o = porCli[k] || (porCli[k] = { clave: k, nombre: '', saldo: Number(pick(e, K.saldo) || 0), vencido: Number(pick(e, K.vencido) || 0), dias: Number(pick(e, K.dias) || 0), n: 0 }); o.nombre = o.nombre || pick(e, K.nombre) || ''; });
+      var clientes = Object.keys(porCli).map(function (k) { return porCli[k]; }).filter(function (o) { return o.saldo > 0.5 && (!q || M.norm(o.nombre + ' ' + o.clave).indexOf(q) >= 0); }).sort(function (a, b) { return b.vencido - a.vencido || b.saldo - a.saldo; });
+      var facts = F.filter(function (f) { return !q || M.norm([pick(f, K.nombre), pick(f, K.doc), pick(f, K.clave)].join(' ')).indexOf(q) >= 0; }).sort(function (a, b) { return (antig(b) || -999) - (antig(a) || -999); });
+      var codigos = Object.keys(EMP_ASPEL);
+      el.innerHTML =
+        '<div class="tcm-hd"><div><h3>Cartera de Aspel · cuentas por cobrar y vencidas</h3><p>Lo que dicen las facturas de Aspel SAE, actualizado por el sincronizador de la PC de Aspel. Para registrar llamadas y promesas usa la pestaña “Gestión de cobranza”.</p></div>' +
+        '<div class="tcm-acc"><select class="tcm-se" data-emp>' + codigos.map(function (c) { return '<option value="' + c + '"' + (C.emp === c ? ' selected' : '') + '>' + esc(EMP_ASPEL[c]) + '</option>'; }).join('') + '</select><button type="button" class="tcm-b" data-rec title="Volver a leer de Aspel">' + svg(IC.rec) + 'Actualizar</button><button type="button" class="tcm-b" data-csv>' + svg(IC.bajar) + 'Exportar</button></div></div>' +
+        (!F.length && !(C.datos || []).length ? M.vacio('Sin datos de esta empresa', 'Puede que el sincronizador de Aspel todavía no lea esta empresa. Revisa con Sistemas que la incluya.') :
+          '<div class="tcm-kpis"><div class="tcm-kpi"><small>Total por cobrar</small><b>' + M.money(total) + '</b><span>' + F.length + ' facturas con saldo</span></div><div class="tcm-kpi"><small>Vencido</small><b style="color:#DC2626">' + M.money(venc) + '</b><span>' + (total ? Math.round(venc / total * 100) : 0) + '% de la cartera</span></div><div class="tcm-kpi"><small>Vence esta semana</small><b>' + M.money(semana.reduce(function (t, f) { return t + Number(pick(f, K.fSaldo) || 0); }, 0)) + '</b><span>' + semana.length + ' facturas</span></div><div class="tcm-kpi"><small>Más de 90 días</small><b style="color:#7F1D1D">' + M.money(sum[4]) + '</b><span>Riesgo alto</span></div></div>' +
+          '<div style="display:flex;height:14px;border-radius:7px;overflow:hidden;margin-bottom:6px;background:#F1F5F9">' + sum.map(function (v, i) { return v ? '<div title="' + cubetas[i][0] + ': ' + M.money(v) + '" style="flex:' + v + ';background:' + cubetas[i][2] + '"></div>' : ''; }).join('') + '</div>' +
+          '<div style="display:flex;gap:14px;flex-wrap:wrap;font-size:11.5px;color:#475569;margin-bottom:14px">' + cubetas.map(function (c, i) { return '<span><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:' + c[2] + ';margin-right:5px"></i>' + c[0] + ' · <b>' + M.money(sum[i]) + '</b></span>'; }).join('') + '</div>' +
+          '<div class="tcm-tabs"><button type="button" class="tcm-tab' + (C.vista === 'clientes' ? ' on' : '') + '" data-v="clientes">Por cliente<em>' + clientes.length + '</em></button><button type="button" class="tcm-tab' + (C.vista === 'facturas' ? ' on' : '') + '" data-v="facturas">Por factura<em>' + facts.length + '</em></button></div>' +
+          '<div class="tcm-bar"><input class="tcm-in" style="min-width:260px" placeholder="Buscar cliente o factura…" value="' + esc(C.q) + '" data-q></div>' +
+          (C.vista === 'clientes'
+            ? '<div class="tcm-tw"><table class="tcm-tb"><thead><tr><th>Cliente</th><th class="r">Saldo</th><th class="r">Vencido</th><th class="r">Días máx.</th><th class="r">Facturas</th><th></th></tr></thead><tbody>' + clientes.map(function (o) {
+              return '<tr><td><b>' + esc(o.nombre || o.clave) + '</b><small>Clave ' + esc(o.clave) + '</small></td><td class="r">' + M.money(o.saldo) + '</td><td class="r" style="color:' + (o.vencido ? '#DC2626' : '#94A3B8') + ';font-weight:700">' + M.money(o.vencido) + '</td><td class="r">' + (o.dias > 0 ? o.dias : '—') + '</td><td class="r">' + (o.n || '—') + '</td>' +
+                '<td class="tcm-ac"><button type="button" class="tcm-ib" title="Registrar llamada o promesa de este cliente" data-gest="' + esc(o.clave) + '" data-nom="' + esc(o.nombre) + '">' + svg('M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z', 15) + '</button></td></tr>';
+            }).join('') + '</tbody></table></div>'
+            : '<div class="tcm-tw"><table class="tcm-tb"><thead><tr><th>Factura</th><th>Cliente</th><th>Fecha</th><th>Vence</th><th class="r">Importe</th><th class="r">Saldo</th><th>Antigüedad</th></tr></thead><tbody>' + facts.map(function (f) {
+              var d = antig(f);
+              return '<tr><td><b style="font-family:monospace">' + esc(pick(f, K.doc) || '—') + '</b>' + (pick(f, K.plaza) ? '<small>' + esc(pick(f, K.plaza)) + '</small>' : '') + '</td><td>' + esc(pick(f, K.nombre) || pick(f, K.clave) || '—') + '</td><td>' + M.fecha(pick(f, K.fDoc)) + '</td><td>' + M.fecha(pick(f, K.fVenc)) + '</td><td class="r">' + M.money(pick(f, K.fImporte)) + '</td><td class="r"><b>' + M.money(pick(f, K.fSaldo)) + '</b></td><td>' + (d == null ? '—' : d > 0 ? M.badge(d + ' días vencida', d > 60 ? 'bad' : 'warn') : M.badge('Vence en ' + (-d) + ' días', 'info')) + '</td></tr>';
+            }).join('') + '</tbody></table></div>'));
+      var se = el.querySelector('[data-emp]'); se.onchange = function () { C.emp = se.value; el.innerHTML = M.skeleton(5); cargarCartera().then(function () { pintarCartera(el, ctx); }); };
+      el.querySelector('[data-rec]').onclick = function () { el.innerHTML = M.skeleton(5); cargarCartera().then(function () { pintarCartera(el, ctx); }); };
+      el.querySelectorAll('[data-v]').forEach(function (b) { b.onclick = function () { C.vista = b.getAttribute('data-v'); pintarCartera(el, ctx); }; });
+      var qi = el.querySelector('[data-q]'); if (qi) qi.oninput = function () { C.q = qi.value; clearTimeout(qi._t); qi._t = setTimeout(function () { pintarCartera(el, ctx); var n = el.querySelector('[data-q]'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 250); };
+      el.querySelectorAll('[data-gest]').forEach(function (b) { b.onclick = function () { nuevaGestion({ empresa: EMP_ASPEL[C.emp], cliente_clave: b.getAttribute('data-gest'), cliente_nombre: b.getAttribute('data-nom') }, null); }; });
+      el.querySelector('[data-csv]').onclick = function () {
+        M.csv('cartera_aspel_' + C.emp, [['Factura', 'Clave cliente', 'Cliente', 'Plaza', 'Fecha', 'Vence', 'Importe', 'Saldo', 'Días vencida']].concat(facts.map(function (f) { return [pick(f, K.doc), pick(f, K.clave), pick(f, K.nombre), pick(f, K.plaza), pick(f, K.fDoc), pick(f, K.fVenc), pick(f, K.fImporte), pick(f, K.fSaldo), antig(f)]; })));
+      };
+    }
+
+    /* ───────── 2. GESTIÓN DE COBRANZA ───────── */
+    var G = { lista: null, err: null, tab: 'hoy', q: '', cli: '' };
+    function cargarGest() {
+      return M.sb().then(function (c) { return c.from('cob_gestiones').select('*').order('creado_en', { ascending: false }).limit(3000); })
+        .then(function (r) { if (r.error) throw r.error; G.lista = r.data || []; G.err = null; }).catch(function (e) { G.err = e; G.lista = []; });
+    }
+    function promVencida(x) { return x.monto_prometido > 0 && x.estado_promesa === 'Pendiente' && x.fecha_promesa && x.fecha_promesa < M.hoy(); }
+    function nuevaGestion(pre, alGuardar) {
+      pre = pre || {};
+      var cli = Array.from(new Set((G.lista || []).map(function (x) { return x.cliente_nombre; }).filter(Boolean))).sort();
+      var cuerpo = '<datalist id="cg-clis">' + cli.map(function (c) { return '<option value="' + esc(c) + '">'; }).join('') + '</datalist>' +
+        '<div class="tcm-grid"><label class="tcm-lb">Empresa<select class="tcm-se" id="cg-emp">' + Object.keys(EMP_ASPEL).map(function (k) { return '<option' + (pre.empresa === EMP_ASPEL[k] ? ' selected' : '') + '>' + esc(EMP_ASPEL[k]) + '</option>'; }).join('') + '</select></label>' +
+        '<label class="tcm-lb">Cliente<input class="tcm-in" id="cg-cli" list="cg-clis" value="' + esc(pre.cliente_nombre || '') + '"></label><label class="tcm-lb">Clave Aspel<input class="tcm-in" id="cg-cve" value="' + esc(pre.cliente_clave || '') + '" placeholder="Opcional"></label></div>' +
+        '<div class="tcm-grid"><label class="tcm-lb">¿Qué hiciste?<select class="tcm-se" id="cg-tipo">' + TIPOS.map(function (t) { return '<option>' + t + '</option>'; }).join('') + '</select></label><label class="tcm-lb">¿Qué pasó?<select class="tcm-se" id="cg-res">' + RESULTADOS.map(function (t) { return '<option>' + t + '</option>'; }).join('') + '</select></label><label class="tcm-lb">Contacto con quien hablaste<input class="tcm-in" id="cg-con"></label></div>' +
+        '<div class="tcm-grid"><label class="tcm-lb">Monto que prometió pagar<input class="tcm-in" type="number" step="0.01" id="cg-monto" placeholder="Si hubo promesa"></label><label class="tcm-lb">¿Para cuándo?<input class="tcm-in" type="date" id="cg-fprom"></label><label class="tcm-lb">Facturas que cubre<input class="tcm-in" id="cg-docs" placeholder="Ej. A-1201, A-1215"></label></div>' +
+        '<label class="tcm-lb">Notas<textarea class="tcm-ta" id="cg-nota" placeholder="Lo que se habló, acuerdos, aclaraciones"></textarea></label>' +
+        '<label class="tcm-lb" style="max-width:240px">Próximo contacto<input class="tcm-in" type="date" id="cg-prox"></label>';
+      var ov = M.modal('Registrar gestión de cobranza', cuerpo, '<button type="button" class="tcm-b" data-x>Cancelar</button><button type="button" class="tcm-b pri" data-ok>' + svg(IC.ok) + 'Guardar</button>', 760);
+      var res = ov.querySelector('#cg-res'); res.onchange = function () { if (res.value === 'Comprometió pago') ov.querySelector('#cg-monto').focus(); };
+      ov.querySelector('[data-ok]').onclick = function () {
+        var g = function (id) { return (ov.querySelector('#' + id).value || '').trim(); }, u = M.usuario();
+        if (!g('cg-cli')) { alert('Escribe el cliente.'); return; }
+        var monto = Number(g('cg-monto')) || 0;
+        if (monto > 0 && !g('cg-fprom')) { alert('Indica para cuándo prometió pagar.'); return; }
+        var fila = { empresa: g('cg-emp'), cliente_nombre: g('cg-cli'), cliente_clave: g('cg-cve') || null, tipo: monto > 0 ? 'Promesa de pago' : g('cg-tipo'), resultado: g('cg-res'), contacto: g('cg-con') || null,
+          monto_prometido: monto || null, fecha_promesa: g('cg-fprom') || null, estado_promesa: monto > 0 ? 'Pendiente' : null, documentos: g('cg-docs') || null, nota: g('cg-nota') || null, proximo_contacto: g('cg-prox') || null, usuario_email: u.correo, usuario_nombre: u.nombre };
+        var b = this; b.disabled = true;
+        M.sb().then(function (c) { return c.from('cob_gestiones').insert(fila); }).then(function (r) { if (r.error) throw r.error; ov.remove(); return cargarGest(); })
+          .then(function () { if (alGuardar) alGuardar(); }).catch(function (e) { b.disabled = false; alert('No se guardó: ' + (e.message || e)); });
+      };
+    }
+    function pintarGest(el, ctx) {
+      if (G.err) { el.innerHTML = M.errorHTML(G.err); return; }
+      var L = G.lista || [], hoy = M.hoy(), q = M.norm(G.q);
+      // el último registro de cada cliente decide su próximo contacto
+      var ultimo = {}; L.forEach(function (x) { var k = M.norm(x.cliente_nombre); if (!ultimo[k]) ultimo[k] = x; });
+      var agenda = Object.keys(ultimo).map(function (k) { return ultimo[k]; }).filter(function (x) { return x.proximo_contacto && x.proximo_contacto <= hoy; });
+      var proms = L.filter(function (x) { return x.monto_prometido > 0; });
+      var pend = proms.filter(function (x) { return x.estado_promesa === 'Pendiente'; }), venc = pend.filter(promVencida);
+      var mes = hoy.slice(0, 7), cumpl = proms.filter(function (x) { return x.estado_promesa === 'Cumplida' && String(x.fecha_promesa || '').slice(0, 7) === mes; });
+      var cerradas = proms.filter(function (x) { return x.estado_promesa === 'Cumplida' || x.estado_promesa === 'Incumplida'; });
+      var efect = cerradas.length ? Math.round(cerradas.filter(function (x) { return x.estado_promesa === 'Cumplida'; }).length / cerradas.length * 100) : null;
+      ctx.contador('cob-gest', agenda.length + venc.length);
+      var base = G.tab === 'hoy' ? agenda : G.tab === 'prom' ? pend.sort(function (a, b) { return (a.fecha_promesa || '').localeCompare(b.fecha_promesa || ''); }) : G.tab === 'venc' ? venc : L;
+      if (G.cli) base = L.filter(function (x) { return M.norm(x.cliente_nombre) === M.norm(G.cli); });
+      var l = base.filter(function (x) { return !q || M.norm([x.cliente_nombre, x.nota, x.contacto, x.documentos, x.usuario_nombre].join(' ')).indexOf(q) >= 0; });
+      var tabs = [['hoy', 'Por contactar hoy', agenda.length], ['prom', 'Promesas abiertas', pend.length], ['venc', 'Promesas incumplidas', venc.length], ['todo', 'Toda la bitácora', L.length]];
+      el.innerHTML =
+        '<div class="tcm-hd"><div><h3>Gestión de cobranza</h3><p>Bitácora por cliente: llamadas, mensajes, visitas, promesas de pago y atenciones. Si el cliente promete pagar, registra el monto y la fecha y aquí se da seguimiento hasta que se cumpla.</p></div>' +
+        '<div class="tcm-acc"><button type="button" class="tcm-b" data-csv>' + svg(IC.bajar) + 'Exportar</button><button type="button" class="tcm-b pri" data-nueva>' + svg(IC.mas) + 'Registrar gestión</button></div></div>' +
+        '<div class="tcm-kpis"><button type="button" class="tcm-kpi" data-tab="hoy"><small>Por contactar hoy</small><b>' + agenda.length + '</b><span>Clientes con contacto programado</span></button><button type="button" class="tcm-kpi" data-tab="prom"><small>Prometido por cobrar</small><b>' + M.money(pend.reduce(function (t, x) { return t + Number(x.monto_prometido || 0); }, 0)) + '</b><span>' + pend.length + ' promesas abiertas</span></button><button type="button" class="tcm-kpi" data-tab="venc"><small>Promesas vencidas</small><b style="color:#DC2626">' + venc.length + '</b><span>' + M.money(venc.reduce(function (t, x) { return t + Number(x.monto_prometido || 0); }, 0)) + '</span></button><div class="tcm-kpi"><small>Cumplidas este mes</small><b>' + M.money(cumpl.reduce(function (t, x) { return t + Number(x.monto_prometido || 0); }, 0)) + '</b><span>' + (efect == null ? 'Sin historial' : efect + '% de promesas se cumplen') + '</span></div></div>' +
+        '<div class="tcm-tabs">' + tabs.map(function (t) { return '<button type="button" class="tcm-tab' + (!G.cli && G.tab === t[0] ? ' on' : '') + '" data-tab="' + t[0] + '">' + t[1] + '<em>' + t[2] + '</em></button>'; }).join('') + (G.cli ? '<button type="button" class="tcm-tab on" data-tab="' + G.tab + '">Historial: ' + esc(G.cli) + ' ✕</button>' : '') + '</div>' +
+        '<div class="tcm-bar"><input class="tcm-in" style="min-width:260px" placeholder="Buscar cliente, nota, contacto…" value="' + esc(G.q) + '" data-q></div>' +
+        (l.length ? '<div class="tcm-tw"><table class="tcm-tb"><thead><tr><th>Fecha</th><th>Cliente</th><th>Gestión</th><th>Promesa</th><th>Próximo contacto</th><th>Registró</th><th></th></tr></thead><tbody>' + l.map(function (x) {
+          var pv = promVencida(x);
+          return '<tr><td>' + M.fechaHora(x.creado_en) + '</td><td><a href="javascript:void(0)" data-cli="' + esc(x.cliente_nombre) + '" style="font-weight:700;color:#1D2E73">' + esc(x.cliente_nombre) + '</a><small>' + esc(x.empresa || '') + '</small></td>' +
+            '<td><b>' + esc(x.tipo) + '</b> · ' + esc(x.resultado || '') + (x.contacto ? '<small>Con ' + esc(x.contacto) + '</small>' : '') + (x.nota ? '<small style="color:#475569;max-width:360px;white-space:normal">' + esc(x.nota) + '</small>' : '') + '</td>' +
+            '<td>' + (x.monto_prometido ? '<b>' + M.money(x.monto_prometido) + '</b><small>para el ' + M.fecha(x.fecha_promesa) + '</small>' + M.badge(pv ? 'Vencida' : x.estado_promesa, x.estado_promesa === 'Cumplida' ? 'ok' : x.estado_promesa === 'Incumplida' || pv ? 'bad' : 'warn') : '—') + '</td>' +
+            '<td>' + (x.proximo_contacto ? M.fecha(x.proximo_contacto) : '—') + '</td><td>' + esc(x.usuario_nombre || '') + '</td>' +
+            '<td class="tcm-ac">' + (x.estado_promesa === 'Pendiente' ? '<button type="button" class="tcm-ib" title="Ya pagó: marcar cumplida" data-cum="' + x.id + '">' + svg(IC.ok, 15) + '</button><button type="button" class="tcm-ib" title="No pagó: marcar incumplida" data-inc="' + x.id + '">' + svg(IC.no, 15) + '</button>' : '') + '<button type="button" class="tcm-ib" title="Nueva gestión con este cliente" data-otra="' + x.id + '">' + svg(IC.mas, 15) + '</button></td></tr>';
+        }).join('') + '</tbody></table></div>' : M.vacio(G.tab === 'hoy' ? 'Nadie por contactar hoy' : 'Sin registros', 'Registra cada llamada, mensaje o promesa para tener el historial completo del cliente.'));
+      var re = function () { pintarGest(el, ctx); };
+      el.querySelectorAll('[data-tab]').forEach(function (b) { b.onclick = function () { G.tab = b.getAttribute('data-tab'); G.cli = ''; re(); }; });
+      el.querySelectorAll('[data-cli]').forEach(function (b) { b.onclick = function () { G.cli = b.getAttribute('data-cli'); re(); }; });
+      var qi = el.querySelector('[data-q]'); qi.oninput = function () { G.q = qi.value; clearTimeout(qi._t); qi._t = setTimeout(function () { re(); var n = el.querySelector('[data-q]'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 250); };
+      el.querySelector('[data-nueva]').onclick = function () { nuevaGestion({}, re); };
+      el.querySelectorAll('[data-otra]').forEach(function (b) { b.onclick = function () { var x = L.find(function (z) { return String(z.id) === b.getAttribute('data-otra'); }); nuevaGestion(x, re); }; });
+      var marcar = function (id, est) {
+        var nota = est === 'Incumplida' ? prompt('¿Qué pasó? (se agrega a la nota)') : '';
+        if (est === 'Incumplida' && nota === null) return;
+        var x = L.find(function (z) { return String(z.id) === String(id); });
+        M.sb().then(function (c) { return c.from('cob_gestiones').update({ estado_promesa: est, promesa_cerrada_en: new Date().toISOString(), promesa_cerrada_por: M.usuario().correo, nota: [x.nota, nota ? 'Incumplida: ' + nota : ''].filter(Boolean).join('\n') }).eq('id', id); })
+          .then(function (r) { if (r.error) throw r.error; return cargarGest(); }).then(re).catch(function (e) { alert('No se guardó: ' + (e.message || e)); });
+      };
+      el.querySelectorAll('[data-cum]').forEach(function (b) { b.onclick = function () { marcar(b.getAttribute('data-cum'), 'Cumplida'); }; });
+      el.querySelectorAll('[data-inc]').forEach(function (b) { b.onclick = function () { marcar(b.getAttribute('data-inc'), 'Incumplida'); }; });
+      el.querySelector('[data-csv]').onclick = function () {
+        M.csv('gestion_cobranza', [['Fecha', 'Empresa', 'Cliente', 'Clave', 'Tipo', 'Resultado', 'Contacto', 'Monto prometido', 'Fecha promesa', 'Estado promesa', 'Facturas', 'Nota', 'Próximo contacto', 'Registró']].concat(l.map(function (x) { return [(x.creado_en || '').slice(0, 16), x.empresa, x.cliente_nombre, x.cliente_clave, x.tipo, x.resultado, x.contacto, x.monto_prometido, x.fecha_promesa, x.estado_promesa, x.documentos, x.nota, x.proximo_contacto, x.usuario_nombre]; })));
+      };
+    }
+
+    /* ───────── 3. COMISIONES (en espera del archivo de Cristi) ───────── */
+    var CM = { lista: null, err: null };
+    function cargarCom() {
+      return M.sb().then(function (c) { return c.from('cob_comisiones_base').select('*').order('creado_en', { ascending: false }); })
+        .then(function (r) { if (r.error) throw r.error; CM.lista = r.data || []; CM.err = null; }).catch(function (e) { CM.err = e; CM.lista = []; });
+    }
+    function pintarCom(el, ctx) {
+      if (CM.err) { el.innerHTML = M.errorHTML(CM.err); return; }
+      var L = CM.lista || [];
+      el.innerHTML = '<div class="tcm-hd"><div><h3>Comisiones de cobranza</h3><p>El cálculo se arma con el archivo base que usa Cristi hoy. En cuanto esté aquí, Sistemas define las reglas y este apartado calculará y llevará el control de cada comisión (Paloma autoriza → Pagos, igual que las demás comisiones).</p></div>' +
+        '<div class="tcm-acc"><button type="button" class="tcm-b" data-roles>' + svg(IC.user) + 'Responsable</button><button type="button" class="tcm-b" data-rec>Recordar a ' + esc(M.nombresRol('comisiones_base')) + '</button></div></div>' +
+        (L.length ? '' : '<div class="tcm-note"><b>Pendiente:</b> falta recibir el archivo base de comisiones de Cristi. Súbelo aquí (Excel tal como lo usa hoy) con una nota de cómo se calcula.</div>') +
+        '<div class="tcm-grid" style="align-items:end"><label class="tcm-lb">Archivo base (Excel)<input type="file" id="cm-arch" class="tcm-in" style="padding:5px" accept=".xlsx,.xls,.csv,.pdf"></label><label class="tcm-lb">¿Cómo se calcula? (en palabras)<input class="tcm-in" id="cm-nota" placeholder="Ej. 2% sobre lo cobrado a 60 días, por vendedor"></label><div style="margin-bottom:8px"><button type="button" class="tcm-b pri" data-sub>' + svg(IC.subir) + 'Subir archivo</button></div></div>' +
+        (L.length ? '<div class="tcm-tw"><table class="tcm-tb"><thead><tr><th>Fecha</th><th>Archivo</th><th>Nota</th><th>Subió</th></tr></thead><tbody>' + L.map(function (x) { return '<tr><td>' + M.fechaHora(x.creado_en) + '</td><td>' + M.adjuntosHTML([x.archivo]) + '</td><td>' + esc(x.nota || '') + '</td><td>' + esc(x.subido_nombre || x.subido_por || '') + '</td></tr>'; }).join('') + '</tbody></table></div>' : '');
+      el.querySelector('[data-roles]').onclick = function () { M.editarRoles([['comisiones_base', 'Quién entrega el archivo base de comisiones (Cristi)']], function () { pintarCom(el, ctx); }); };
+      el.querySelector('[data-rec]').onclick = function () { M.notificarRol('comisiones_base', 'Recordatorio: falta subir el archivo base de comisiones de cobranza en Cobranza → Comisiones.', { tipo: 'recordatorio_comisiones', modulo: 'Cobranza' }).then(function (n) { alert(n ? 'Recordatorio enviado.' : 'Primero define al responsable con el botón “Responsable”.'); }); };
+      el.querySelector('[data-sub]').onclick = function () {
+        var f = el.querySelector('#cm-arch').files[0]; if (!f) { alert('Elige el archivo.'); return; }
+        var b = this; b.disabled = true; var u = M.usuario();
+        M.subir(f, 'comisiones').then(function (a) { return M.sb().then(function (c) { return c.from('cob_comisiones_base').insert({ archivo: a, nota: el.querySelector('#cm-nota').value.trim() || null, subido_por: u.correo, subido_nombre: u.nombre }); }); })
+          .then(function (r) { if (r.error) throw r.error; if (window.tcNotificar) M.notificarRol('admin_finanzas', 'Ya está el archivo base de comisiones de cobranza.', { modulo: 'Cobranza' }); return cargarCom(); })
+          .then(function () { pintarCom(el, ctx); }).catch(function (e) { b.disabled = false; alert('No se subió: ' + (e.message || e)); });
+      };
+    }
+
+    window.tcRegistrarModulo({ id: 'cob-cartera', titulo: 'Cartera Aspel', orden: 10, icono: 'M3 3v18h18M7 14l4-4 4 4 5-5', ayuda: 'Cuentas por cobrar y vencidas de Aspel por empresa', areas: ['Cobranza', 'Contraloría', 'Ingresos'],
+      abrir: function (el, ctx) { el.innerHTML = M.skeleton(5); cargarCartera().then(function () { pintarCartera(el, ctx); }); } });
+    window.tcRegistrarModulo({ id: 'cob-gest', titulo: 'Gestión de cobranza', orden: 11, icono: 'M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z', ayuda: 'Llamadas, promesas de pago y atenciones por cliente', areas: ['Cobranza'],
+      abrir: function (el, ctx) { el.innerHTML = M.skeleton(5); cargarGest().then(function () { pintarGest(el, ctx); }); },
+      contar: function () { return cargarGest().then(function () { var hoy = M.hoy(), u = {}; (G.lista || []).forEach(function (x) { var k = M.norm(x.cliente_nombre); if (!u[k]) u[k] = x; }); return Object.keys(u).filter(function (k) { return u[k].proximo_contacto && u[k].proximo_contacto <= hoy; }).length + (G.lista || []).filter(promVencida).length; }); } });
+    window.tcRegistrarModulo({ id: 'cob-com', titulo: 'Comisiones', orden: 12, icono: 'M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6', ayuda: 'Archivo base y cálculo de comisiones de cobranza', areas: ['Cobranza'],
+      abrir: function (el, ctx) { el.innerHTML = M.skeleton(3); cargarCom().then(function () { pintarCom(el, ctx); }); },
+      contar: function () { return cargarCom().then(function () { return (CM.lista || []).length ? 0 : 1; }); } });
+  }
+  iniciar();
+})();
