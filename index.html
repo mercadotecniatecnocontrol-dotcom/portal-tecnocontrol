@@ -5572,10 +5572,8 @@ cargarModuloMarketing();
             // ── Departamento Normativa (dic-2026): guía NOM-005 / PROFECO de dispensarios (dispensarios-nom.html) ──
             const normativaBox = document.getElementById('vista-normativa-area');
             if(normativaBox){
-                if(area === 'Normativa'){
-                    normativaBox.style.display = 'block';
-                    if(!normativaBox.firstChild) normativaBox.innerHTML = '<iframe src="dispensarios-nom.html" title="Normativa de dispensarios" loading="lazy" style="width:100%;height:calc(100vh - 140px);min-height:600px;border:1px solid #e2e8f0;border-radius:12px;background:#fff;"></iframe>';
-                } else { normativaBox.style.display = 'none'; }
+                // (17-dic-2026) La guía y los documentos de consulta ahora son pestañas de normativa-docs.js (vista-modulos-extra).
+                normativaBox.style.display = 'none';
             }
             // ── Módulos nuevos por departamento (17-dic-2026): cancelaciones, líneas, cartera, egresos, importaciones ──
             if(window.tcModulosArea){ try{ window.tcModulosArea(area, 'vista-modulos-extra'); }catch(e){ console.error('[modulos-area]', e); } }
@@ -6332,6 +6330,7 @@ window.irAlmacen = function(btn){
 <script src="contraloria.js?v=1"></script>
 <!-- 17-dic-2026: módulos nuevos por departamento (cancelaciones, líneas, cartera, egresos, importaciones). Ver modulos-area.js y finanzas_dic2026.sql -->
 <script src="modulos-area.js?v=2"></script>
+<script src="normativa-docs.js?v=1"></script>
 <script src="fact-solicitudes.js?v=1"></script>
 <script src="lineas-telefonicas.js?v=1"></script>
 <script src="cobranza-cartera.js?v=3"></script>
