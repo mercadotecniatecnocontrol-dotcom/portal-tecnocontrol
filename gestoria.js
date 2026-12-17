@@ -25,6 +25,154 @@
     const SASISOPA_RUTA_MACHOTES = 'sasisopa-machotes/sasisopa-machotes/';
     const SASISOPA_COLECCION = 'sasisopa_clientes';
 
+    // ── SASISOPA Autoconsumo (17-dic-2026, petición de Karen/Gestoría) ──
+    // Es el mismo machote de Estaciones de Servicio; al final de la
+    // personalización se cambian las menciones de "estación de servicio",
+    // "expendio/venta al público" y "gasolinera" por su equivalente de
+    // autoconsumo. Los nombres oficiales de normas y DACG (NOM-005-ASEA-2016,
+    // "Expendio al Público de Petrolíferos", etc.) NO se tocan.
+    const SASISOPA_TIPOS_INSTALACION = [
+        { clave: 'ESTACION_SERVICIO', etiqueta: 'Estación de servicio (venta al público)' },
+        { clave: 'AUTOCONSUMO', etiqueta: 'Estación de autoconsumo' },
+    ];
+    const AUTOCONSUMO_PROTEGIDOS = [
+        /Estaciones de Servicio para almacenamiento y expendio de di[eé]sel y gasolinas/,
+        /(?:Distribuci[oó]n y )?Expendio al P[uú]blico de (?:Gas Natural|Gas Licuado|Petr[oó]leo|Petrol[ií]feros)/,
+        /DACG SASISOPA Expendio al P[uú]blico/,
+        /Permiso de Expendio de Petrol[ií]feros/,
+    ];
+    const AUTOCONSUMO_REGLAS = [
+        [/Estaci[oó]n de Servicios? \(ES\)/, () => 'Estación de Autoconsumo (EA)'],
+        [/estaciones de servicios?/, m => /Servicio/.test(m) ? 'Estaciones de Autoconsumo' : 'estaciones de autoconsumo'],
+        [/estaci[oó]n de servicios?/, m => /Servicio/.test(m) ? 'Estación de Autoconsumo' : 'estación de autoconsumo'],
+        [/actividades de expendio al p[uú]blico(?! de (?:gas|petr|hidro))/, () => 'actividades de suministro de combustibles para autoconsumo'],
+        [/expendio al p[uú]blico de combustibles/, () => 'suministro de combustibles'],
+        [/expendio de combustibles/, () => 'suministro de combustibles'],
+        [/actividad de expendio de petrol[ií]feros/, () => 'actividad de almacenamiento y suministro de petrolíferos para autoconsumo'],
+        [/expendio, despacho de gasolinas y di[eé]sel/, () => 'suministro de gasolinas y diésel para autoconsumo'],
+        [/expendio petrol[ií]fero(?!s)/, () => 'suministro de petrolíferos para autoconsumo'],
+        [/venta al p[uú]blico/, () => 'suministro para autoconsumo'],
+        [/despacho al p[uú]blico/, () => 'despacho'],
+        [/gasolineras/, () => 'estaciones de autoconsumo'],
+        [/gasolinera/, () => 'estación de autoconsumo'],
+    ];
+    // En estos documentos "cliente" es quien llega a cargar combustible;
+    // en autoconsumo son los operadores de las unidades de la empresa.
+    const AUTOCONSUMO_REGLAS_CLIENTE = [
+        [/clientela/, () => 'operadores'],
+        [/clientes/, () => 'operadores'],
+        [/cliente/, () => 'operador'],
+    ];
+    const RE_ARCHIVOS_CLIENTE_A_OPERADOR = /^(P-10\.7|P-10\.9|P-13|M-01|F-06-07)/i;
+
+    function nombreSalidaSASISOPA(nombreArchivo, datos) {
+        return esAutoconsumoSASISOPA(datos) ? nombreArchivo.replace(/Estaciones_de_Servicios?/i, 'Estaciones_de_Autoconsumo') : nombreArchivo;
+    }
+
+    function esAutoconsumoSASISOPA(datos) {
+        return _seccionActual === 'sasisopa' && datos && datos.TIPO_INSTALACION === 'AUTOCONSUMO';
+    }
+
+    function conMayusculasDe(original, nuevo) {
+        if (original === original.toUpperCase() && /[A-ZÁÉÍÓÚ]{3}/.test(original)) return nuevo.toUpperCase();
+        if (/^[A-ZÁÉÍÓÚÑ]/.test(original)) return nuevo.charAt(0).toUpperCase() + nuevo.slice(1);
+        return nuevo;
+    }
+
+    function construirRegexAutoconsumo(nombreArchivo) {
+        const reglas = AUTOCONSUMO_REGLAS.concat(RE_ARCHIVOS_CLIENTE_A_OPERADOR.test(nombreArchivo || '') ? AUTOCONSUMO_REGLAS_CLIENTE : []);
+        // Un espacio del patrón acepta cualquier espacio (Word usa mucho el
+        // espacio de no separación \u00a0 dentro de los machotes).
+        const src = r => '(' + r.source.replace(/ /g, '[\\s\\u00a0]+') + ')';
+        const fuentes = AUTOCONSUMO_PROTEGIDOS.map(src).concat(reglas.map(([r]) => src(r)));
+        return { re: new RegExp(fuentes.join('|'), 'gi'), reglas, nProtegidos: AUTOCONSUMO_PROTEGIDOS.length };
+    }
+
+    // Reemplaza dentro de un grupo de nodos de texto (los <w:t> de un
+    // párrafo o los <t> de una celda), aunque la frase esté partida en
+    // varios runs: el texto nuevo queda en el primer nodo y se recorta de
+    // los demás, conservando el formato de cada run.
+    function reemplazarEnNodosAutoconsumo(nodos, cfg) {
+        if (!nodos.length) return 0;
+        const textos = nodos.map(n => n.textContent);
+        const completo = textos.join('');
+        if (!completo.trim()) return 0;
+        const cambios = [];
+        cfg.re.lastIndex = 0;
+        let m;
+        while ((m = cfg.re.exec(completo)) !== null) {
+            const idxGrupo = m.slice(1).findIndex(g => g !== undefined);
+            if (idxGrupo < cfg.nProtegidos) continue;
+            const [, fn] = cfg.reglas[idxGrupo - cfg.nProtegidos];
+            const nuevo = conMayusculasDe(m[0], fn(m[0]));
+            if (nuevo !== m[0]) cambios.push({ ini: m.index, fin: m.index + m[0].length, nuevo });
+        }
+        if (!cambios.length) return 0;
+        const inicios = [];
+        let acc = 0;
+        textos.forEach(t => { inicios.push(acc); acc += t.length; });
+        for (const c of cambios.reverse()) {
+            let primero = true;
+            for (let k = 0; k < nodos.length; k++) {
+                const a = inicios[k], b = a + textos[k].length;
+                if (b <= c.ini || a >= c.fin || a === b) continue;
+                const desde = Math.max(c.ini, a) - a, hasta = Math.min(c.fin, b) - a;
+                textos[k] = textos[k].slice(0, desde) + (primero ? c.nuevo : '') + textos[k].slice(hasta);
+                primero = false;
+            }
+            // recalcular inicios para los siguientes cambios (que están antes)
+            acc = 0;
+            textos.forEach((t, k) => { inicios[k] = acc; acc += t.length; });
+        }
+        nodos.forEach((n, k) => {
+            if (n.textContent === textos[k]) return;
+            n.textContent = textos[k];
+            if (n.setAttributeNS) n.setAttributeNS('http://www.w3.org/XML/1998/namespace', 'xml:space', 'preserve');
+        });
+        return cambios.length;
+    }
+
+    function nodosTextoDirectos(contenedor, nombreContenedor, nombreTexto) {
+        return Array.from(contenedor.getElementsByTagName(nombreTexto)).filter(t => {
+            let p = t.parentNode;
+            while (p && p.nodeName !== nombreContenedor) p = p.parentNode;
+            return p === contenedor;
+        });
+    }
+
+    async function adaptarArchivoAutoconsumo(blob, nombreArchivo, stats) {
+        const zip = await JSZip.loadAsync(blob);
+        const parser = new DOMParser();
+        const serializer = new XMLSerializer();
+        const cfg = construirRegexAutoconsumo(nombreArchivo);
+        const esXlsx = /\.xlsx$/i.test(nombreArchivo);
+        const rutas = Object.keys(zip.files).filter(p => esXlsx
+            ? /^xl\/(sharedStrings|worksheets\/sheet\d+)\.xml$/i.test(p)
+            : /^word\/(document|header\d*|footer\d*)\.xml$/i.test(p));
+        for (const ruta of rutas) {
+            const xmlDoc = parser.parseFromString(await zip.file(ruta).async('string'), 'application/xml');
+            let n = 0;
+            if (esXlsx) {
+                for (const tag of ['si', 'is']) {
+                    for (const cont of Array.from(xmlDoc.getElementsByTagName(tag))) {
+                        n += reemplazarEnNodosAutoconsumo(nodosTextoDirectos(cont, tag, 't'), cfg);
+                    }
+                }
+            } else {
+                for (const p of Array.from(xmlDoc.getElementsByTagName('w:p'))) {
+                    n += reemplazarEnNodosAutoconsumo(nodosTextoDirectos(p, 'w:p', 'w:t'), cfg);
+                }
+            }
+            if (n) {
+                stats.reemplazos += n;
+                stats.autoconsumo = (stats.autoconsumo || 0) + n;
+                zip.file(ruta, serializer.serializeToString(xmlDoc), { createFolders: false });
+            }
+        }
+        return await zip.generateAsync({ type: 'blob' });
+    }
+
+
     let _fsFns = null;
     let _clienteActualId = null;
     let _clientesCache = [];
@@ -168,6 +316,7 @@
     ];
 
     const SASISOPA_SECCIONES_FORM = [
+        { titulo: "Tipo de instalación", icono: ICONO.edificio, tipo: "selector_tipo_instalacion", clave: "TIPO_INSTALACION", opciones: SASISOPA_TIPOS_INSTALACION },
         { titulo: "Identidad del cliente", icono: ICONO.edificio, campos: [
             ["RAZON_SOCIAL", "Razón Social completa", "Superservicio Cuatro Caminos S.A. de C.V."],
             ["RFC", "RFC de la empresa", "SCC940928636"],
@@ -5582,6 +5731,22 @@
     }
 
     function renderSeccionForm(sec, cliente) {
+        if (sec.tipo === 'selector_tipo_instalacion') {
+            const valorActual = cliente[sec.clave] || 'ESTACION_SERVICIO';
+            return `
+            <div class="gs-card">
+                <div class="gs-card-header"><span class="gs-card-icon">${sec.icono}</span><span class="gs-card-title">${sec.titulo}</span></div>
+                <div class="gs-card-body">
+                    <div class="gs-subtitle" style="margin-bottom:10px;">Si eliges <b>Estación de autoconsumo</b>, los documentos salen con el mismo machote, pero donde dice "estación de servicio", "expendio o venta al público" o "gasolinera" dirá "estación de autoconsumo". Los nombres oficiales de las normas no cambian.</div>
+                    <div class="gs-field">
+                        <label>Tipo</label>
+                        <select data-clave="${sec.clave}" style="padding:10px 13px;border:1px solid rgba(59,130,246,0.16);border-radius:10px;font-size:13.5px;font-family:'DM Sans',sans-serif;color:var(--text);background:#fbfcfe;">
+                            ${sec.opciones.map(op => `<option value="${op.clave}" ${valorActual === op.clave ? 'selected' : ''}>${op.etiqueta}</option>`).join('')}
+                        </select>
+                    </div>
+                </div>
+            </div>`;
+        }
         if (sec.tipo === 'selector_rol_documento') {
             const valorActual = cliente[sec.clave] || '';
             return `
@@ -6413,16 +6578,18 @@
                 const buffer = await (await fetch(sis.rutaMachotes + nombreArchivo)).arrayBuffer();
                 if (nombreArchivo.toLowerCase().endsWith('.docx')) {
                     const zipDoc = await JSZip.loadAsync(buffer);
-                    const blobSalida = await procesarDocx(buffer, nombreArchivo, datos, stats, zipDoc);
-                    zipSalida.file(nombreArchivo, blobSalida);
+                    let blobSalida = await procesarDocx(buffer, nombreArchivo, datos, stats, zipDoc);
+                    if (esAutoconsumoSASISOPA(datos)) blobSalida = await adaptarArchivoAutoconsumo(blobSalida, nombreArchivo, stats);
+                    zipSalida.file(nombreSalidaSASISOPA(nombreArchivo, datos), blobSalida);
                 } else if (nombreArchivo.toLowerCase().endsWith('.xlsx') && _seccionActual === 'sgm') {
                     const ctxImg = { contador: 0 };
                     const blobSalida = await procesarXlsxSGM(buffer, datos, stats, ctxImg);
                     zipSalida.file(nombreArchivo, blobSalida);
                 } else if (nombreArchivo.toLowerCase().endsWith('.xlsx')) {
                     const ctxImg = { contador: 0 };
-                    const blobSalida = await procesarXlsxSASISOPA(buffer, datos, stats, ctxImg, nombreArchivo);
-                    zipSalida.file(nombreArchivo, blobSalida);
+                    let blobSalida = await procesarXlsxSASISOPA(buffer, datos, stats, ctxImg, nombreArchivo);
+                    if (esAutoconsumoSASISOPA(datos)) blobSalida = await adaptarArchivoAutoconsumo(blobSalida, nombreArchivo, stats);
+                    zipSalida.file(nombreSalidaSASISOPA(nombreArchivo, datos), blobSalida);
                 } else {
                     zipSalida.file(nombreArchivo, buffer);
                 }
@@ -6441,6 +6608,14 @@
             `Logotipos pendientes (no se cargó imagen): ${stats.logosPendientes}`,
             `Placeholders operativos omitidos (NOMBRE/AÑO): ${stats.placeholdersOmitidos}`,
             `Pendientes de revisión manual: ${stats.pendientes.length}`,
+            ...(esAutoconsumoSASISOPA(datos) ? [
+                `Tipo de instalación: AUTOCONSUMO (${stats.autoconsumo || 0} menciones adaptadas)`,
+                'Se dejaron tal cual los nombres oficiales de normas y DACG',
+                '(NOM-005-ASEA-2016, "Expendio al Público de Petrolíferos", etc.).',
+                'Revisar a mano: F-06-02 Perfil de Puestos (Facturista, ventas',
+                'y cobranza), forma de pago en P-10.7 y "Permiso de Expendio"',
+                'en F-06-07, por si no aplican a la estación de autoconsumo.',
+            ] : []),
             '',
             ...(errores.length ? ['ARCHIVOS CON ERROR:', ...errores.map(e => '  - ' + e), ''] : []),
             ...(stats.pendientes.length ? ['PENDIENTES:', ...stats.pendientes.map(p => '  - "' + p + '"'), ''] : []),
@@ -6480,7 +6655,7 @@
         const url = URL.createObjectURL(blobFinal);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `${sis.nombre}_${(datos[sis.campoNombre] || 'cliente').replace(/[^a-z0-9]+/gi, '_')}.zip`;
+        a.download = `${sis.nombre}${esAutoconsumoSASISOPA(datos) ? '_Autoconsumo' : ''}_${(datos[sis.campoNombre] || 'cliente').replace(/[^a-z0-9]+/gi, '_')}.zip`;
         document.body.appendChild(a); a.click(); a.remove();
         URL.revokeObjectURL(url);
 
