@@ -271,6 +271,14 @@
     });
   };
 
+  /* Abrir una pestaña concreta del área actual (o de otra área) */
+  window.tcModAbrir = function (id, area) {
+    var a = area || window.__tcModAreaActual;
+    if (area && area !== window.__tcModAreaActual && typeof window.verArea === 'function') { ACT[area] = id; window.verArea(area); return; }
+    ACT[a] = id; window.tcModulosArea(a, window.__tcModCont || 'vista-modulos-extra');
+    var b = document.getElementById(window.__tcModCont || 'vista-modulos-extra'); if (b) b.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   window.tcMod = {
     esc: esc, money: money, fecha: fecha, fechaHora: fechaHora, hoy: hoy, diasEntre: diasEntre, norm: norm, num: num, fechaDe: fechaDe,
     svg: svg, IC: IC, sb: sb, usuario: usuario, esAdmin: esAdmin, roles: roles, tieneRol: tieneRol, nombresRol: nombresRol,
