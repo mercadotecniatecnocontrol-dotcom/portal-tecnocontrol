@@ -188,12 +188,12 @@
       };
     }
 
-    window.tcRegistrarModulo({ id: 'cob-cartera', titulo: 'Cartera Aspel', orden: 10, icono: 'M3 3v18h18M7 14l4-4 4 4 5-5', ayuda: 'Cuentas por cobrar y vencidas de Aspel por empresa', areas: ['Cobranza', 'Contraloría', 'Ingresos'],
+    window.tcRegistrarModulo({ id: 'cob-cartera', titulo: 'Cartera Aspel', orden: 10, icono: 'M3 3v18h18M7 14l4-4 4 4 5-5', ayuda: 'Cuentas por cobrar y vencidas de Aspel por empresa', areas: ['Cobranza', 'Contraloría', 'Ingresos', 'Administración'],
       abrir: function (el, ctx) { el.innerHTML = M.skeleton(5); cargarCartera().then(function () { pintarCartera(el, ctx); }); } });
-    window.tcRegistrarModulo({ id: 'cob-gest', titulo: 'Gestión de cobranza', orden: 11, icono: 'M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z', ayuda: 'Llamadas, promesas de pago y atenciones por cliente', areas: ['Cobranza'],
+    window.tcRegistrarModulo({ id: 'cob-gest', titulo: 'Gestión de cobranza', orden: 11, icono: 'M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z', ayuda: 'Llamadas, promesas de pago y atenciones por cliente', areas: ['Cobranza', 'Administración'],
       abrir: function (el, ctx) { el.innerHTML = M.skeleton(5); cargarGest().then(function () { pintarGest(el, ctx); }); },
       contar: function () { return cargarGest().then(function () { var hoy = M.hoy(), u = {}; (G.lista || []).forEach(function (x) { var k = M.norm(x.cliente_nombre); if (!u[k]) u[k] = x; }); return Object.keys(u).filter(function (k) { return u[k].proximo_contacto && u[k].proximo_contacto <= hoy; }).length + (G.lista || []).filter(promVencida).length; }); } });
-    window.tcRegistrarModulo({ id: 'cob-com', titulo: 'Comisiones', orden: 12, icono: 'M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6', ayuda: 'Archivo base y cálculo de comisiones de cobranza', areas: ['Cobranza'],
+    window.tcRegistrarModulo({ id: 'cob-com', titulo: 'Comisiones', orden: 12, icono: 'M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6', ayuda: 'Archivo base y cálculo de comisiones de cobranza', areas: ['Cobranza', 'Administración'],
       abrir: function (el, ctx) { el.innerHTML = M.skeleton(3); cargarCom().then(function () { pintarCom(el, ctx); }); },
       contar: function () { return cargarCom().then(function () { return (CM.lista || []).length ? 0 : 1; }); } });
   }
