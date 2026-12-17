@@ -184,7 +184,7 @@
       };
     }
 
-    window.tcRegistrarModulo({ id: 'cp-imp', titulo: 'Importaciones', orden: 60, icono: 'M2 20h20M5 20V8l7-5 7 5v12M9 20v-6h6v6', ayuda: 'Expediente de importación con pedimento, impuestos y todas las facturas', areas: ['Compras', 'Egresos', 'Contabilidad'],
+    window.tcRegistrarModulo({ id: 'cp-imp', titulo: 'Importaciones', orden: 60, icono: 'M2 20h20M5 20V8l7-5 7 5v12M9 20v-6h6v6', ayuda: 'Expediente de importación con pedimento, impuestos y todas las facturas', areas: ['Compras', 'Egresos', 'Contabilidad', 'Administración'],
       abrir: function (el, ctx) { el.innerHTML = M.skeleton(5); cargar().then(function () { pintar(el, ctx); }); } });
   }
   iniciar();
