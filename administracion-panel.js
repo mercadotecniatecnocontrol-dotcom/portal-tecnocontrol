@@ -25,7 +25,11 @@
       return M.sb().then(function (c) { return c.from(tabla).select(cols || '*').limit(5000); })
         .then(function (r) { if (r.error) throw r.error; return r.data || []; });
     }
-    function seguro(p) { return p.then(function (d) { return { ok: true, d: d }; }, function (e) { return { ok: false, e: e, d: [] }; }); }
+    // Cada fuente tiene 12 s máximo: si una no responde, el panel se pinta sin esa tarjeta.
+    function seguro(p) {
+      var t = new Promise(function (_, ko) { setTimeout(function () { ko(new Error('Tardó demasiado')); }, 12000); });
+      return Promise.race([p, t]).then(function (d) { return { ok: true, d: d }; }, function (e) { return { ok: false, e: e, d: [] }; });
+    }
 
     function cargar() {
       var fs = window.db ? (window.tcFSPuente ? window.tcFSPuente() : import('https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js'))
@@ -41,9 +45,9 @@
         seguro(q('egr_tarjeta_movs', 'id,estado,importe')),
         seguro(q('egr_cargas', 'id,tipo,periodo,resumen')),
         seguro(q('cp_importaciones', 'id,estado,documentos')),
-        seguro(M.sb().then(function (c) { return c.from('fl_docs').select('ref,datos').eq('col', 'flotilla_vehiculos').limit(2000); }).then(function (r) { if (r.error) throw r.error; return (r.data || []).map(function (x) { return x.datos || {}; }); })),
+        seguro(M.sb().then(function (c) { return c.from('fl_docs').select('placasEstado:datos->>placasEstado,status:datos->>status').eq('col', 'flotilla_vehiculos').limit(2000); }).then(function (r) { if (r.error) throw r.error; return r.data || []; })),
         seguro(fs),
-        M.roles(true)
+        M.roles(true).catch(function () { return {}; })
       ]);
     }
 
