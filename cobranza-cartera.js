@@ -49,7 +49,9 @@
           });
         }).catch(function () { return []; });
       }
-      return Promise.all([window.tcAspel.estadoCuenta(null, C.emp).catch(function () { return []; }), factsConSaldo().catch(function () { return []; }), archivo()])
+      // Estado de cuenta: solo clientes con saldo (sin filtro, Supabase corta en 1,000 renglones y se perdían clientes)
+      function edoCta() { return M.sb().then(function (c) { return c.from('v_aspel_estado_cuenta').select('*').eq('empresa', C.emp).gt('saldo_total', 0.5).limit(5000); }).then(function (r) { if (r.error) throw r.error; return r.data || []; }); }
+      return Promise.all([edoCta().catch(function () { return []; }), factsConSaldo().catch(function () { return []; }), archivo()])
         .then(function (r) { C.datos = r[0] || []; C.facts = r[1] || []; C.arch = r[2] || []; C.err = null; })
         .catch(function (e) { C.err = e; C.datos = []; C.facts = []; }).finally(function () { C.cargando = false; });
     }
