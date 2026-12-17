@@ -1863,7 +1863,7 @@ function pintarConta(){ const p=contConta(); if(!p) return; cssConta(); const q=
     setTimeout(()=>{ if(window.tcReembolsosAbrir) window.tcReembolsosAbrir(); },0);
   } else if(C.secc==='seguimiento'){ titulo='Seguimiento general'; sub='Las mismas vistas de Operaciones, para consulta: todos los viáticos por etapa (desde que se piden), quién debe comprobar y qué falta por empresa. Haz clic en cualquiera para ver su ficha.'; cuerpo=segHTML();
   } else if(C.secc==='bancos'){ titulo='Bancos · conciliación'; sub='Sube el estado de cuenta del banco (Excel, XML o CSV) y el portal lo cruza contra los depósitos registrados: qué movimientos sí tienen respaldo, cuáles salieron del banco sin registro en el portal y cuáles se registraron pero no aparecen en el banco.'; cuerpo=bancosHTML();
-  } else if(C.secc==='cruce'){ titulo='Cargos vs abonos'; sub='Sube el auxiliar de CONTPAQi y el portal empareja cada cargo con su abono por importe exacto. Revisa por cuenta lo conciliado, los cargos sin abono y los abonos sin cargo.'; cuerpo=cruceHTML('conta');
+  } else if(C.secc==='cruce'){ titulo='Cargos vs abonos'; sub='Sube el auxiliar de CONTPAQi para emparejar cargos con abonos, o compara dos archivos distintos (ej. estado de cuenta del banco contra Aspel SAE) para ver qué está en uno y no en el otro.'; cuerpo=cruceHTML('conta');
   } else { titulo='Aspel / CONTPAQi'; sub='Pólizas de los viáticos listas para importar. Captura una vez tu catálogo de cuentas; el archivo sale con cargos y abonos cuadrados. Revisa siempre antes de importar.'; cuerpo=polizasHTML(); }
   const pend=cnt('vencido')+porRev, sobP=sobPendientes();
   p.innerHTML='<div class="vp2c"><nav class="vp2c-nav"><div class="marca">'+svgP('M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6')+'Contabilidad</div><div class="grp">Trabajo diario</div>'+
@@ -2004,7 +2004,7 @@ async function crLeerVarios(files){ const base=[], varios=files.length>1;
     movA:abonos, movC:cargos, abonos:abonos.length, cargos:cargos.length, tA, tC, tE, tSA:s(r.sa), tSC:s(r.sc), pct:(tA+tC)?(2*tE/(tA+tC)*100):0, pares:r.pares, sa:r.sa, sc:r.sc };
   return [todo].concat(base); }
 function crFiltra(L,fn){ const q=norm(CR.q||''); return q?L.filter(x=>norm(fn(x)).includes(q)):L; }
-function cruceHTML(k){ crUsar(k); const K="'"+CRK+"'";
+function cruceAuxHTML(k){ crUsar(k); const K="'"+CRK+"'";
   let h='<div class="vp2c-int" style="margin-bottom:14px"><div style="grid-column:1/-1;display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap"><label class="vp2-lb">Auxiliares de CONTPAQi (uno o varios archivos: Excel, XML o CSV)<input type="file" multiple accept=".xlsx,.xls,.xlsm,.xml,.csv,.txt" class="vp2-fi" style="margin-bottom:0;padding:7px;width:280px" onchange="window.__crLeer(this,'+K+')"></label>'+
     '<span style="font-size:11.5px;color:#6b7280;max-width:460px">Sube el archivo tal como sale de CONTPAQi; puedes seleccionar <b>dos o más archivos a la vez</b> (Ctrl + clic) y además de cada cuenta se concilian todos juntos. Cada hoja con columnas de Cargos y Abonos se toma como una cuenta. Se empareja 1 a 1 por importe exacto; si hay varios con el mismo importe, primero por referencia y luego por la fecha más cercana.</span></div></div>';
   if(CR.cargando) return h+'<div class="vp2-empty" style="padding:14px">Leyendo y conciliando '+esc(CR.nombre)+'…</div>';
@@ -2036,6 +2036,94 @@ function cruceHTML(k){ crUsar(k); const K="'"+CRK+"'";
   h+='<div style="font-size:12px;color:#6b7280;margin-bottom:6px">'+L.length.toLocaleString('es-MX')+' movimientos · '+crMon(sumaL)+(L.length>CR.n?' · mostrando '+CR.n.toLocaleString('es-MX'):'')+'</div>';
   h+=L.length?'<div style="overflow:auto"><table class="vp2c-tbl">'+enc+filasH+'</table></div>'+(L.length>CR.n?'<div style="text-align:center;margin-top:10px"><button onclick="window.__crSet(\'n\','+(CR.n+500)+','+K+')" style="border:1px solid #d1d5db;background:#fff;border-radius:8px;padding:7px 16px;font-weight:700;cursor:pointer">Ver 500 más</button></div>':''):'<div class="vp2-empty" style="padding:14px">Sin movimientos en esta vista.</div>';
   return h; }
+// ── 17-dic-2026 (Nayra): comparar DOS ARCHIVOS DISTINTOS (ej. estado de cuenta del banco contra reporte de Aspel SAE) ──
+// El modo "auxiliar" empareja cargos contra abonos de un mismo auxiliar de CONTPAQi; un banco y Aspel traen columnas distintas
+// y el mismo pago aparece como "cargo/retiro" en los dos, por eso ahí nunca se emparejaban. Aquí cada archivo se lee con sus
+// propias columnas y se busca el mismo importe en el otro archivo (referencia primero, luego la fecha más cercana).
+function cdEstado(){ return CR.dos||(CR.dos={ a:null, b:null, dias:5, res:null, tab:'soloA', q:'', n:200 }); }
+const cdNum=v=>{ let t=String(v==null?'':v).trim(); if(!t) return 0; let neg=false; if(/^\(.*\)$/.test(t)){ neg=true; t=t.slice(1,-1); } if(/-$/.test(t)){ neg=true; t=t.slice(0,-1); } const n=numMX(t); return neg?-Math.abs(n):n; };
+const cdRxEnc=/fecha|cargo|abono|retiro|deposito|importe|monto|total|debe|haber|pago|concepto|referencia|descripcion/;
+function cdColumnas(enc){ enc=enc.map(x=>norm(String(x||''))); const busca=re=>{ const i=enc.findIndex(x=>re.test(x)); return i<0?null:i; };
+  return { fecha:busca(/fecha/), desc:busca(/desc|concepto|movimiento|detalle|nombre|proveedor|cliente|beneficiario/), ref:busca(/refer|folio|documento|factura|cheque|clave/),
+    cargo:busca(/cargo|retiro|debito|egreso|^debe|salida/), abono:busca(/abono|deposito|credito|ingreso|^haber|entrada/), importe:busca(/^importe|^monto|^total|^pago/) }; }
+async function cdLeerArchivo(f){ let filas=await leerArchivoTabla(f);
+  if(idxEncabezado(filas)<0){ const i=filas.slice(0,40).findIndex(r=>r.filter(x=>cdRxEnc.test(norm(String(x||'')))).length>=2); if(i>0) filas=filas.slice(i); }
+  return filas; }
+function cdMovs(x){ const c=x.col, out=[]; const v=(r,k)=>c[k]!=null?String(r[c[k]]==null?'':r[c[k]]).trim():'';
+  for(let i=1;i<x.filas.length;i++){ const r=x.filas[i]; let m=0, dir='';
+    const cg=c.cargo!=null?cdNum(r[c.cargo]):0, ab=c.abono!=null?cdNum(r[c.abono]):0;
+    if(cg){ m=cg; dir='Salida'; } else if(ab){ m=ab; dir='Entrada'; } else if(c.importe!=null){ m=cdNum(r[c.importe]); dir=m<0?'Salida':'Entrada'; }
+    m=Math.round(Math.abs(m)*100)/100; if(!m) continue;
+    const fecha=c.fecha!=null?fechaMX(r[c.fecha]):''; if(!fecha&&/total|saldo|suma/.test(norm(r.join(' ')))) continue;
+    out.push({ fila:i+1, fecha, desc:v(r,'desc'), ref:v(r,'ref'), monto:m, dir }); }
+  return out; }
+function cdDias(a,b){ if(!a.fecha||!b.fecha) return 0; return Math.abs(new Date(a.fecha+'T12:00:00')-new Date(b.fecha+'T12:00:00'))/864e5; }
+function cdConciliar(A,B,ventana){ const gB={}; B.forEach(x=>{ const k=Math.round(x.monto*100); (gB[k]=gB[k]||[]).push(x); });
+  const pares=[], soloA=[], usados=new Set();
+  A.slice().sort((x,y)=>(x.fecha||'').localeCompare(y.fecha||'')).forEach(a=>{ const L=(gB[Math.round(a.monto*100)]||[]).filter(b=>!usados.has(b)&&(!ventana||cdDias(a,b)<=ventana));
+    if(!L.length){ soloA.push(a); return; }
+    const ra=crRef(a.ref); let b=null, por='Importe';
+    if(ra&&ra.length>=3) b=L.find(x=>{ const rb=crRef(x.ref); return rb&&(rb===ra||(ra.length>=4&&(rb.includes(ra)||crRef(x.desc).includes(ra)))); })||null;
+    if(b) por='Importe + referencia'; else { L.sort((x,y)=>cdDias(a,x)-cdDias(a,y)); b=L[0]; }
+    usados.add(b); pares.push({ a, b, por, dias:cdDias(a,b) }); });
+  const soloB=B.filter(x=>!usados.has(x)), porM=(x,y)=>y.monto-x.monto; soloA.sort(porM); soloB.sort(porM); pares.sort((x,y)=>y.a.monto-x.a.monto);
+  return { pares, soloA, soloB, nA:A.length, nB:B.length, tA:A.reduce((t,x)=>t+x.monto,0), tB:B.reduce((t,x)=>t+x.monto,0) }; }
+function cdArchivoHTML(lado,x,K){ const tit=lado==='a'?'Archivo 1 · por ejemplo, el estado de cuenta del banco':'Archivo 2 · por ejemplo, el reporte de Aspel SAE o el auxiliar de CONTPAQi';
+  let h='<div style="border:1px solid #e5e7eb;border-radius:10px;padding:12px;margin-bottom:12px"><b style="font-size:13px">'+tit+'</b><div style="margin-top:8px"><input type="file" accept=".xlsx,.xls,.xlsm,.xml,.csv,.txt" class="vp2-fi" style="margin-bottom:0;padding:7px;width:300px" onchange="window.__cdLeer(this,\''+lado+'\','+K+')">'+(x?' <span style="font-size:12px;color:#15803d;font-weight:700">'+esc(x.nombre)+' · '+(x.filas.length-1)+' renglones leídos</span>':'')+'</div>';
+  if(x){ const enc=x.filas[0]||[], op=i=>'<option value="">— no trae —</option>'+enc.map((t,j)=>'<option value="'+j+'" '+(i===j?'selected':'')+'>'+esc(t||('Columna '+(j+1)))+'</option>').join('');
+    h+='<div style="font-size:12px;color:#6b7280;margin:10px 0 6px">¿Qué columna es cada dato? Ya la elegí sola; corrígela si no es la correcta. Si el importe viene en una sola columna (negativo = salida), usa «Importe» y deja Cargo y Abono vacíos.</div><div style="display:flex;gap:10px;flex-wrap:wrap">'+
+      [['fecha','Fecha'],['desc','Concepto / descripción'],['ref','Referencia / folio'],['cargo','Cargo / retiro'],['abono','Abono / depósito'],['importe','Importe (una sola columna)']].map(([c,t])=>'<label class="vp2-lb">'+t+'<select class="vp2-fi" style="margin-bottom:0;width:170px" onchange="window.__cdCol(\''+lado+'\',\''+c+'\',this.value,'+K+')">'+op(x.col[c])+'</select></label>').join('')+'</div>'+
+      '<div style="overflow:auto;margin-top:8px"><table class="vp2c-tbl" style="font-size:11.5px"><tr>'+enc.map(t=>'<th>'+esc(t)+'</th>').join('')+'</tr>'+x.filas.slice(1,4).map(r=>'<tr>'+enc.map((t,j)=>'<td>'+esc(r[j]==null?'':r[j])+'</td>').join('')+'</tr>').join('')+'</table><div style="font-size:11px;color:#6b7280">Vista previa de los primeros renglones para que confirmes las columnas.</div></div>'; }
+  return h+'</div>'; }
+function cdHTML(k){ const K="'"+CRK+"'", D=cdEstado();
+  let h=cdArchivoHTML('a',D.a,K)+cdArchivoHTML('b',D.b,K);
+  h+='<div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-bottom:14px"><label class="vp2-lb">Días de diferencia permitidos<input class="vp2-fi" type="number" min="0" style="margin-bottom:0;width:120px" value="'+(D.dias||'')+'" onchange="window.__cdDiasSet(this.value,'+K+')"></label>'+
+    '<button class="vp2-btn pri" '+(D.a&&D.b?'':'disabled style="opacity:.5"')+' onclick="window.__cdConciliar('+K+')">Comparar los dos archivos</button>'+
+    '<span style="font-size:11.5px;color:#6b7280;max-width:460px">Se busca cada importe del archivo 1 en el archivo 2 (mismo importe exacto, sin importar si uno lo llama cargo y el otro abono). Si hay varios iguales, gana el de la misma referencia y luego el de la fecha más cercana. Deja los días vacíos para no limitar por fecha.</span></div>';
+  if(!D.res) return h+(D.a&&D.b?'':'<div class="vp2-empty" style="padding:14px">Sube los dos archivos para poder compararlos.</div>');
+  const r=D.res, nA=esc(D.a.nombre), nB=esc(D.b.nombre), sum=L=>L.reduce((t,x)=>t+(x.a?x.a.monto:x.monto),0);
+  const caja=(t,v,s,col)=>'<div style="flex:1;min-width:190px;border:1px solid #e5e7eb;border-left:5px solid '+col+';border-radius:10px;padding:10px 12px"><div style="font-size:12px;color:#6b7280">'+t+'</div><div style="font-size:19px;font-weight:800;color:'+col+'">'+v+'</div><div style="font-size:11.5px;color:#6b7280">'+s+'</div></div>';
+  h+='<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">'+caja('Archivo 1',crMon(r.tA),r.nA+' movimientos · '+nA,'#1D2E73')+caja('Archivo 2',crMon(r.tB),r.nB+' movimientos · '+nB,'#1D2E73')+
+    caja('Conciliados',String(r.pares.length),crMon(sum(r.pares)),'#15803d')+caja('Solo en archivo 1',String(r.soloA.length),crMon(sum(r.soloA))+' · no aparecen en el 2','#b91c1c')+caja('Solo en archivo 2',String(r.soloB.length),crMon(sum(r.soloB))+' · no aparecen en el 1','#a16207')+'</div>';
+  const tab=(t,txt,n,col)=>'<button onclick="window.__cdSet(\'tab\',\''+t+'\','+K+')" style="border:1px solid '+(D.tab===t?col:'#e5e7eb')+';background:'+(D.tab===t?col:'#fff')+';color:'+(D.tab===t?'#fff':'#374151')+';border-radius:999px;padding:6px 14px;font-weight:700;font-size:12.5px;cursor:pointer">'+txt+' ('+n.toLocaleString('es-MX')+')</button>';
+  h+='<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">'+tab('soloA','Solo en archivo 1',r.soloA.length,'#b91c1c')+tab('soloB','Solo en archivo 2',r.soloB.length,'#a16207')+tab('pares','Conciliados',r.pares.length,'#15803d')+
+    '<input id="cd-q" placeholder="Buscar concepto, referencia o monto" value="'+esc(D.q||'')+'" oninput="window.__cdBuscar(this.value,'+K+')" style="margin-left:auto;padding:7px 10px;border:1px solid #d1d5db;border-radius:8px;min-width:240px">'+
+    '<button class="vp2-btn" style="background:#15803d;color:#fff;border:0;border-radius:8px;padding:7px 14px;font-weight:700;cursor:pointer" onclick="window.__cdExcel('+K+')">Descargar Excel</button></div>';
+  const q=norm(D.q||''), f=(L,fn)=>q?L.filter(x=>norm(fn(x)).includes(q)):L, txt=x=>[x.desc,x.ref,x.monto,x.monto.toFixed(2)].join(' '), td='style="text-align:right;white-space:nowrap"';
+  let L, enc, filas;
+  if(D.tab==='pares'){ L=f(r.pares,p=>txt(p.a)+' '+txt(p.b));
+    enc='<tr><th colspan="4" style="background:#dbeafe">Archivo 1 · '+nA+'</th><th></th><th colspan="3" style="background:#fef3c7">Archivo 2 · '+nB+'</th><th></th></tr><tr><th>#</th><th>Fecha</th><th>Concepto</th><th>Referencia</th><th '+td+'>Importe</th><th>Fecha</th><th>Concepto</th><th>Referencia</th><th>Criterio</th></tr>';
+    filas=L.slice(0,D.n).map((p,i)=>'<tr><td>'+(i+1)+'</td><td style="white-space:nowrap">'+crFechaTxt(p.a.fecha)+'</td><td>'+esc(p.a.desc)+'</td><td>'+esc(p.a.ref)+'</td><td '+td+'><b>'+crMon(p.a.monto)+'</b></td><td style="white-space:nowrap">'+crFechaTxt(p.b.fecha)+'</td><td>'+esc(p.b.desc)+'</td><td>'+esc(p.b.ref)+'</td><td>'+esc(p.por)+(p.dias?' · '+Math.round(p.dias)+' día(s)':'')+'</td></tr>').join(''); }
+  else { const uno=D.tab==='soloA'; L=f(uno?r.soloA:r.soloB,txt);
+    enc='<tr><th>#</th><th>Renglón</th><th>Fecha</th><th>Concepto</th><th>Referencia</th><th>Tipo</th><th '+td+'>Importe</th></tr>';
+    filas=L.slice(0,D.n).map((x,i)=>'<tr><td>'+(i+1)+'</td><td>'+x.fila+'</td><td style="white-space:nowrap">'+crFechaTxt(x.fecha)+'</td><td>'+esc(x.desc)+'</td><td>'+esc(x.ref)+'</td><td>'+x.dir+'</td><td '+td+'><b>'+crMon(x.monto)+'</b></td></tr>').join(''); }
+  h+='<div style="font-size:12px;color:#6b7280;margin-bottom:6px">'+(D.tab==='soloA'?'Están en el archivo 1 pero no se encontraron en el archivo 2. ':D.tab==='soloB'?'Están en el archivo 2 pero no se encontraron en el archivo 1. ':'')+L.length.toLocaleString('es-MX')+' movimientos · '+crMon(sum(L))+(L.length>D.n?' · mostrando '+D.n.toLocaleString('es-MX'):'')+'</div>';
+  h+=L.length?'<div style="overflow:auto"><table class="vp2c-tbl">'+enc+filas+'</table></div>'+(L.length>D.n?'<div style="text-align:center;margin-top:10px"><button onclick="window.__cdSet(\'n\','+(D.n+500)+','+K+')" style="border:1px solid #d1d5db;background:#fff;border-radius:8px;padding:7px 16px;font-weight:700;cursor:pointer">Ver 500 más</button></div>':''):'<div class="vp2-empty" style="padding:14px">Sin movimientos en esta vista.</div>';
+  return h; }
+function cruceHTML(k){ crUsar(k); const K="'"+CRK+"'", m=CR.modo||'aux';
+  const b=(v,t)=>'<button onclick="window.__crModo(\''+v+'\','+K+')" style="border:1px solid #1D2E73;background:'+(m===v?'#1D2E73':'#fff')+';color:'+(m===v?'#fff':'#1D2E73')+';border-radius:8px;padding:8px 14px;font-weight:700;font-size:12.5px;cursor:pointer">'+t+'</button>';
+  return '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">'+b('aux','Un auxiliar de CONTPAQi · cargos contra abonos')+b('dos','Comparar dos archivos distintos · ej. banco contra Aspel SAE')+'</div>'+(m==='dos'?cdHTML(k):cruceAuxHTML(k)); }
+window.__crModo=function(m,d){ crUsar(d); CR.modo=m; crPintar(CRK); };
+window.__cdLeer=async function(inp,lado,d){ const f=inp.files[0]; if(!f) return; crUsar(d); const D=cdEstado(); let filas;
+  try{ filas=await cdLeerArchivo(f); }catch(e){ console.error(e); alert('No pude leer el archivo: '+(e.message||e)); return; }
+  if(!filas||filas.length<2){ alert('No encontré movimientos en '+f.name+'. Revisa que sea el archivo tal como se descarga (Excel, XML o CSV).'); return; }
+  D[lado]={ nombre:f.name, filas, col:cdColumnas(filas[0]) }; D.res=null; crPintar(CRK); };
+window.__cdCol=function(lado,c,v,d){ crUsar(d); const D=cdEstado(); if(!D[lado]) return; D[lado].col[c]=v===''?null:Number(v); D.res=null; crPintar(CRK); };
+window.__cdDiasSet=function(v,d){ crUsar(d); const D=cdEstado(); D.dias=v===''?0:Math.max(0,Number(v)||0); D.res=null; crPintar(CRK); };
+window.__cdConciliar=function(d){ crUsar(d); const D=cdEstado(); if(!D.a||!D.b) return;
+  for(const [l,x] of [['1',D.a],['2',D.b]]){ if(x.col.cargo==null&&x.col.abono==null&&x.col.importe==null){ alert('En el archivo '+l+' indica qué columna trae el importe (Cargo, Abono o Importe).'); return; } }
+  const A=cdMovs(D.a), B=cdMovs(D.b);
+  if(!A.length||!B.length){ alert('No encontré importes en el archivo '+(A.length?'2':'1')+'. Revisa qué columna es cada dato.'); return; }
+  D.res=cdConciliar(A,B,D.dias); D.tab='soloA'; D.q=''; D.n=200; crPintar(CRK); };
+window.__cdSet=function(c,v,d){ crUsar(d); const D=cdEstado(); D[c]=v; if(c!=='n') D.n=200; crPintar(CRK); };
+let cdT=null; window.__cdBuscar=function(v,d){ clearTimeout(cdT); cdT=setTimeout(()=>{ crUsar(d); const D=cdEstado(); D.q=v; D.n=200; crPintar(CRK); const el=document.getElementById('cd-q'); if(el){ el.focus(); el.setSelectionRange(el.value.length,el.value.length); } },300); };
+window.__cdExcel=function(d){ crUsar(d); const D=cdEstado(); if(!D.res||!window.XLSX) return; const r=D.res, wb=XLSX.utils.book_new(), r2=n=>Math.round(n*100)/100, sum=L=>r2(L.reduce((t,x)=>t+(x.a?x.a.monto:x.monto),0));
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['COMPARACIÓN DE DOS ARCHIVOS'],['Archivo 1',D.a.nombre],['Archivo 2',D.b.nombre],['Días permitidos',D.dias||'Sin límite'],['Generado en Portal Tecnocontrol',new Date().toLocaleString('es-MX')],[],
+    ['Concepto','Movimientos','Importe'],['Archivo 1 (total)',r.nA,r2(r.tA)],['Archivo 2 (total)',r.nB,r2(r.tB)],['Conciliados',r.pares.length,sum(r.pares)],['Solo en archivo 1',r.soloA.length,sum(r.soloA)],['Solo en archivo 2',r.soloB.length,sum(r.soloB)]]),'Resumen');
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['#','Fecha 1','Concepto 1','Referencia 1','Importe','Fecha 2','Concepto 2','Referencia 2','Criterio','Días de diferencia']].concat(r.pares.map((p,i)=>[i+1,crFechaTxt(p.a.fecha),p.a.desc,p.a.ref,p.a.monto,crFechaTxt(p.b.fecha),p.b.desc,p.b.ref,p.por,Math.round(p.dias)]))),'Conciliados');
+  const solo=L=>[['#','Renglón','Fecha','Concepto','Referencia','Tipo','Importe']].concat(L.map((x,i)=>[i+1,x.fila,crFechaTxt(x.fecha),x.desc,x.ref,x.dir,x.monto]));
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(solo(r.soloA)),'Solo en archivo 1'); XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(solo(r.soloB)),'Solo en archivo 2');
+  XLSX.writeFile(wb,'Comparacion_'+D.a.nombre.replace(/\.[^.]+$/,'').slice(0,25)+'_vs_'+D.b.nombre.replace(/\.[^.]+$/,'').slice(0,25)+'.xlsx'); };
 window.__crLeer=async function(inp,k){ const fs=Array.from(inp.files||[]); if(!fs.length) return; crUsar(k); const st=CR; st.cargando=true;
   st.nombre=fs.length>1?fs.length+' archivos ('+fs.map(f=>f.name).join(', ')+')':fs[0].name; st.archivo=fs.length>1?'varios_archivos':fs[0].name.replace(/\.[^.]+$/,''); crPintar(k); await new Promise(r=>setTimeout(r,40));
   try{ const cs=await crLeerVarios(fs); if(!cs.length) alert('No encontré en el archivo una tabla con Fecha y columnas de Cargos/Abonos. Revisa que sea el auxiliar exportado de CONTPAQi.'); else { st.cuentas=cs; st.sel=0; st.tab='cargos'; st.q=''; st.n=200; } }
@@ -2594,7 +2682,7 @@ function contCruceDep(){ css(); cssConta(); let p=document.getElementById('vp-cr
 function pintarCruceDep(k){ const p=contCruceDep(); if(!p) return; const d=CR_DEP[k]; if(!d) return; const st=crEstado(k); p.style.display='block';
   p.innerHTML='<div class="vp2" style="border-top:4px solid '+d.c+'"><div class="vp2-hd" style="margin-bottom:'+(st.abierto?'14px':'0')+'"><div style="display:flex;gap:12px;align-items:center">'+
     '<span style="width:40px;height:40px;border-radius:12px;background:'+d.c+'1f;color:'+d.c+';display:flex;align-items:center;justify-content:center">'+svgP('M7 4v16M4 17l3 3 3-3M17 20V4M14 7l3-3 3 3')+'</span>'+
-    '<div><div class="vp2-t">Conciliación de cargos y abonos · '+d.n+'</div><div class="vp2-s">Sube el auxiliar de CONTPAQi y el portal empareja cada cargo con su abono. Lo que concilies aquí es solo de '+d.n+'.</div></div></div>'+
+    '<div><div class="vp2-t">Conciliación de cargos y abonos · '+d.n+'</div><div class="vp2-s">Sube el auxiliar de CONTPAQi o compara dos archivos distintos (ej. banco contra Aspel SAE). Lo que concilies aquí es solo de '+d.n+'.</div></div></div>'+
     '<button class="vp2-btn" title="'+(st.abierto?'Ocultar la conciliación':'Abrir la conciliación de cargos y abonos')+'" style="background:'+d.c+';border-color:'+d.c+';color:#fff" onclick="window.__crAbrir(\''+k+'\')">'+(st.abierto?'Ocultar':'Cargos y abonos')+'</button></div>'+
     (st.abierto?cruceHTML(k):'')+'</div>'; }
 window.__crAbrir=function(k){ const st=crEstado(k); st.abierto=!st.abierto; pintarCruceDep(k); };
