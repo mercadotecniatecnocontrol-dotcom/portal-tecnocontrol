@@ -226,6 +226,8 @@ function portalGenerarPDFCot(id){ if(window._portalGenPDFReal) window._portalGen
             <div id="vista-contraloria-area" style="display:none;margin-bottom:24px;"></div>
             <div id="vista-inventarios-area" style="display:none;margin-bottom:24px;"></div>
             <div id="vista-normativa-area" style="display:none;margin-bottom:24px;"></div>
+            <!-- Módulos nuevos del departamento (modulos-area.js, 17-dic-2026) -->
+            <div id="vista-modulos-extra" style="display:none;margin-bottom:24px;"></div>
             <!-- ═══ PARRILLA UNIVERSAL POR ÁREA ═══ -->
 <div id="area-parrilla-wrap" style="display:none;margin-bottom:20px;">
     <div class="parrilla-wrap">
@@ -5575,6 +5577,8 @@ cargarModuloMarketing();
                     if(!normativaBox.firstChild) normativaBox.innerHTML = '<iframe src="dispensarios-nom.html" title="Normativa de dispensarios" loading="lazy" style="width:100%;height:calc(100vh - 140px);min-height:600px;border:1px solid #e2e8f0;border-radius:12px;background:#fff;"></iframe>';
                 } else { normativaBox.style.display = 'none'; }
             }
+            // ── Módulos nuevos por departamento (17-dic-2026): cancelaciones, líneas, cartera, egresos, importaciones ──
+            if(window.tcModulosArea){ try{ window.tcModulosArea(area, 'vista-modulos-extra'); }catch(e){ console.error('[modulos-area]', e); } }
             // La parrilla YA NO se muestra embebida en ningún área — solo vía
             // el panel flotante universal (window.abrirPanelParrilla). Aquí solo
             // se deja lista la variable de contexto para cuando se abra el panel.
@@ -6326,6 +6330,13 @@ window.irAlmacen = function(btn){
 <script src="compras.js?v=asig1"></script>
 <script src="cobranza.js?v=cie1"></script>
 <script src="contraloria.js?v=1"></script>
+<!-- 17-dic-2026: módulos nuevos por departamento (cancelaciones, líneas, cartera, egresos, importaciones). Ver modulos-area.js y finanzas_dic2026.sql -->
+<script src="modulos-area.js?v=1"></script>
+<script src="fact-solicitudes.js?v=1"></script>
+<script src="lineas-telefonicas.js?v=1"></script>
+<script src="cobranza-cartera.js?v=1"></script>
+<script src="egresos-conciliaciones.js?v=1"></script>
+<script src="compras-importacion.js?v=1"></script>
 <script src="inventarios.js?v=1"></script>
 <script src="notif-matriz.js?v=1"></script>
 <script src="logistica.js?v=3"></script>
