@@ -18,6 +18,8 @@
   var _fs = null, _unsub = null;
   var docs = [];
   var verRechazadas = false;
+  var verExternas = false;          // pestaña "Compradas por fuera"
+  var _cpSelModo = false, _cpSel = {}; // selección para cierre masivo
   var detalleId = null;
 
   const ESTADOS = [
@@ -26,6 +28,7 @@
     {id:'cotizando',      label:'Cotizando'},
     {id:'orden_generada', label:'Orden generada'},
     {id:'recibida',       label:'Recibida'},
+    {id:'cerrada_externa',label:'Cerrada: se compró por fuera'},
   ];
   const REQ_TIPO_INFO = {
     stock:   {entrada:'Mercancía que SÍ requiere entrada en Sistema', factura:'Factura debe salir como Adquisición de mercancía'},
@@ -320,7 +323,7 @@
     cargarFirestore().then(function(fs){
       Promise.all([cargarColaboradores(), cargarConfigFlujo()]).then(function(){
         var pendientes = docs.filter(function(d){
-          return d.estatus!=='rechazada' && d.estatus!=='recibida' && (d.flujoAutorizacion||[]).some(function(f){ return f.estatus==='pendiente'; });
+          return d.estatus!=='rechazada' && d.estatus!=='recibida' && d.estatus!=='cerrada_externa' && (d.flujoAutorizacion||[]).some(function(f){ return f.estatus==='pendiente'; });
         });
         var ov = document.createElement('div');
         ov.id = 'cp-firmas-overlay'; ov.className='cp-scope'; _cpInyectarEstilos();
@@ -748,6 +751,7 @@
           '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
           '<button class="cp-btn" onclick="window.__cpAbrirAutDirecta()" style="border-color:#C7D2FE;color:#3730A3">'+_cpIco('rayo')+'Autorización directa</button>' +
           '<button class="cp-btn" onclick="window.__cpAbrirFirmasPendientes()">'+_cpIco('firma')+'Firmas pendientes</button>' +
+          '<button id="cp-btn-cierre-ext" class="cp-btn" onclick="window.__cpModoCierre(true)" title="Marca de una sola vez las requisiciones que ya se compraron sin usar el portal" style="display:none;border-color:#BBF7D0;color:#166534">'+_cpIco('check')+'Cerrar compradas por fuera</button>' +
           '<button class="cp-btn" onclick="window.__cpAbrirConfigFlujo()">'+_cpIco('engrane')+'Configurar flujo</button>' +
           '<button class="cp-btn" onclick="window.__cpAbrirBuscador()">'+_cpIco('historial')+'Historial completo</button>' +
           '<button class="cp-btn" onclick="window.__cpExportarAspel()">Exportar Aspel</button>' +
@@ -773,6 +777,7 @@
           '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
             '<button id="cp-tab-activas" onclick="window.__cpSetTab(false)" style="padding:7px 15px;border-radius:20px;border:none;background:#0A1628;color:#fff;font-size:12px;font-weight:700;cursor:pointer">En curso</button>' +
             '<button id="cp-tab-rechazadas" onclick="window.__cpSetTab(true)" style="padding:7px 15px;border-radius:20px;border:none;background:#F8FAFC;color:#5C7089;font-size:12px;font-weight:700;cursor:pointer">Rechazadas</button>' +
+            '<button id="cp-tab-externas" onclick="window.__cpSetTab(\'externas\')" title="Requisiciones que se compraron sin usar el portal" style="padding:7px 15px;border-radius:20px;border:none;background:#F8FAFC;color:#5C7089;font-size:12px;font-weight:700;cursor:pointer">Compradas por fuera</button>' +
             '<label style="display:flex;align-items:center;gap:6px;font-size:11.5px;color:#5C7089;font-weight:600;margin-left:6px">Mes de lo ya terminado <input id="cp-f-mes" class="cp-in" type="month" onchange="window.__cpFiltro(\'mes\',this.value)"></label>' +
           '</div>' +
           '<div role="group" aria-label="Tipo de vista" style="display:flex;background:#F1F5F9;border-radius:9px;padding:3px">' +
@@ -781,6 +786,7 @@
           '</div>' +
         '</div>' +
         '<div id="cp-filtro-activo"></div>' +
+        '<div id="cp-sel-barra"></div>' +
         '<div id="cp-board"></div>' +
         '</div>' +
 
@@ -1123,7 +1129,7 @@
     {id:'orden',      titulo:'Comprado, por llegar', ayuda:'Ya hay orden de compra; falta que llegue',    color:'#6D28D9', estatus:['orden_generada']},
     {id:'recibida',   titulo:'Recibido',             ayuda:'Ya llegó (del mes elegido)',                  color:'#12A150', estatus:['recibida']},
   ];
-  var CERRADOS_CP = ['recibida','rechazada','cancelada'];
+  var CERRADOS_CP = ['recibida','rechazada','cancelada','cerrada_externa'];
 
   function _cpIco(n){
     var a = 'width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
@@ -1165,7 +1171,7 @@
   function _cpDias(fecha){ if(!fecha) return 0; return Math.max(0, Math.floor((Date.now()-fecha.getTime())/86400000)); }
   function _cpTxtDias(n){ return n===1?'1 día':n+' días'; }
   function _cpFechaCierre(d){
-    var f = d.recibidaEn || d.rechazadaEn || null;
+    var f = d.recibidaEn || d.rechazadaEn || d.cerradaExternaEn || null;
     if(f){ var x = f.toDate ? f.toDate() : new Date(f); if(!isNaN(x)) return x; }
     return _cpFechaDoc(d);
   }
@@ -1192,6 +1198,7 @@
     if(st==='orden_generada'){ var pv = d.cotizacionGanadora&&d.cotizacionGanadora.proveedor; return {txt:'Comprado, falta que llegue'+(pv?' · '+pv:''), quien:'', falta:false}; }
     if(st==='recibida') return {txt:'Ya llegó', quien:'', falta:false};
     if(st==='rechazada') return {txt:'Rechazada'+(d.motivoRechazo?': '+d.motivoRechazo:''), quien:'', falta:false};
+    if(st==='cerrada_externa') return {txt:'Se compró por fuera del portal'+(d.cerradaExternaNota?': '+d.cerradaExternaNota:''), quien:'', falta:false};
     return {txt:st, quien:'', falta:false};
   }
   function _cpQueSigue(d){
@@ -1199,16 +1206,16 @@
     if(st==='pendiente'){ var p=_cpPasoActivo(d); return p&&p.label==='Jefe de área' ? 'Después la revisa Compras y empieza a buscar precios.' : 'Después Compras busca precios con proveedores.'; }
     if(st==='autorizada'||st==='cotizando') return 'Cuando se elija la mejor cotización se genera la orden de compra.';
     if(st==='orden_generada') return 'Cuando llegue, Compras la marca como recibida.';
-    if(st==='recibida') return 'Proceso terminado.';
+    if(st==='recibida' || st==='cerrada_externa') return 'Proceso terminado.';
     return '';
   }
 
   // Chip de antigüedad — siempre con texto + ícono (nunca solo color).
   function _cpChipEspera(d){
     var st = d.estatus||'pendiente';
-    if(st==='recibida' || st==='rechazada'){
+    if(st==='recibida' || st==='rechazada' || st==='cerrada_externa'){
       var fc = _cpFechaCierre(d);
-      return '<span class="cp-chip" style="background:#F1F5F9;color:#5C7089">'+_cpIco('check')+(st==='recibida'?'Recibida':'Rechazada')+(fc?' el '+fc.toLocaleDateString('es-MX',{day:'numeric',month:'short'}):'')+'</span>';
+      return '<span class="cp-chip" style="background:#F1F5F9;color:#5C7089">'+_cpIco('check')+(st==='recibida'?'Recibida':st==='rechazada'?'Rechazada':'Cerrada')+(fc?' el '+fc.toLocaleDateString('es-MX',{day:'numeric',month:'short'}):'')+'</span>';
     }
     var n = _cpDias(_cpEsperaDesde(d));
     var esperando = st==='pendiente';
@@ -1249,22 +1256,26 @@
   window.__cpFiltroTexto = function(v){ clearTimeout(_cpTimerTexto); _cpTimerTexto=setTimeout(function(){ window.__cpFiltro('texto', v); },180); };
   window.__cpKpi = function(k){
     _cpF.kpi = (_cpF.kpi===k ? '' : k);
-    if(verRechazadas){ window.__cpSetTab(false); }
+    if(verRechazadas || verExternas){ window.__cpSetTab(false); }
     renderKPIs(); renderBoard();
   };
-  window.__cpVista = function(v){ _cpF.vista=v; renderBoard(); };
+  window.__cpVista = function(v){ _cpF.vista=v; if(v!=='lista'){ _cpSelModo=false; _cpSel={}; } renderBoard(); };
   window.__cpLimpiarFiltros = function(){
     ['texto','empresa','solicitante','prioridad','desde','hasta'].forEach(function(k){ _cpF[k]=''; var el=document.getElementById('cp-f-'+k); if(el) el.value=''; });
     _cpF.kpi='';
     renderKPIs(); renderBoard();
   };
 
-  window.__cpSetTab = function(rechazadas){
-    verRechazadas = rechazadas;
-    var a=document.getElementById('cp-tab-activas'), r=document.getElementById('cp-tab-rechazadas');
-    a.style.background = rechazadas?'#F8FAFC':'#0A1628'; a.style.color = rechazadas?'#5C7089':'#fff';
-    r.style.background = rechazadas?'#0A1628':'#F8FAFC'; r.style.color = rechazadas?'#fff':'#5C7089';
-    renderBoard();
+  // modo: false = En curso · true = Rechazadas · 'externas' = Compradas por fuera
+  window.__cpSetTab = function(modo){
+    verRechazadas = modo===true;
+    verExternas = modo==='externas';
+    if(modo!==false) _cpSelModo = false;
+    [['cp-tab-activas', modo===false],['cp-tab-rechazadas', verRechazadas],['cp-tab-externas', verExternas]].forEach(function(t){
+      var b=document.getElementById(t[0]); if(!b) return;
+      b.style.background = t[1]?'#0A1628':'#F8FAFC'; b.style.color = t[1]?'#fff':'#5C7089';
+    });
+    renderKPIs(); renderBoard();
   };
 
   // Llena empresa / solicitante con lo que existe en los datos, sin perder
@@ -1335,7 +1346,7 @@
       {id:'orden',      lbl:'Comprado, por llegar',       val:n(function(d){ return _cpColDe(d).id==='orden'; }),      col:'#6D28D9', ayuda:'Ya hay orden de compra'},
     ];
     cont.innerHTML = K.map(function(k){
-      var on = _cpF.kpi===k.id || (!_cpF.kpi && k.id==='abiertas' && !verRechazadas);
+      var on = _cpF.kpi===k.id || (!_cpF.kpi && k.id==='abiertas' && !verRechazadas && !verExternas);
       return '<button class="cp-kpi'+(on?' on':'')+'" aria-pressed="'+on+'" onclick="window.__cpKpi(\''+k.id+'\')" title="Clic para ver solo estas">' +
         '<span style="display:block;font-size:11px;color:#5C7089;font-weight:600;margin-bottom:4px">'+esc(k.lbl)+'</span>' +
         '<span style="display:block;font-size:24px;font-weight:800;color:'+k.col+';line-height:1.1">'+k.val+'</span>' +
@@ -1359,6 +1370,18 @@
       vl.style.background = _cpF.vista==='lista'?'#fff':'transparent';   vl.style.color = _cpF.vista==='lista'?'#0A1628':'#5C7089';   vl.style.boxShadow=_cpF.vista==='lista'?'0 1px 3px rgba(10,22,40,.12)':'none';
     }
     var filtrando = _cpHayFiltros() || (_cpF.kpi && _cpF.kpi!=='abiertas');
+    var bce=document.getElementById('cp-btn-cierre-ext'); if(bce) bce.style.display = (_cpPuedeCerrarExterna() && !_cpSelModo) ? '' : 'none';
+    _cpRenderSelBarra();
+
+    // ── Compradas por fuera (por mes en que se cerraron) ──
+    if(verExternas){
+      var ext = docs.filter(function(d){ return d.estatus==='cerrada_externa' && _cpEnMes(_cpFechaCierre(d)) && _cpPasaFiltros(d); })
+        .sort(function(a,b){ return _cpFechaCierre(b)-_cpFechaCierre(a); });
+      _cpBarraFiltro(ext.length, filtrando);
+      board.className=''; board.style.cssText='';
+      board.innerHTML = ext.length ? _cpTablaHTML(ext, false, true) : _cpVacio('No hay requisiciones cerradas como "compradas por fuera" en el mes elegido.', _cpHayFiltros());
+      return;
+    }
 
     // ── Rechazadas (por mes) ──
     if(verRechazadas){
@@ -1381,8 +1404,10 @@
 
     if(_cpF.vista==='lista'){
       board.className=''; board.style.cssText='';
-      var filas = abiertas.slice().sort(porEspera).concat(recibidas.slice().sort(function(a,b){ return _cpFechaCierre(b)-_cpFechaCierre(a); }));
-      board.innerHTML = filas.length ? _cpTablaHTML(filas) : _cpVacio(filtrando?'Ninguna requisición coincide con lo que buscas.':'No hay requisiciones abiertas. ¡Todo al día!', filtrando);
+      var filas = abiertas.slice().sort(porEspera);
+      if(!_cpSelModo) filas = filas.concat(recibidas.slice().sort(function(a,b){ return _cpFechaCierre(b)-_cpFechaCierre(a); }));
+      _cpVisiblesSel = _cpSelModo ? filas.map(function(d){ return d.id; }) : [];
+      board.innerHTML = filas.length ? _cpTablaHTML(filas, _cpSelModo) : _cpVacio(filtrando?'Ninguna requisición coincide con lo que buscas.':'No hay requisiciones abiertas. ¡Todo al día!', filtrando);
       return;
     }
 
@@ -1416,13 +1441,16 @@
       '<button class="cp-btn" style="padding:5px 10px;font-size:11.5px" onclick="window.__cpLimpiarFiltros()">Quitar filtros</button></div>';
   }
 
-  function _cpTablaHTML(lista){
+  function _cpTablaHTML(lista, conSel, conReabrir){
+    var todasMarcadas = conSel && lista.length && lista.every(function(d){ return _cpSel[d.id]; });
     return '<div style="overflow-x:auto;border:1px solid #EEF2F7;border-radius:12px"><table class="cp-tabla"><thead><tr>' +
+      (conSel?'<th style="width:34px"><input type="checkbox" aria-label="Marcar todas las que se ven" title="Marcar todas las que se ven"'+(todasMarcadas?' checked':'')+' onchange="window.__cpSelTodas(this.checked)" style="width:16px;height:16px;cursor:pointer"></th>':'') +
       '<th>Folio</th><th>Pedida</th><th>Quién pidió</th><th>Empresa</th><th>¿En qué paso va?</th><th>Tiempo</th><th>Prioridad</th><th>Monto</th><th></th></tr></thead><tbody>' +
       lista.map(function(d){
         var f=_cpFechaDoc(d), e=_cpEstadoAmigable(d), col=_cpColDe(d);
         var monto = d.cotizacionGanadora&&d.cotizacionGanadora.monto!=null ? '$'+Number(d.cotizacionGanadora.monto).toLocaleString('es-MX') : '—';
-        return '<tr class="cp-fila" tabindex="0" onclick="window.__cpAbrirDetalle(\''+d.id+'\')" onkeydown="if(event.key===\'Enter\')window.__cpAbrirDetalle(\''+d.id+'\')">' +
+        return '<tr class="cp-fila" tabindex="0" onclick="window.__cpAbrirDetalle(\''+d.id+'\')" onkeydown="if(event.key===\'Enter\')window.__cpAbrirDetalle(\''+d.id+'\')"'+(conSel&&_cpSel[d.id]?' style="background:#F0FDF4"':'')+'>' +
+          (conSel?'<td onclick="event.stopPropagation()"><input type="checkbox" aria-label="Marcar '+esc(d.folio||d.id)+'"'+(_cpSel[d.id]?' checked':'')+' onchange="window.__cpSelUna(\''+d.id+'\',this.checked)" style="width:16px;height:16px;cursor:pointer"></td>':'') +
           '<td style="font-weight:800;color:#0A1628;white-space:nowrap"><span style="display:inline-block;width:4px;height:14px;border-radius:2px;background:'+(d.estatus==='rechazada'?'#E23B2E':col.color)+';vertical-align:middle;margin-right:7px"></span>'+esc(d.folio||d.id)+'</td>' +
           '<td style="white-space:nowrap">'+(f?f.toLocaleDateString('es-MX'):'—')+'</td>' +
           '<td>'+esc(_cpTitulo(nombrePorCorreo(d.solicitante)||'—'))+'</td>' +
@@ -1431,9 +1459,105 @@
           '<td>'+_cpChipEspera(d)+'</td>' +
           '<td>'+(d.urgencia==='alta'?'<span class="cp-chip" style="background:#FCEBEB;color:#B91C1C">'+_cpIco('fuego')+'Urgente</span>':esc(d.urgencia?_cpTitulo(d.urgencia):'—'))+'</td>' +
           '<td style="white-space:nowrap;font-weight:700;color:'+(monto==='—'?'#94A3B8':'#12A150')+'">'+monto+'</td>' +
-          '<td><span style="color:#1473E6;font-weight:700;font-size:12px">Ver</span></td></tr>';
+          '<td style="white-space:nowrap"><span style="color:#1473E6;font-weight:700;font-size:12px">Ver</span>'+(conReabrir&&_cpPuedeCerrarExterna()?' <button class="cp-btn" style="padding:4px 9px;font-size:11px;margin-left:6px" title="Regresarla a donde estaba, por si se cerró por error" onclick="event.stopPropagation();window.__cpReabrirExterna(\''+d.id+'\')">Reabrir</button>':'')+'</td></tr>';
       }).join('') + '</tbody></table></div>';
   }
+
+  // ══════════════════════════════════════════════════════════════════
+  //  CIERRE MASIVO — "Se compró por fuera del portal"
+  //  Para requisiciones que Compras ya resolvió sin moverlas en el portal.
+  //  No se borran: pasan a estatus 'cerrada_externa' (salen del tablero y
+  //  de los contadores) y quedan en la pestaña "Compradas por fuera".
+  //  No crean cuenta por pagar. Se pueden reabrir.
+  //  Pueden usarlo: admin total, aprobadores de Compras y el personal
+  //  del departamento de Compras.
+  // ══════════════════════════════════════════════════════════════════
+  var _cpVisiblesSel = [];
+  function _cpPuedeCerrarExterna(){
+    if(_cpPuedeAdministrar()) return true;
+    var yo = _cpMiCorreo(); if(!yo) return false;
+    var dep = _cpNorm(departamentoPorCorreo(yo)||'');
+    return dep.indexOf('compras')>-1;
+  }
+  function _cpSelIds(){ return Object.keys(_cpSel).filter(function(k){ return _cpSel[k]; }); }
+  function _cpRenderSelBarra(){
+    var el=document.getElementById('cp-sel-barra'); if(!el) return;
+    if(!_cpSelModo){ el.innerHTML=''; return; }
+    var n=_cpSelIds().length;
+    el.innerHTML = '<div role="status" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#F0FDF4;border:1px solid #BBF7D0;border-radius:12px;padding:12px 14px;margin-bottom:12px;color:#14532D">' +
+      '<span style="display:flex">'+_cpIco('check')+'</span>' +
+      '<div style="flex:1;min-width:240px;font-size:12.5px"><b>Marca las requisiciones que ya se compraron fuera del portal.</b> Las que dejes sin marcar siguen abiertas. Tip: usa el buscador o "Pedida hasta" para ver solo las viejas.</div>' +
+      '<button class="cp-btn" onclick="window.__cpModoCierre(false)">Salir</button>' +
+      '<button class="cp-btn prim" '+(n?'':'disabled style="opacity:.5;cursor:not-allowed"')+' onclick="window.__cpConfirmarCierreExt()">Cerrar '+n+' '+(n===1?'requisición':'requisiciones')+'</button>' +
+    '</div>';
+  }
+  window.__cpModoCierre = function(on){
+    if(on && !_cpPuedeCerrarExterna()){ alert('Solo el personal de Compras puede hacer esto.'); return; }
+    _cpSelModo = !!on; _cpSel = {};
+    if(on){ if(verRechazadas||verExternas) window.__cpSetTab(false); _cpF.vista='lista'; }
+    renderBoard();
+  };
+  window.__cpSelUna = function(id, on){ _cpSel[id]=!!on; renderBoard(); };
+  window.__cpSelTodas = function(on){ _cpVisiblesSel.forEach(function(id){ _cpSel[id]=!!on; }); renderBoard(); };
+  window.__cpConfirmarCierreExt = function(){
+    var ids=_cpSelIds(); if(!ids.length) return;
+    var conOC = ids.filter(function(id){ var d=docs.find(function(x){ return x.id===id; }); return d && d.estatus==='orden_generada'; }).length;
+    var old=document.getElementById('cp-cierre-overlay'); if(old) old.remove();
+    var ov=document.createElement('div'); ov.id='cp-cierre-overlay';
+    ov.style.cssText='position:fixed;inset:0;background:rgba(10,22,40,.55);z-index:2100;display:flex;align-items:center;justify-content:center;padding:18px';
+    ov.onclick=function(e){ if(e.target===ov) ov.remove(); };
+    ov.innerHTML = '<div role="dialog" aria-modal="true" aria-label="Cerrar requisiciones compradas por fuera" style="background:#fff;border-radius:14px;max-width:480px;width:100%;padding:22px">' +
+      '<h3 style="margin:0 0 8px;font-size:16px;color:#0A1628">¿Cerrar '+ids.length+' '+(ids.length===1?'requisición':'requisiciones')+'?</h3>' +
+      '<p style="font-size:12.5px;color:#334155;margin:0 0 10px">Van a salir del tablero porque <b>ya se compraron fuera del portal</b>. No se borran: las encuentras en la pestaña <b>Compradas por fuera</b> y se pueden reabrir si fue un error.</p>' +
+      (conOC?'<p style="font-size:12px;color:#92400E;background:#FEF3C7;border-radius:8px;padding:8px 10px;margin:0 0 10px">'+conOC+' de ellas ya tenían orden de compra en el portal. Si ya llegaron, lo correcto es marcarlas como <b>recibidas</b>; su cuenta por pagar no se modifica.</p>':'') +
+      '<label style="display:block;font-size:12px;font-weight:700;color:#5C7089;margin-bottom:4px" for="cp-cierre-nota">Nota (opcional)</label>' +
+      '<textarea id="cp-cierre-nota" class="cp-in" rows="2" placeholder="Ej. Se compró directo con el proveedor en noviembre" style="width:100%;box-sizing:border-box;resize:vertical"></textarea>' +
+      '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">' +
+        '<button class="cp-btn" onclick="document.getElementById(\'cp-cierre-overlay\').remove()">Cancelar</button>' +
+        '<button id="cp-cierre-ok" class="cp-btn prim" onclick="window.__cpEjecutarCierreExt()">Sí, cerrarlas</button>' +
+      '</div></div>';
+    document.body.appendChild(ov);
+  };
+  window.__cpEjecutarCierreExt = function(){
+    var ids=_cpSelIds(); if(!ids.length) return;
+    var nota=((document.getElementById('cp-cierre-nota')||{}).value||'').trim();
+    var btn=document.getElementById('cp-cierre-ok'); if(btn){ btn.disabled=true; btn.textContent='Cerrando…'; }
+    var ahora=new Date().toISOString(), yo=_cpMiCorreo();
+    cargarFirestore().then(function(fs){
+      var ok=0, fallas=0;
+      // Una por una (no en paralelo) para no saturar la base.
+      return ids.reduce(function(p, id){
+        return p.then(function(){
+          var d=docs.find(function(x){ return x.id===id; });
+          if(!d || CERRADOS_CP.indexOf(d.estatus||'pendiente')>-1) return;
+          return fs.updateDoc(fs.doc(window.db,'requisiciones_compra',id), {
+            estatus:'cerrada_externa', estatusAnterior:d.estatus||'pendiente',
+            cerradaExternaEn:ahora, cerradaExternaPor:yo, cerradaExternaNota:nota,
+            bitacora: fs.arrayUnion({tipo:'cerrada_externa', fecha:ahora, por:yo, detalle:'Se cerró: ya se había comprado fuera del portal'+(nota?' ('+nota+')':'')}),
+          }).then(function(){ ok++; }, function(e){ fallas++; console.warn('[compras] cierre externo '+id, e); });
+        });
+      }, Promise.resolve()).then(function(){
+        var ov=document.getElementById('cp-cierre-overlay'); if(ov) ov.remove();
+        _cpSelModo=false; _cpSel={};
+        renderKPIs(); renderBoard();
+        if(fallas) alert('Se cerraron '+ok+'. '+fallas+' no se pudieron cerrar; vuelve a intentarlo con esas.');
+        else toast(ok+' '+(ok===1?'requisición cerrada':'requisiciones cerradas')+' como compradas por fuera');
+      });
+    }).catch(function(e){ alert(_cpMsgError(e,'cerrar las requisiciones')); if(btn){ btn.disabled=false; btn.textContent='Sí, cerrarlas'; } });
+  };
+  window.__cpReabrirExterna = function(id){
+    if(!_cpPuedeCerrarExterna()) return;
+    var d=docs.find(function(x){ return x.id===id; }); if(!d) return;
+    var regresa = d.estatusAnterior && CERRADOS_CP.indexOf(d.estatusAnterior)===-1 ? d.estatusAnterior : 'pendiente';
+    if(!confirm('¿Reabrir '+(d.folio||id)+'? Regresa al tablero, en el paso donde estaba.')) return;
+    var ahora=new Date().toISOString();
+    cargarFirestore().then(function(fs){
+      return fs.updateDoc(fs.doc(window.db,'requisiciones_compra',id), {
+        estatus:regresa, cerradaExternaEn:null, cerradaExternaPor:null, cerradaExternaNota:null,
+        bitacora: fs.arrayUnion({tipo:'reabierta', fecha:ahora, por:_cpMiCorreo(), detalle:'Se reabrió (estaba como comprada por fuera)'}),
+      });
+    }).then(function(){ toast('Requisición reabierta'); }).catch(function(e){ alert(_cpMsgError(e,'reabrir la requisición')); });
+  };
 
   function cardHTML(d){
     var col = _cpColDe(d);
@@ -3656,7 +3780,7 @@
       {id:'recibida', label:'Recibida'},
     ];
     var etapaActualIdx = d.estatus==='rechazada' ? -1
-      : d.estatus==='recibida' ? 4 : d.estatus==='orden_generada' ? 3 : d.estatus==='cotizando' ? 2
+      : (d.estatus==='recibida' || d.estatus==='cerrada_externa') ? 4 : d.estatus==='orden_generada' ? 3 : d.estatus==='cotizando' ? 2
       : pasoActivo && pasoActivo.orden>1 ? 1 : 0;
     html += '<div style="display:flex;align-items:center;margin-bottom:16px">' + ETAPAS_CP.map(function(e,i){
       var estado = d.estatus==='rechazada' ? 'rechazada' : (i<etapaActualIdx?'hecho':(i===etapaActualIdx?'actual':'espera'));
@@ -3682,6 +3806,10 @@
     })();
     if(d.estatus==='rechazada'){
       html += '<div style="background:#FCEBEB;border-radius:9px;padding:10px 12px;font-size:12px;color:#791F1F;margin-bottom:14px"><b>Rechazada:</b> '+esc(d.motivoRechazo||'Sin motivo registrado')+'</div>';
+    }
+    if(d.estatus==='cerrada_externa'){
+      var fce = d.cerradaExternaEn ? new Date(d.cerradaExternaEn) : null;
+      html += '<div style="background:#F0FDF4;border-radius:9px;padding:10px 12px;font-size:12px;color:#14532D;margin-bottom:14px"><b>Se compró por fuera del portal.</b> Cerrada por '+esc(_cpTitulo(nombrePorCorreo(d.cerradaExternaPor)||'—'))+(fce&&!isNaN(fce)?' el '+fce.toLocaleDateString('es-MX'):'')+(d.cerradaExternaNota?'. Nota: '+esc(d.cerradaExternaNota):'')+'</div>';
     }
 
     html += '<div style="display:flex;gap:20px;align-items:flex-start;flex-wrap:wrap">';
@@ -3744,7 +3872,7 @@
     htmlIzq += '<div id="cp-fotos-grid" style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:8px"><p style="font-size:11px;color:#94a3b8;grid-column:1/-1">Cargando…</p></div>';
     htmlIzq += '<label style="display:inline-block;padding:8px 14px;border:1.5px dashed #E2E8F0;border-radius:8px;background:#fff;color:#1473E6;font-size:12px;font-weight:700;cursor:pointer;margin-bottom:16px">+ Agregar foto (Compras)<input id="cp-foto-file" type="file" accept="image/*" multiple onchange="window.__cpAgregarFoto(\''+d.id+'\',this)" style="display:none"></label>';
 
-    if(pasoActivo && d.estatus!=='rechazada' && d.estatus!=='recibida'){
+    if(pasoActivo && d.estatus!=='rechazada' && d.estatus!=='recibida' && d.estatus!=='cerrada_externa'){
       var miCorreo = window.auth && window.auth.currentUser ? window.auth.currentUser.email : '';
       var autorizado = puedoAutorizarPaso(d, pasoActivo, miCorreo);
       if(autorizado){
