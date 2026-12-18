@@ -2505,7 +2505,7 @@
           productos: Array.isArray(d.productos)?d.productos:[],
           remisionado: !!d.remisionado, remisionadoPor: d.remisionadoPor||'',
           remisionAspelFolio: (remisionesDePedido(d).join(', ')||''), remisionAspelFecha: d.remisionAspelFecha||null,
-          tienePdfOriginal: !!d.tienePdfOriginal, caratulaEnvio: d.caratulaEnvio||null,
+          tienePdfOriginal: !!d.tienePdfOriginal, origen: d.origen||'', caratulaEnvio: d.caratulaEnvio||null,
           clasificacion: d.clasificacion||'',
           evidSalida: null, evidRemision: null, evidGeneral: null, numDocumentos: 0
         };
