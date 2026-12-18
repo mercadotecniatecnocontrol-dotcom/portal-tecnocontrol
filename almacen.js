@@ -663,6 +663,14 @@
   window.__almListaAlmacenes = function(){ return cargarAlmacenes(); };
   window.__almAgregarAlmacenGlobal = function(nombre){ return agregarAlmacen(String(nombre||'').trim().toUpperCase()); };
 
+  // ── (18-dic-2026) Pedidos jalados de Aspel no traen PDF: se muestra la reproducci\u00f3n con los datos de Aspel ──
+  window.__almVerPedidoDoc = function(id, folio, tienePdf){
+    if (tienePdf) return window.__almVerPDF(id);
+    if (folio && typeof window.tcVerDocAspel === 'function') return window.tcVerDocAspel(folio);
+    if (window.mostrarPush) window.mostrarPush('Almac\u00e9n','Este pedido no tiene PDF adjunto todav\u00eda','\u26a0\ufe0f');
+  };
+  function __almTieneDoc(p){ return !!(p && (p.tienePdfOriginal || (p.origen==='aspel' && p.folio))); }
+  function __almOnclickDoc(p){ return 'window.__almVerPedidoDoc(\''+p.id+'\',\''+String(p.folio||'').replace(/[^A-Za-z0-9-]/g,'')+'\','+(p.tienePdfOriginal?'true':'false')+')'; }
   // ── Ver el PDF original adjunto por Ventas al subir el pedido (solo lectura, para validar) ──
   window.__almVerPDF = function(id){
     // Abrir la pestaña YA, en el mismo clic (si se espera a la consulta
@@ -1680,7 +1688,7 @@
       + '<div class="alm-actions">'
       +   '<button class="alm-btn alm-btn-ghost alm-btn-icon" title="Ver historial" onclick="window.__almVerHistorial(\''+p.id+'\')">'
       +     '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg></button>'
-      +   (p.tienePdfOriginal?('<button class="alm-btn alm-btn-ghost alm-btn-icon" title="Ver PDF original" onclick="window.__almVerPDF(\''+p.id+'\')">'
+      +   (__almTieneDoc(p)?('<button class="alm-btn alm-btn-ghost alm-btn-icon" title="'+(p.tienePdfOriginal?'Ver PDF original':'Ver pedido de Aspel')+'" onclick="'+__almOnclickDoc(p)+'">'
       +     '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></button>'):'')
       +   botonMover(p)
       +   boton
@@ -1799,7 +1807,7 @@
       +     '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg></button>'
       +   (!esperandoFirma?'<button class="alm-btn alm-btn-ghost alm-btn-icon" title="Cancelar pedido" onclick="window.__almAbrirCancelar(\''+p.id+'\')" style="color:#dc2626;">'
       +     '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg></button>':'')
-      +   (p.tienePdfOriginal?('<button class="alm-btn alm-btn-ghost alm-btn-icon" title="Ver PDF original" onclick="window.__almVerPDF(\''+p.id+'\')">'
+      +   (__almTieneDoc(p)?('<button class="alm-btn alm-btn-ghost alm-btn-icon" title="'+(p.tienePdfOriginal?'Ver PDF original':'Ver pedido de Aspel')+'" onclick="'+__almOnclickDoc(p)+'">'
       +     '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></button>'):'')
       +   (p.numOrdenesCompra?('<button class="alm-btn alm-btn-ghost alm-btn-icon" title="Documentos adjuntos ('+p.numOrdenesCompra+')" onclick="window.__almVerDocumentos(\''+p.id+'\')">'
       +     '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><line x1="12" y1="15" x2="12" y2="3"/></svg></button>'):'')
@@ -2616,7 +2624,7 @@
             // (23-nov-2026) Sin evidencia subida pero con remisión en Aspel: verde y abre el PDF de Aspel
             : chipAdjunto('Remisión', true, 'window.__almPDFRemisionAspel(\''+esc(e.folio||'')+'\',\'\')'))
         + chipAdjunto('Documento', e.numDocumentos>0, 'window.__almVerDetalleHistorial(\''+e.id+'\')')
-        + chipAdjunto('PDF original', e.tienePdfOriginal, 'window.__almVerPDF(\''+e.id+'\')')
+        + chipAdjunto(e.tienePdfOriginal?'PDF original':'Pedido Aspel', __almTieneDoc(e), __almOnclickDoc(e))
         + chipAdjunto('Carátula envío', !!e.caratulaEnvio, 'window.__almVerDetalleHistorial(\''+e.id+'\')');
       // Botón para subir evidencia (archivo, QR o enlace) directo desde el historial.
       // Preselecciona lo que falta: primero salida, luego remisión.
@@ -2670,7 +2678,7 @@
       +   '<div><strong>Remisión Aspel:</strong> '+(e.remisionAspelFolio?('<b style="color:#16a34a;">'+esc(e.remisionAspelFolio)+'</b>'+(e.remisionAspelFecha?(' · '+fmtFecha(new Date(e.remisionAspelFecha).getTime())):'')):'<span style="color:#94a3b8;">sin remisionar</span>')+'</div>'
       + '</div>'
       + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;">'
-      +   (e.tienePdfOriginal ? '<button type="button" onclick="event.stopPropagation();window.__almVerPDF(\''+e.id+'\')" style="border:1px solid #0891b2;background:#fff;color:#0891b2;border-radius:8px;font-size:11.5px;font-weight:700;padding:6px 12px;cursor:pointer;">📄 Ver PDF original del pedido</button>' : '')
+      +   (__almTieneDoc(e) ? '<button type="button" onclick="event.stopPropagation();'+__almOnclickDoc(e)+'" style="border:1px solid #0891b2;background:#fff;color:#0891b2;border-radius:8px;font-size:11.5px;font-weight:700;padding:6px 12px;cursor:pointer;">📄 '+(e.tienePdfOriginal?'Ver PDF original del pedido':'Ver pedido de Aspel')+'</button>' : '')
       +   (remisionesDePedido(e).length ? '<button type="button" onclick="event.stopPropagation();window.__almPDFRemisionAspel(\''+esc(e.folio||'')+'\',\'\')" style="border:1px solid #16a34a;background:#fff;color:#15803d;border-radius:8px;font-size:11.5px;font-weight:700;padding:6px 12px;cursor:pointer;">🧾 PDF remisión Aspel</button>' : '')
       +   (e.caratulaEnvio ? '<button type="button" onclick="event.stopPropagation();window.__almVerCaratula(\''+e.id+'\')" style="border:1px solid #8B4FD6;background:#fff;color:#8B4FD6;border-radius:8px;font-size:11.5px;font-weight:700;padding:6px 12px;cursor:pointer;">📦 Ver carátula de envío</button>' : '')
       + '</div>'
