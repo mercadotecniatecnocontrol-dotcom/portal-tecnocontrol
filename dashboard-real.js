@@ -51,7 +51,7 @@
     'Compras': { txt: 'Requisiciones de compra', partes: [{ tabla: 'compras_requisiciones', sel: 'estatus',
       cls: function (r) { var e = low(r.estatus);
         if (e === 'rechazada' || e === 'cancelada') return null;
-        if (e === 'recibida') return 'done';
+        if (e === 'recibida' || e === 'cerrada_externa') return 'done';
         if (e === 'pendiente' || !e) return 'pend';
         return 'proc'; } }] },
     'Flotilla': { txt: 'Solicitudes de vehículos', partes: [{ tabla: 'flotilla_solicitudes', sel: 'estado',
