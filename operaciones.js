@@ -16006,52 +16006,146 @@
     };
 
     window.opsExportarFoliosPDF = function () {
+        // Seguimiento de folios (reescrito 19-dic-2026): tabla por colores que se entiende a la primera.
+        // Antes: nunca agregaba página nueva y todo salía encimado en una sola hoja.
         if (!window.jspdf) { alert("Librería PDF no cargada."); return; }
         const { jsPDF } = window.jspdf;
         const docu = new jsPDF({ orientation: "landscape", unit: "mm", format: "letter" });
-        const PW = 279.4, PH = 215.9, ML = 12, MR = 12;
-        const AZUL = { r: 29, g: 46, b: 115 };
-        let y = 20;
+        const PW = 279.4, PH = 215.9, ML = 12, MR = 12, ANCHO = PW - ML - MR;
+        const NAVY = [29, 46, 115], TINTA = [30, 41, 59], GRIS = [100, 116, 139], LINEA = [226, 232, 240];
+        const ahora = new Date(), FIN_OXXO = new Date("2027-01-01T00:00:00");
+        const hace7 = new Date(ahora.getTime() - 7 * 86400000);
+        const finHoy = new Date(ahora); finHoy.setHours(23, 59, 59, 999);
+        const fecha = v => { if (!v) return null; if (v && typeof v.toDate === "function") return v.toDate(); if (typeof v === "object" && v.fecha) v = v.fecha; const d = new Date(String(v).length === 16 ? v + ":00" : v); return isNaN(d) ? null : d; };
+        const txt = t => String(t == null ? "" : t).replace(/[^\x20-\x7E\u00A0-\u00FF]/g, " ").replace(/\s+/g, " ").trim();
+        const esOxxo = f => /oxxo|fractal|fracttal/i.test([f.clienteNombre, f.cliente, f.razonSocial].join(" "));
+        const GRUPOS = [
+            { id: "tarde", tit: "SE PASÓ LA HORA", corto: "Vencido", exp: "Ya se venció y no está terminado. Es lo primero.", c: [231, 64, 43], bg: [254, 226, 226] },
+            { id: "hoy", tit: "HAY QUE IR HOY", corto: "Hoy", exp: "Se vence hoy. Si no tiene técnico, hay que asignarle uno.", c: [234, 88, 12], bg: [255, 237, 213] },
+            { id: "quedo", tit: "SE ATENDIÓ, PERO QUEDÓ ALGO", corto: "Falta algo", exp: "El técnico ya fue, pero falta algo por hacer.", c: [124, 58, 237], bg: [237, 233, 254] },
+            { id: "antes31", tit: "HAY QUE IR ANTES DEL 31", corto: "Antes del 31", exp: "Son de OXXO GAS: se trabaja con ellos solo hasta el 31 de diciembre.", c: [202, 138, 4], bg: [254, 249, 195] },
+            { id: "tiempo", tit: "CON TIEMPO", corto: "Con tiempo", exp: "Todavía no se vencen.", c: [100, 116, 139], bg: [241, 245, 249] },
+            { id: "listo", tit: "LISTOS (ÚLTIMOS 7 DÍAS)", corto: "Listo", exp: "Ya quedaron. Los más viejos están en el Excel completo.", c: [21, 128, 61], bg: [220, 252, 231] }
+        ];
+        const datos = {}; GRUPOS.forEach(g => { datos[g.id] = []; });
+        let fuera = 0;
+        cacheFolios.forEach(f => {
+            if (!f || f.cancelado) return;
+            const texto = [f.estacion, f.conceptoGeneral, f.clienteNombre].join(" ");
+            if (f.conceptoGeneral === "Atención a folios" || f.conceptoGeneral === "Guardia" || /permiso|vacacion|demo|prueba/i.test(texto)) { fuera++; return; }
+            if (!(f.folioClienteId || f.vencimiento || f.prioridad)) { fuera++; return; }
+            if (esOxxo(f) && ahora >= FIN_OXXO) return;
+            const est = String(f.hojaEstatus || "").toUpperCase();
+            const pq = f.pendienteQueda && f.pendienteQueda.texto && !f.pendienteQueda.resuelto;
+            const cierre = fecha(f.fechaSolucion) || fecha(f.cierreAtencion);
+            const atendido = !!(f.fechaSolucion || f.cierreAtencion || est === "RESUELTO" || est === "NO CORRESPONDE");
+            const v = fecha(f.vencimiento);
+            let g;
+            if (pq) g = "quedo";
+            else if (atendido) { if (cierre && cierre >= hace7) g = "listo"; else return; }
+            else if (v && v < ahora) g = "tarde";
+            else if (v && v <= finHoy) g = "hoy";
+            else if (esOxxo(f) && (!v || v >= FIN_OXXO)) g = "antes31";
+            else g = "tiempo";
+            datos[g].push(f);
+        });
+        const orden = (a, b) => { const va = fecha(a.vencimiento), vb = fecha(b.vencimiento); return (va ? va.getTime() : 9e15) - (vb ? vb.getTime() : 9e15); };
+        GRUPOS.forEach(g => datos[g.id].sort(g.id === "listo" ? (a, b) => ((fecha(b.fechaSolucion) || fecha(b.cierreAtencion) || 0) - (fecha(a.fechaSolucion) || fecha(a.cierreAtencion) || 0)) : orden));
+        const cuando = (f, g) => {
+            if (g === "listo") { const c = fecha(f.fechaSolucion) || fecha(f.cierreAtencion); return c ? "Quedó " + c.toLocaleDateString("es-MX", { day: "numeric", month: "short" }) : "Quedó"; }
+            const v = fecha(f.vencimiento); if (!v) return "Sin fecha";
+            const h = (v - ahora) / 3600000;
+            if (h < 0) { const d = Math.round(-h / 24); return -h < 24 ? "Venció hace " + Math.max(1, Math.round(-h)) + " h" : "Venció hace " + d + " día" + (d > 1 ? "s" : ""); }
+            const hora = v.toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" });
+            if (v <= finHoy) return "Hoy " + hora;
+            return v.toLocaleDateString("es-MX", { weekday: "short", day: "numeric", month: "short" }) + " " + hora;
+        };
 
-        function encabezado(esPrimera) {
-            docu.setFillColor(AZUL.r, AZUL.g, AZUL.b); docu.rect(0, 0, PW, 2.2, "F");
+        const cols = [["¿CÓMO VA?", 27], ["ESTACIÓN", 50], ["¿QUÉ PASA?", 68], ["FOLIO", 24], ["CLIENTE", 24], ["¿CUÁNDO?", 30], ["TÉCNICO", ANCHO - 223]];
+        let y = 0;
+        const encabezado = () => {
+            docu.setFillColor(...NAVY); docu.rect(0, 0, PW, 2.5, "F");
             try { if (window.LOGO_TECNOCONTROL_B64) docu.addImage("data:image/png;base64," + window.LOGO_TECNOCONTROL_B64, "PNG", ML, 6, 24, 7.14); } catch (e) {}
-            docu.setTextColor(AZUL.r, AZUL.g, AZUL.b); docu.setFont("helvetica", "bold"); docu.setFontSize(9);
-            docu.text(esPrimera ? "Folios · Seguimiento puntual" : "Folios · Seguimiento puntual (continuación)", ML + 28, 10.5);
-            docu.setTextColor(120, 120, 120); docu.setFont("helvetica", "normal"); docu.setFontSize(7);
-            docu.text("Generado: " + new Date().toLocaleString("es-MX") + " · " + cacheFolios.length + " folio(s)", PW - MR, 10.5, { align: "right" });
-            docu.setDrawColor(226, 232, 240); docu.line(ML, 17, PW - MR, 17);
-            docu.setFillColor(241, 245, 249); docu.rect(ML, 20, PW - ML - MR, 6, "F");
-            docu.setFont("helvetica", "bold"); docu.setFontSize(7.5); docu.setTextColor(51, 65, 85);
-            const cols = ["O.S.", "Estación", "Cliente/Prioridad", "Solicitud", "Vencimiento", "Atención", "Solución", "Responsable", "Estado"];
-            const anchos = [16, 46, 34, 22, 22, 20, 20, 38, 24];
-            let x = ML + 1;
-            cols.forEach((c, i) => { docu.text(c, x, 24); x += anchos[i]; });
-            return { y: 30, anchos };
-        }
-        let pos = encabezado(true);
-        y = pos.y;
-        const anchos = pos.anchos;
+            docu.setFont("helvetica", "bold"); docu.setFontSize(14); docu.setTextColor(...NAVY);
+            docu.text("Seguimiento de folios", ML + 28, 11.5);
+            docu.setFont("helvetica", "normal"); docu.setFontSize(8); docu.setTextColor(...GRIS);
+            docu.text(txt(ahora.toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) + " · " + ahora.toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" })), PW - MR, 10.5, { align: "right" });
+            docu.setDrawColor(...LINEA); docu.line(ML, 16, PW - MR, 16);
+            y = 21;
+        };
+        const cabTabla = () => {
+            docu.setFillColor(...NAVY); docu.rect(ML, y, ANCHO, 6.5, "F");
+            docu.setFont("helvetica", "bold"); docu.setFontSize(7.5); docu.setTextColor(255, 255, 255);
+            let x = ML + 2; cols.forEach(([c, w]) => { docu.text(c, x, y + 4.4); x += w; });
+            y += 6.5;
+        };
+        const nuevaPagina = () => { docu.addPage(); encabezado(); };
 
-        cacheFolios.forEach((f, idx) => {
-            if (y > PH - 15) { pos = encabezado(false); y = pos.y; }
-            const info = opsCalcularSemaforoFolio(f);
-            if (idx % 2 === 1) { docu.setFillColor(248, 250, 252); docu.rect(ML, y - 4, PW - ML - MR, 6, "F"); }
-            docu.setFont("helvetica", "normal"); docu.setFontSize(7); docu.setTextColor(30, 41, 59);
-            const cp = [f.clienteNombre, f.prioridad].filter(Boolean).join(" · ") || "—";
-            const valores = [
-                f.folioOS || "—", (f.estacion || "").slice(0, 32), cp.slice(0, 22),
-                opsFmtFechaCorta(f.fechaSolicitud) || "—", opsFmtFechaCorta(f.vencimiento) || "—",
-                f.fechaAtencion ? opsFmtFechaCorta(f.fechaAtencion) : "—", f.fechaSolucion ? opsFmtFechaCorta(f.fechaSolucion) : "—",
-                opsResponsableFolio(f).slice(0, 24), info.semaforo || "—",
-            ];
-            let x = ML + 1;
-            valores.forEach((v, i) => { docu.text(String(v), x, y); x += anchos[i]; });
+        encabezado();
+        // Resumen arriba: un cuadro por color con su número.
+        const visibles = GRUPOS.filter(g => datos[g.id].length);
+        const anchoCaja = (ANCHO - (visibles.length - 1) * 3) / Math.max(1, visibles.length);
+        visibles.forEach((g, i) => {
+            const x = ML + i * (anchoCaja + 3);
+            docu.setFillColor(...g.bg); docu.roundedRect(x, y, anchoCaja, 20, 2, 2, "F");
+            docu.setFillColor(...g.c); docu.rect(x, y, 2.5, 20, "F");
+            docu.setFont("helvetica", "bold"); docu.setFontSize(20); docu.setTextColor(...g.c);
+            docu.text(String(datos[g.id].length), x + 6, y + 11);
+            docu.setFontSize(7.5); docu.text(docu.splitTextToSize(g.tit, anchoCaja - 9).slice(0, 2), x + 6, y + 15.5);
+        });
+        y += 25;
+        if (!visibles.length) { docu.setFontSize(12); docu.setTextColor(...GRIS); docu.text("No hay folios pendientes.", ML, y + 6); }
+
+        visibles.forEach(g => {
+            if (y + 28 > PH - 12) nuevaPagina();
+            // Franja del grupo
+            docu.setFillColor(...g.bg); docu.rect(ML, y, ANCHO, 11, "F");
+            docu.setFillColor(...g.c); docu.rect(ML, y, 3, 11, "F");
+            docu.circle(ML + 9, y + 5.5, 2.6, "F");
+            docu.setFont("helvetica", "bold"); docu.setFontSize(11.5); docu.setTextColor(...g.c);
+            docu.text(g.tit + "  (" + datos[g.id].length + ")", ML + 14, y + 5);
+            docu.setFont("helvetica", "normal"); docu.setFontSize(8); docu.setTextColor(...TINTA);
+            docu.text(g.exp, ML + 14, y + 9.2);
+            y += 13; cabTabla();
+            datos[g.id].forEach((f, i) => {
+                const tec = (f.tecnicosAsignadosNombres || []).join(", ") || f.tecnicoResponsableNombre || "";
+                const que = g.id === "quedo" ? "FALTA: " + f.pendienteQueda.texto : (f.comentarios || f.snCategoria || "");
+                const vals = ["", f.estacion || "Sin estación", que, f.folioClienteId || f.folioOS || "—", esOxxo(f) ? "OXXO GAS" : (f.clienteNombre || "—"), cuando(f, g.id), tec || "SIN TÉCNICO"];
+                docu.setFontSize(8);
+                const partes = vals.map((v, k) => k === 0 ? [""] : docu.splitTextToSize(txt(v), cols[k][1] - 3).slice(0, 3));
+                const alto = Math.max(7, Math.max(...partes.map(p => p.length)) * 3.4 + 3);
+                if (y + alto > PH - 12) { nuevaPagina(); cabTabla(); }
+                if (i % 2 === 1) { docu.setFillColor(248, 250, 252); docu.rect(ML, y, ANCHO, alto, "F"); }
+                // Columna «¿Cómo va?»: círculo de color + palabra
+                docu.setFillColor(...g.c); docu.circle(ML + 4, y + 3.6, 1.8, "F");
+                docu.setFont("helvetica", "bold"); docu.setFontSize(8); docu.setTextColor(...g.c); docu.text(g.corto, ML + 7.5, y + 4.6);
+                let x = ML + 2 + cols[0][1];
+                partes.forEach((p, k) => {
+                    if (k === 0) return;
+                    const rojo = (k === 6 && !tec) || (k === 5 && g.id === "tarde");
+                    docu.setFont("helvetica", k === 1 || k === 5 || rojo ? "bold" : "normal");
+                    docu.setTextColor(...(rojo ? [185, 28, 28] : k === 1 ? NAVY : (k === 2 && g.id === "quedo") ? g.c : TINTA));
+                    docu.text(p, x, y + 4.6);
+                    x += cols[k][1];
+                });
+                y += alto; docu.setDrawColor(...LINEA); docu.line(ML, y, PW - MR, y);
+            });
             y += 6;
         });
-
+        if (fuera) {
+            if (y + 8 > PH - 12) nuevaPagina();
+            docu.setFont("helvetica", "italic"); docu.setFontSize(7.5); docu.setTextColor(...GRIS);
+            docu.text(fuera + " registro(s) que no son folios (vacaciones, permisos, pruebas o servicios internos) no salen aquí; están en el Excel completo.", ML, y + 4);
+        }
+        // Número de página en cada hoja
+        const total = docu.getNumberOfPages();
+        for (let p = 1; p <= total; p++) {
+            docu.setPage(p); docu.setFont("helvetica", "normal"); docu.setFontSize(7.5); docu.setTextColor(...GRIS);
+            docu.text("Página " + p + " de " + total, PW / 2, PH - 5, { align: "center" });
+        }
+        const nombre = "Seguimiento_folios_" + opsFechaHora().slice(0, 10) + ".pdf";
         try { window.open(docu.output("bloburl"), "_blank"); }
-        catch (e) { docu.save("Folios_seguimiento_" + opsFechaHora().slice(0, 10) + ".pdf"); }
+        catch (e) { docu.save(nombre); }
     };
 
     // ═══ Secciones "Aplica / No aplica" del folio (Glen, sep-2026) ═══
