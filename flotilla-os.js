@@ -49,13 +49,13 @@ const hoyISO=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMont
 const badge=e=>{const x=ESTADO[e]||[e,'#475569','#F1F5F9'];return '<span class="fos-bdg" style="color:'+x[1]+';background:'+x[2]+'">'+esc(x[0])+'</span>';};
 
 // ── Estado ──
-const S={tec:null,alm:null,talonarios:[],os:[],exist:null,tab:'capturar',f:null,pag:1,q:'',buscando:false};
+const S={tec:null,alm:null,talonarios:[],os:[],exist:null,tab:'capturar',f:null,pag:1,q:'',buscando:false,c:null,pzDest:'f'};
 
 // ── Estilos ──
 function css(){
   if(document.getElementById('fos-css'))return;
   const s=document.createElement('style');s.id='fos-css';s.textContent=[
-'.fos-ov{position:fixed;inset:0;background:rgba(10,22,40,.55);z-index:10050;display:flex;align-items:flex-end;justify-content:center;font-family:inherit}',
+'.fos-ov{position:fixed;inset:0;background:rgba(10,22,40,.55);z-index:100001;display:flex;align-items:flex-end;justify-content:center;font-family:inherit}',
 '.fos-md{background:#fff;border-radius:18px 18px 0 0;width:100%;max-width:760px;height:96vh;display:flex;flex-direction:column;overflow:hidden;color:#0A1628}',
 '@media(min-width:700px){.fos-ov{align-items:center;padding:16px}.fos-md{border-radius:16px;height:92vh}}',
 '.fos-hd{display:flex;align-items:center;gap:12px;padding:14px 16px;border-bottom:1px solid #E2E8F0}',
@@ -93,7 +93,7 @@ function css(){
 '@keyframes fosSk{0%{background-position:100% 50%}100%{background-position:0 50%}}',
 '.fos-firma{border:1.5px dashed #94A3B8;border-radius:12px;background:#F8FAFD;touch-action:none;width:100%;height:150px;display:block}',
 '.fos-pag{display:flex;justify-content:center;align-items:center;gap:8px;margin-top:8px;font-size:12px;color:#64748B}',
-'.fos-toast{position:fixed;left:50%;bottom:90px;transform:translate(-50%,20px);background:#0A1628;color:#fff;padding:11px 16px;border-radius:10px;font-size:13px;font-weight:700;z-index:10100;opacity:0;transition:.25s;max-width:90vw;text-align:center}',
+'.fos-toast{position:fixed;left:50%;bottom:90px;transform:translate(-50%,20px);background:#0A1628;color:#fff;padding:11px 16px;border-radius:10px;font-size:13px;font-weight:700;z-index:100100;opacity:0;transition:.25s;max-width:90vw;text-align:center}',
 '.fos-toast.on{opacity:1;transform:translate(-50%,0)}.fos-toast.err{background:#B91C1C}',
 '.fos-app-ic{position:relative;width:32px;height:32px;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;margin-right:6px;flex-shrink:0;padding:0}',
 '.fos-app-ic i{position:absolute;top:-3px;right:-3px;min-width:15px;height:15px;border-radius:100px;background:'+RED+';color:#fff;font:900 9.5px/15px inherit;font-family:inherit;font-style:normal;text-align:center;padding:0 3px}'
@@ -248,7 +248,8 @@ function vCapturar(bd,ft){
   if(!l.length){bd.innerHTML='<div class="fos-empty"><b>No tienes hojas disponibles</b>'+(porAceptar().length?'Primero acepta tu talonario en «Mis talonarios».':'Pide a Operaciones que te entregue un talonario nuevo.')+'</div>';return;}
   const f=S.f,os=l.find(o=>o.id===f.os_id),menor=l[0],salto=os&&os.numero>menor.numero;
   const v=(k,t,tipo,ph)=>'<label class="fos-lbl">'+t+'</label><input class="fos-in" type="'+(tipo||'text')+'" value="'+esc(f[k])+'" placeholder="'+esc(ph||'')+'" oninput="flOsCampo(\''+k+'\',this.value)">';
-  bd.innerHTML='<div class="fos-ayuda">Copia aquí lo que escribiste en la hoja de papel. Las piezas salen de tu almacén. Al final toma foto de la hoja con el sello de la estación.</div>'+
+  bd.innerHTML='<div class="fos-ayuda"><b>Lo normal es llenar la O.S. al cerrar tu servicio</b> (en Mis servicios, «Cerrar servicio»): así queda ligada al servicio con sus evidencias. Usa esta pantalla solo si la hoja no es de un servicio que tengas en la app.</div>'+
+    '<label class="fos-lbl" style="margin-top:0">¿Por qué no es de un servicio de la app?</label><textarea class="fos-in" placeholder="Ej. servicio que me pidieron por teléfono y no me programaron" oninput="flOsCampo(\'sin_servicio\',this.value)">'+esc(f.sin_servicio||'')+'</textarea>'+
     '<label class="fos-lbl" style="margin-top:0">Número rojo de la hoja</label><div class="fos-num"><div style="flex:1"><b>'+esc(os?os.serie+' '+os.numero:'—')+'</b><small>Te toca usar la '+menor.numero+'. Tienes '+l.length+' hojas disponibles.</small></div>'+
     '<select class="fos-in" style="width:auto;height:38px" onchange="flOsCampo(\'os_id\',Number(this.value),1)">'+l.map(o=>'<option value="'+o.id+'"'+(o.id===f.os_id?' selected':'')+'>'+o.numero+'</option>').join('')+'</select></div>'+
     (salto?'<div class="fos-aviso">'+svg(IC.alerta,16)+'<div>Estás usando la <b>'+os.numero+'</b> pero la <b>'+menor.numero+'</b> sigue sin usar. Escribe por qué (por ejemplo: se la di a un compañero, se rompió, la usé en otra estación).<textarea class="fos-in" style="margin-top:6px" oninput="flOsCampo(\'motivo_salto\',this.value)">'+esc(f.motivo_salto)+'</textarea></div></div>':'')+
@@ -292,16 +293,18 @@ window.flOsEstLibre=function(){
 window.flOsEstQuitar=function(){Object.assign(S.f,{estacion:null,estacion_nombre:'',razon_social:'',ciudad:''});pintar();};
 
 // Piezas
-function piezasHTML(){
-  const f=S.f;
+const dest=d=>d==='c'?S.c:S.f;
+function piezasHTML(d){
+  d=d||'f';const f=dest(d);
   if(!S.alm)return '<div class="fos-aviso">'+svg(IC.alerta,16)+'<div>No tienes un almacén de Aspel ligado. Pide a Operaciones que lo ligue. Mientras, puedes enviar la O.S. sin piezas.</div></div>';
-  return (f.piezas.length?f.piezas.map((p,i)=>'<div class="fos-pz"><div class="m"><b>'+esc(p.descripcion||p.clave)+'</b><small>'+esc(p.clave)+(p.linea?' · '+esc(p.linea):'')+' · tienes '+esc(p.existencia)+'</small></div><div class="fos-cant"><button title="Menos" onclick="flOsCant('+i+',-1)">'+svg(IC.menos,14)+'</button><input type="number" inputmode="decimal" min="0" step="any" value="'+esc(p.cantidad)+'" onchange="flOsCantSet('+i+',this.value)"><button title="Más" onclick="flOsCant('+i+',1)">'+svg(IC.mas,14)+'</button></div></div>').join(''):'<div style="font-size:12.5px;color:#64748B;margin-bottom:6px">Sin piezas. Si no usaste piezas, déjalo así.</div>')+
-    '<button class="fos-b full" style="width:100%" onclick="flOsPiezas()">'+svg(IC.mas,15)+' Agregar pieza</button>';
+  return (f.piezas.length?f.piezas.map((p,i)=>'<div class="fos-pz"><div class="m"><b>'+esc(p.descripcion||p.clave)+'</b><small>'+esc(p.clave)+(p.linea?' · '+esc(p.linea):'')+' · tienes '+esc(p.existencia)+'</small></div><div class="fos-cant"><button type="button" title="Menos" onclick="flOsCant(\''+d+'\','+i+',-1)">'+svg(IC.menos,14)+'</button><input type="number" inputmode="decimal" min="0" step="any" value="'+esc(p.cantidad)+'" onchange="flOsCantSet(\''+d+'\','+i+',this.value)"><button type="button" title="Más" onclick="flOsCant(\''+d+'\','+i+',1)">'+svg(IC.mas,14)+'</button></div></div>').join(''):'<div style="font-size:12.5px;color:#64748B;margin-bottom:6px">Sin piezas. Si no usaste piezas, déjalo así.</div>')+
+    '<button type="button" class="fos-b full" style="width:100%" onclick="flOsPiezas(\''+d+'\')">'+svg(IC.mas,15)+' Agregar pieza</button>';
 }
-function repintarPiezas(){const d=document.getElementById('fos-pz');if(d)d.innerHTML=piezasHTML();}
-window.flOsCant=function(i,n){const p=S.f.piezas[i];if(!p)return;p.cantidad=Math.round((Number(p.cantidad)+n)*1000)/1000;if(p.cantidad<=0)S.f.piezas.splice(i,1);repintarPiezas();};
-window.flOsCantSet=function(i,v){const p=S.f.piezas[i];if(!p)return;const n=Number(v);if(!(n>0))S.f.piezas.splice(i,1);else p.cantidad=n;repintarPiezas();};
-window.flOsPiezas=async function(){
+function repintarPiezas(d){d=d||S.pzDest;const el=document.getElementById(d==='c'?'fos-c-pz':'fos-pz');if(el)el.innerHTML=piezasHTML(d);}
+window.flOsCant=function(d,i,n){const f=dest(d),p=f&&f.piezas[i];if(!p)return;p.cantidad=Math.round((Number(p.cantidad)+n)*1000)/1000;if(p.cantidad<=0)f.piezas.splice(i,1);repintarPiezas(d);};
+window.flOsCantSet=function(d,i,v){const f=dest(d),p=f&&f.piezas[i];if(!p)return;const n=Number(v);if(!(n>0))f.piezas.splice(i,1);else p.cantidad=n;repintarPiezas(d);};
+window.flOsPiezas=async function(d){
+  S.pzDest=d||'f';
   modal('fos-pzs',cabecera(IC.buscar,'Agregar pieza','De tu almacén '+esc(S.alm),"document.getElementById('fos-pzs').remove()")+
     '<div class="fos-bd"><input class="fos-in" id="fos-pz-q" placeholder="Busca por clave, descripción o línea" oninput="flOsPzBuscar(this.value)" style="margin-bottom:10px"><div id="fos-pz-l"><div class="fos-sk"></div><div class="fos-sk"></div></div></div>');
   try{await cargarExistencias();}catch(e){document.getElementById('fos-pz-l').innerHTML='<div class="fos-empty"><b>No se pudo cargar tu almacén</b>'+esc(e.message)+'</div>';return;}
@@ -316,9 +319,10 @@ window.flOsPzBuscar=function(t){
 };
 window.flOsPzElegir=function(i){
   const e=(window.__fosPz||[])[i];if(!e)return;
-  const ya=S.f.piezas.find(p=>p.clave===e.clave);
-  if(ya)ya.cantidad=Number(ya.cantidad)+1;else S.f.piezas.push({clave:e.clave,descripcion:e.descripcion,linea:e.linea,existencia:e.existencia,cantidad:1});
-  document.getElementById('fos-pzs').remove();repintarPiezas();toast('Pieza agregada. Ajusta la cantidad si usaste más de una.');
+  const f=dest(S.pzDest);if(!f)return;
+  const ya=f.piezas.find(p=>p.clave===e.clave);
+  if(ya)ya.cantidad=Number(ya.cantidad)+1;else f.piezas.push({clave:e.clave,descripcion:e.descripcion,linea:e.linea,existencia:e.existencia,cantidad:1});
+  document.getElementById('fos-pzs').remove();repintarPiezas(S.pzDest);toast('Pieza agregada. Ajusta la cantidad si usaste más de una.');
 };
 
 // Foto
@@ -339,6 +343,7 @@ window.flOsEnviar=async function(){
   if(!f.fecha_servicio)return toast('Falta la fecha.','err');
   if(!String(f.trabajo_realizado).trim())return toast('Escribe el trabajo realizado.','err');
   if(!f.foto)return toast('Falta la foto de la hoja con el sello.','err');
+  if(String(f.sin_servicio||'').trim().length<5)return toast('Escribe por qué esta hoja no es de un servicio de la app.','err');
   const exceso=f.piezas.filter(p=>Number(p.cantidad)>Number(p.existencia));
   if(exceso.length&&!confirm('En tu almacén no alcanzan: '+exceso.map(p=>p.descripcion||p.clave).join(', ')+'. ¿Las usaste de todos modos? Operaciones lo va a revisar.'))return;
   if(!confirm('¿Enviar la '+os.serie+' '+os.numero+' a revisión? Después ya no la puedes cambiar.'))return;
@@ -354,7 +359,7 @@ window.flOsEnviar=async function(){
     const cambios={estado:'capturada',fecha_servicio:f.fecha_servicio,hora_inicio:f.hora_inicio||null,hora_fin:f.hora_fin||null,tipo_servicio:f.tipo_servicio,
       estacion_id:f.estacion?String(f.estacion.id):null,estacion_nombre:f.estacion_nombre,razon_social:f.razon_social||null,ciudad:f.ciudad||null,contacto:f.contacto||null,no_vehiculo:f.no_vehiculo||null,
       trabajo_realizado:f.trabajo_realizado,observaciones:f.observaciones||null,foto_os_url:ruta,evidencias:[{tipo:'hoja',bucket:BUCKET,ruta:ruta,en:new Date().toISOString()}],
-      capturado_en:new Date().toISOString(),motivo_fuera_consecutivo:os.numero>menor.numero?String(f.motivo_salto).trim():null};
+      capturado_en:new Date().toISOString(),motivo_fuera_consecutivo:os.numero>menor.numero?String(f.motivo_salto).trim():null,motivo_sin_servicio:String(f.sin_servicio||'').trim()||null};
     const r=await R('ops_os?id=eq.'+os.id+'&estado=eq.asignada',{method:'PATCH',body:cambios,headers:{Prefer:'return=representation'}});
     if(!r||!r.length)throw new Error('Esta hoja ya no está disponible. Actualiza e inténtalo con otra.');
     try{await R('ops_os_bitacora',{method:'POST',body:{os_id:os.id,accion:'captura_app',usuario:S.tec.nombre,detalle:{piezas:f.piezas.length}},headers:{Prefer:'return=minimal'}});}catch(e){}
@@ -381,6 +386,77 @@ window.flOsCancelarHoja=async function(){
     try{await R('ops_os_bitacora',{method:'POST',body:{os_id:os.id,accion:'marcada',usuario:S.tec.nombre,detalle:{estado:'cancelada',motivo:motivo.trim(),desde:'app'}},headers:{Prefer:'return=minimal'}});}catch(e){}
     toast('Hoja '+os.numero+' cancelada.');S.f=null;await cargarTodo();pintar();
   }catch(e){toast('No se pudo cancelar: '+e.message,'err');}
+};
+
+// ══════════════ O.S. DENTRO DEL CIERRE DEL SERVICIO (19-dic-2026) ══════════════
+// La hoja CHH se llena al cerrar el servicio (flotilla-movil.js, «Cerrar servicio»), así queda
+// ligada al servicio programado o al folio, que ya tiene la foto de la hoja y las evidencias.
+// flotilla-movil.js solo llama: flOsCierreHTML(f) · flOsCierreIniciar(f) · flOsCierreDatos()
+// y, ya guardado el cierre, flOsVincularCierre(datos, servicio).
+window.flOsCierreHTML=function(){return '<div id="fos-cierre"></div>';};
+window.flOsCierreIniciar=async function(){
+  S.c=null;const box=document.getElementById('fos-cierre');if(!box)return;
+  css();
+  try{if(!S.tec)await cargarTecnico();if(S.tec)await cargarTodo();}catch(e){return;}
+  if(!S.tec)return;
+  const l=libres();
+  if(!l.length){
+    box.innerHTML=porAceptar().length?'<div class="fos-aviso" style="margin:-4px 0 12px">'+svg(IC.alerta,16)+'<div>Tienes un talonario CHH sin aceptar. Acéptalo en el botón de hojas (arriba, junto a tu perfil) para poder elegir aquí el número de tu hoja.</div></div>':'';
+    return;
+  }
+  S.c={os_id:null,piezas:[],motivo_salto:'',sinChh:false};
+  pintarCierre();
+};
+function pintarCierre(){
+  const box=document.getElementById('fos-cierre');if(!box||!S.c)return;
+  const c=S.c,l=libres(),os=l.find(o=>o.id===c.os_id),menor=l[0],salto=os&&os.numero>menor.numero;
+  box.innerHTML='<div style="background:#FEF2F2;border:1.5px solid #FECACA;border-radius:12px;padding:10px 12px;margin:-4px 0 12px">'+
+    '<div style="font-size:12.5px;font-weight:900;color:#991B1B;margin-bottom:4px">¿Es una hoja CHH de tu talonario?</div>'+
+    '<div style="font-size:11.5px;color:#7F1D1D;margin-bottom:8px">Elige el número rojo de la hoja. Se escribe solo arriba y la hoja queda ligada a este servicio. Te toca usar la <b>'+menor.numero+'</b>.</div>'+
+    '<select class="fos-in" onchange="flOsCierreHoja(this.value)"><option value="">Elige el número de la hoja…</option>'+
+      l.map(o=>'<option value="'+o.id+'"'+(o.id===c.os_id?' selected':'')+'>'+esc(o.serie+' '+o.numero)+(o.id===menor.id?' (la que sigue)':'')+'</option>').join('')+
+      '<option value="no"'+(c.sinChh?' selected':'')+'>No es hoja CHH (la escribo a mano arriba)</option></select>'+
+    (salto?'<div class="fos-aviso">'+svg(IC.alerta,16)+'<div>Estás usando la <b>'+os.numero+'</b> pero la <b>'+menor.numero+'</b> sigue sin usar. Escribe por qué.<textarea class="fos-in" style="margin-top:6px" oninput="flOsCierreSalto(this.value)">'+esc(c.motivo_salto)+'</textarea></div></div>':'')+
+    (os?'<div style="font-size:12.5px;font-weight:900;color:#0A1628;margin:12px 0 6px">Piezas que usaste de tu almacén</div><div style="font-size:11.5px;color:#64748B;margin-bottom:6px">Cuentan como el material de almacén del servicio. Si no usaste piezas, déjalo vacío.</div><div id="fos-c-pz">'+piezasHTML('c')+'</div>':'')+
+  '</div>';
+  // Si es hoja CHH, el No. de O.S. se llena solo y las preguntas 8 y 9 (material) las cubren las piezas.
+  const inp=document.getElementById('fm-term-os'),mat=document.getElementById('fm-term-mat-wrap');
+  if(inp){if(os){inp.value=os.serie+' '+os.numero;inp.readOnly=true;inp.style.background='#F1F5F9';}else{if(inp.readOnly)inp.value='';inp.readOnly=false;inp.style.background='#fff';}}
+  if(mat)mat.style.display=os?'none':'block';
+}
+window.flOsCierreHoja=function(v){if(!S.c)return;if(v==='no'){S.c.os_id=null;S.c.sinChh=true;S.c.piezas=[];}else{S.c.os_id=Number(v)||null;S.c.sinChh=false;}pintarCierre();};
+window.flOsCierreSalto=function(v){if(S.c)S.c.motivo_salto=v;};
+// Lo que se guarda junto con el cierre (también en la cola sin señal). null = no es hoja CHH.
+window.flOsCierreDatos=function(){
+  const c=S.c;if(!c||!c.os_id)return null;
+  const l=libres(),os=l.find(o=>o.id===c.os_id),menor=l[0];
+  if(!os)return {error:'La hoja CHH que elegiste ya no está disponible. Elige otra.'};
+  if(os.numero>menor.numero&&!String(c.motivo_salto).trim())return {error:'Escribe por qué no usaste la hoja '+menor.numero+' (recuadro rojo de la hoja CHH).'};
+  return {os_id:os.id,serie:os.serie,numero:os.numero,alm:S.alm,motivo_salto:os.numero>menor.numero?String(c.motivo_salto).trim():null,
+    piezas:c.piezas.map(p=>({clave:p.clave,descripcion:p.descripcion||null,linea:p.linea||null,cantidad:Number(p.cantidad)}))};
+};
+// Liga la hoja CHH con el servicio ya cerrado. s = {servicioId, titulo, estacion, razonSocial, fecha, trabajo, auxiliar, tecnico, rutasOS}
+window.flOsVincularCierre=async function(d,s){
+  if(!d||!d.os_id)return {ok:false};
+  // ¿Ya quedó ligada (reintento desde la cola sin señal)?
+  const ya=await R('ops_os?id=eq.'+d.os_id+'&select=id,estado,servicio_id');
+  const x=(ya||[])[0];if(!x)return {ok:false,aviso:'La hoja '+d.serie+' '+d.numero+' no existe.'};
+  if(x.servicio_id===s.servicioId)return {ok:true};
+  if(x.estado!=='asignada')return {ok:false,aviso:'La hoja '+d.serie+' '+d.numero+' ya estaba usada en otra captura. Avisa a Operaciones.'};
+  const ahora=new Date().toISOString();
+  const cambios={estado:'capturada',servicio_id:s.servicioId,servicio_titulo:s.titulo||null,fecha_servicio:String(s.fecha||ahora).slice(0,10),
+    estacion_nombre:s.estacion||null,razon_social:s.razonSocial||null,trabajo_realizado:s.trabajo||null,observaciones:s.auxiliar?'Técnico auxiliar: '+s.auxiliar:null,
+    foto_os_url:(s.rutasOS||[])[0]||null,
+    evidencias:[{tipo:'servicio',servicio_id:s.servicioId,en:ahora}].concat((s.rutasOS||[]).map(r=>({tipo:'hoja',bucket:BUCKET,ruta:r,en:ahora}))),capturado_en:ahora,motivo_fuera_consecutivo:d.motivo_salto||null};
+  const r=await R('ops_os?id=eq.'+d.os_id+'&estado=eq.asignada',{method:'PATCH',body:cambios,headers:{Prefer:'return=representation'}});
+  if(!r||!r.length)return {ok:false,aviso:'La hoja '+d.serie+' '+d.numero+' ya no estaba disponible. Avisa a Operaciones.'};
+  if(d.piezas&&d.piezas.length){
+    try{await R('ops_os_partidas',{method:'POST',body:d.piezas.map(p=>({os_id:d.os_id,empresa:EMPRESA,cve_art:p.clave,descripcion:p.descripcion,linea:p.linea,cantidad:p.cantidad,almacen_origen:d.alm||null})),headers:{Prefer:'return=minimal'}});}
+    catch(e){try{await R('ops_os?id=eq.'+d.os_id,{method:'PATCH',body:{estado:'asignada',servicio_id:null,servicio_titulo:null,capturado_en:null,evidencias:null,foto_os_url:null},headers:{Prefer:'return=minimal'}});}catch(x2){}throw e;}
+  }
+  try{await R('ops_os_bitacora',{method:'POST',body:{os_id:d.os_id,accion:'captura_cierre',usuario:s.tecnico||(S.tec&&S.tec.nombre)||'App',detalle:{piezas:(d.piezas||[]).length,servicio:s.titulo||s.servicioId}},headers:{Prefer:'return=minimal'}});}catch(e){}
+  S.c=null;S.exist=null;
+  return {ok:true};
 };
 
 // ══════════════ BOTÓN EN LA APP (se pone solo) ══════════════
