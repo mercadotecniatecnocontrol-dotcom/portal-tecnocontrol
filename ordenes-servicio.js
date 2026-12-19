@@ -473,6 +473,7 @@
 
     var hoja = '<div class="osx-card"><div class="osx-dl">'
       + [['Técnico', o.tecnico_nombre || tecNombre(o.tecnico_id)], ['Fecha del servicio', fec(o.fecha_servicio)], ['Horario', [o.hora_inicio, o.hora_fin].filter(Boolean).join(' a ')], ['Tipo', o.tipo_servicio === 'garantia' ? 'Garantía' : o.tipo_servicio === 'ordinario' ? 'Ordinario' : ''],
+        ['Servicio ligado', o.servicio_id ? (o.servicio_titulo || 'Servicio') + ' (sus evidencias están en el servicio, en Operaciones)' : (o.motivo_sin_servicio ? 'Sin servicio: ' + o.motivo_sin_servicio : '')],
         ['Estación', o.estacion_nombre], ['Razón social', o.razon_social], ['Clave de cliente Aspel', o.cliente_clave_aspel], ['Contacto', o.contacto], ['Ciudad', o.ciudad], ['Vehículo', o.no_vehiculo], ['Capturada', fec(o.capturado_en, true)], ['Revisó', o.revisado_por ? o.revisado_por + ' · ' + fec(o.revisado_en, true) : ''], ['Autorizó', o.autorizado_por ? o.autorizado_por + ' · ' + fec(o.autorizado_en, true) : '']]
         .filter(function (x) { return x[1]; }).map(function (x) { return '<div><span>' + esc(x[0]) + '</span>' + esc(x[1]) + '</div>'; }).join('')
       + '</div>' + (o.trabajo_realizado ? '<div style="margin-top:10px;font-size:12.5px"><span style="font-size:10.5px;color:#64748b;text-transform:uppercase">Trabajo realizado</span><br>' + esc(o.trabajo_realizado) + '</div>' : '')
@@ -492,7 +493,8 @@
     if (b.accion === 'estado') return 'Cambió de «' + ((ESTADOS[b.de_estado] || {}).t || b.de_estado || '') + '» a «' + ((ESTADOS[b.a_estado] || {}).t || b.a_estado || '') + '»';
     if (b.accion === 'cobro') return 'Cobro: «' + ((COBRO[b.de_estado] || {}).t || b.de_estado || '') + '» → «' + ((COBRO[b.a_estado] || {}).t || b.a_estado || '') + '»';
     var d = b.detalle || {};
-    var txt = { captura_app: 'Capturó la O.S. en la app' + (d.piezas != null ? ' (' + d.piezas + (Number(d.piezas) === 1 ? ' pieza)' : ' piezas)') : ''), talonario_entregado: 'Se entregó el talonario al técnico', revision: 'Revisó contra la hoja física', autorizacion: 'Autorizó el material', envio_almacen: 'Mandó la orden a Almacén', conciliacion: 'Concilió con Aspel', marcada: 'Marcó la hoja', motivo_salto: 'Escribió el motivo del salto', cobro_datos: 'Actualizó datos de cobro' }[b.accion];
+    var nPz = d.piezas != null ? ' (' + d.piezas + (Number(d.piezas) === 1 ? ' pieza)' : ' piezas)') : '';
+    var txt = { captura_app: 'Capturó la O.S. en la app' + nPz, captura_cierre: 'Capturó la O.S. al cerrar el servicio' + (d.servicio ? ' «' + d.servicio + '»' : '') + nPz, talonario_entregado: 'Se entregó el talonario al técnico', revision: 'Revisó contra la hoja física', autorizacion: 'Autorizó el material', envio_almacen: 'Mandó la orden a Almacén', conciliacion: 'Concilió con Aspel', marcada: 'Marcó la hoja', motivo_salto: 'Escribió el motivo del salto', cobro_datos: 'Actualizó datos de cobro' }[b.accion];
     if (!txt) { txt = String(b.accion || 'Movimiento').replace(/_/g, ' '); txt = txt.charAt(0).toUpperCase() + txt.slice(1); } // nunca mostrar claves internas
     return txt + (d.motivo ? ': ' + d.motivo : '') + (d.texto ? ': ' + d.texto : '');
   }
