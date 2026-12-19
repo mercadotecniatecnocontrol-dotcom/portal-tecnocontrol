@@ -1735,6 +1735,54 @@ window.fmSeleccionarVeh = async function(eco){
 // ══════════════════════════════════════════
 // VISTA 1 — MI VEHÍCULO
 // ══════════════════════════════════════════
+// ── Vista principal: acciones con nombre y documentos del vehículo (19-dic-2026) ──
+// Antes las acciones eran 5 íconos sin texto en el encabezado y no había forma de ver los
+// documentos del vehículo. Ahora son botones grandes con nombre y una explicación corta.
+function fmAccionesHTML(){
+  const ic=function(p){return '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+p+'</svg>';};
+  const A=[
+    {on:"fmVista('solicitud')",t:'Reportar falla o servicio',s:'Del vehículo: falla, llantas, mantenimiento',c:'#fff',bg:'#1D2E73',i:ic('<path d="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z"/>')},
+    {on:"fmAbrirFlotante('material')",t:'Pedir material',s:'A Almacén, para un servicio',i:ic('<path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/>')},
+    {on:"fmAbrirFlotante('viaticos')",t:'Comprobar viáticos',s:'Sube tus tickets y facturas',i:ic('<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>')},
+    {on:"fmAbrirFlotante('cotizacion')",t:'Pedir cotización',s:'A Compras',i:ic('<path d="M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>')},
+    {on:"fmAbrirFlotante('requisicion')",t:'Requisición de compra',s:'Algo que hay que comprar',i:ic('<path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="15" y2="17"/>')}
+  ];
+  if(typeof window.flOsAbrir==='function'&&document.getElementById('fos-app-btn'))A.push({on:'flOsAbrir()',t:'Mis hojas CHH',s:'Talonarios y órdenes de servicio',i:ic('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5"/>')});
+  return '<div style="font-size:14px;font-weight:800;margin:4px 0 8px">¿Qué necesitas hacer?</div>'+
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px">'+A.map(function(a,i){
+      const prim=!!a.bg;
+      return '<button type="button" onclick="'+a.on+'" style="'+(i===0?'grid-column:1/-1;flex-direction:row;justify-content:flex-start;':'flex-direction:column;align-items:flex-start;')+'display:flex;gap:10px;min-height:'+(i===0?'62':'92')+'px;padding:12px;border-radius:14px;border:'+(prim?'none':'1.5px solid #E2E8F0')+';background:'+(a.bg||'#fff')+';color:'+(a.c||'#1D2E73')+';font-family:inherit;text-align:left;cursor:pointer;align-items:'+(i===0?'center':'flex-start')+'">'+
+        '<span style="display:flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:11px;flex-shrink:0;background:'+(prim?'rgba(255,255,255,.14)':'#EEF2FF')+'">'+a.i+'</span>'+
+        '<span><span style="display:block;font-size:13.5px;font-weight:800;line-height:1.2">'+a.t+'</span><span style="display:block;font-size:11px;font-weight:600;opacity:.7;margin-top:2px;line-height:1.3">'+a.s+'</span></span></button>';
+    }).join('')+'</div>';
+}
+const FM_DOCS_VEH=[['tarjeta','Tarjeta de circulación'],['poliza','Póliza de seguro'],['verificacion','Verificación ambiental']];
+function fmDocsVehHTML(v){
+  const filas=FM_DOCS_VEH.map(function(d){
+    const hay=!!(v&&v['doc_'+d[0]]);
+    return '<button type="button" '+(hay?'onclick="fmVerDocVeh(\''+d[0]+'\')"':'disabled')+' style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 12px;margin-bottom:6px;border:1.5px solid '+(hay?'#C7D2FE':'#E2E8F0')+';border-radius:12px;background:'+(hay?'#fff':'#F8FAFC')+';font-family:inherit;text-align:left;cursor:'+(hay?'pointer':'default')+'">'+
+      '<span style="color:'+(hay?'#1D2E73':'#94A3B8')+';display:flex">'+IC.doc+'</span>'+
+      '<span style="flex:1;font-size:13.5px;font-weight:800;color:'+(hay?'#0A1628':'#94A3B8')+'">'+d[1]+'</span>'+
+      (hay?'<span style="font-size:11.5px;font-weight:800;color:#1D2E73;background:#EEF2FF;border-radius:100px;padding:4px 10px">Ver</span>':'<span style="font-size:11px;font-weight:700;color:#94A3B8">No está cargada</span>')+'</button>';
+  }).join('');
+  const falta=FM_DOCS_VEH.some(function(d){return !(v&&v['doc_'+d[0]]);});
+  return '<div class="fm-card"><div class="fm-card-hd"><div class="fm-card-t">Documentos del vehículo</div></div>'+filas+
+    (falta?'<div style="font-size:11.5px;color:#64748B;margin-top:4px;line-height:1.4">Si te falta un documento, pídeselo a Flotilla: ellos lo suben desde el portal.</div>':'')+'</div>';
+}
+window.fmVerDocVeh=async function(tipo){
+  const d=FM_DOCS_VEH.find(function(x){return x[0]===tipo;}); const src=miVeh&&miVeh['doc_'+tipo]; if(!d||!src)return;
+  const esPDF=/^data:application\/pdf/.test(src)||/\.pdf(\?|$)/i.test(src);
+  let url=src; try{if(/^data:/.test(src)){url=URL.createObjectURL(await (await fetch(src)).blob());}}catch(e){}
+  const ov=document.createElement('div'); ov.className='fm-ov';
+  ov.innerHTML='<div class="fm-sheet" style="max-width:640px;height:92vh;display:flex;flex-direction:column;overflow:hidden">'+
+    '<div class="fm-sheet-hd"><h3>'+d[1]+' · ECO '+esc(miVeh.eco)+'</h3><button class="fm-sheet-x" title="Cerrar" aria-label="Cerrar">✕</button></div>'+
+    (esPDF?'<iframe src="'+url+'" style="flex:1;border:none;width:100%"></iframe>':'<div style="flex:1;overflow:auto;padding:12px;text-align:center;background:#F1F5F9"><img src="'+url+'" style="max-width:100%;border-radius:8px"></div>')+
+    '<div style="padding:10px 14px calc(env(safe-area-inset-bottom,0px) + 10px);border-top:1px solid #E2E8F0"><a href="'+url+'" download="'+tipo+'-eco-'+esc(miVeh.eco)+(esPDF?'.pdf':'.jpg')+'" class="fm-btn primary" style="text-decoration:none">Descargar</a></div></div>';
+  const cerrar=function(){ov.remove();if(url!==src){try{URL.revokeObjectURL(url);}catch(e){}}};
+  ov.querySelector('.fm-sheet-x').onclick=cerrar; ov.addEventListener('click',function(e){if(e.target===ov)cerrar();});
+  document.body.appendChild(ov);
+};
+
 function renderVehiculo(){
   // Rol libre sin vehículo seleccionado → mostrar selector
   if(esRolLibre()&&!miVeh){
@@ -1766,22 +1814,6 @@ function renderVehiculo(){
       <div style="display:flex;gap:6px;align-items:center">
         ${esRolLibre()?`<button onclick="adminCambiarVehiculo()" style="padding:7px 11px;border:1.5px solid #CBD5E1;border-radius:9px;background:#F1F5F9;color:#475569;font-size:11px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:5px"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>Cambiar</button>`:''}
         ${!esRolLibre()&&getEcosVinculados().length>1?`<button onclick="fmCambiarUnidad()" style="padding:7px 11px;border:1.5px solid #CBD5E1;border-radius:9px;background:#F1F5F9;color:#475569;font-size:11px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:5px"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>Mis unidades</button>`:''}
-        <button onclick="fmVista('solicitud')" class="fm-btn primary fm-btn-sm" style="gap:5px">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-          Solicitud
-        </button>
-        <button onclick="fmAbrirFlotante('material')" title="Solicitud de material" style="padding:7px 9px;border:1.5px solid #CBD5E1;border-radius:9px;background:#F1F5F9;color:#475569;cursor:pointer;display:inline-flex;align-items:center">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/></svg>
-        </button>
-        <button onclick="fmAbrirFlotante('cotizacion')" title="Cotizaciones a Compras" aria-label="Cotizaciones a Compras" style="padding:7px 9px;border:1.5px solid #CBD5E1;border-radius:9px;background:#F1F5F9;color:#475569;cursor:pointer;display:inline-flex;align-items:center">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
-        </button>
-        <button onclick="fmAbrirFlotante('viaticos')" title="Comprobar viáticos" aria-label="Comprobar viáticos" style="padding:7px 9px;border:1.5px solid #CBD5E1;border-radius:9px;background:#F1F5F9;color:#475569;cursor:pointer;display:inline-flex;align-items:center">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg>
-        </button>
-        <button onclick="fmAbrirFlotante('requisicion')" title="Requisición de compra" style="padding:7px 9px;border:1.5px solid #CBD5E1;border-radius:9px;background:#F1F5F9;color:#475569;cursor:pointer;display:inline-flex;align-items:center">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="15" y2="17"/></svg>
-        </button>
       </div>
     </div>
 
@@ -1845,13 +1877,19 @@ function renderVehiculo(){
       <div style="font-size:11.5px;color:#991B1B;margin-top:2px">${hF(v.pv)}${d!==null?` · ${d<0?Math.abs(d)+' días vencida':d+' días restantes'}`:''}</div></div>
     </div>`:''  }
 
+    <!-- ACCIONES (19-dic-2026: antes eran íconos sin nombre en el encabezado) -->
+    ${fmAccionesHTML()}
+
+    <!-- DOCUMENTOS DEL VEHÍCULO (los sube Flotilla en el portal) -->
+    ${fmDocsVehHTML(v)}
+
     <!-- DATOS TÉCNICOS -->
     <div class="fm-card">
       <div class="fm-card-hd"><div class="fm-card-t">Datos del vehículo</div></div>
       <div class="fm-data-grid">
         <div class="fm-data-item"><dt>Serie / VIN</dt><dd class="mono" style="font-size:10px">${v.serie||'—'}</dd></div>
-        <div class="fm-data-item"><dt>Póliza seguro</dt><dd class="mono" style="font-size:10px">${v.pol||'—'}</dd></div>
-        <div class="fm-data-item"><dt>Vto. póliza</dt><dd class="${pvOk?'green':'red'}">${hF(v.pv)}</dd></div>
+        <div class="fm-data-item"><dt>No. de póliza de seguro</dt><dd class="mono" style="font-size:10px">${v.pol||'—'}</dd></div>
+        <div class="fm-data-item"><dt>Vence la póliza</dt><dd class="${pvOk?'green':'red'}">${hF(v.pv)}</dd></div>
         <div class="fm-data-item"><dt>Rendimiento</dt><dd>${v.rend||'—'}</dd></div>
         <div class="fm-data-item"><dt>Estatus</dt><dd class="${v.status==='activo'?'green':v.status==='taller'?'amber':'red'}">${v.status||'activo'}</dd></div>
         ${v.nip?`<div class="fm-data-item"><dt>NIP</dt><dd>${v.nip}</dd></div>`:'<div></div>'}
