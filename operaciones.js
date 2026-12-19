@@ -2598,17 +2598,18 @@
         remisionados: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="m9 15 2 2 4-4"/></svg>',
         comisiones: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .8-3 2s1.3 1.7 3 2 3 .8 3 2-1.3 2-3 2c-1.4 0-2.5-.5-3-1.5"/><path d="M12 6.5v11"/></svg>',
         vehiculos: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="6" width="14" height="10" rx="1"/><path d="M15 9h4l3 3v4h-7"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></svg>',
+        resfolios: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><circle cx="8.5" cy="8" r="1.2"/><circle cx="8.5" cy="12" r="1.2"/><circle cx="8.5" cy="16" r="1.2"/><path d="M12 8h4M12 12h4M12 16h4"/></svg>',
         gestionados: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M5 6l1 14h12l1-14"/><path d="M10 11l2 2 3-4"/></svg>',
     };
 
     function opsRenderShell() {
         const rol = opsRolActual();
         const rolLabel = { administrador: "Administrador", almacen: "Almacén", consulta: "Consulta" }[rol];
-        const items = ["calendario:Calendario", "plandia:Plan del día", "vehiculos:Vehículos", "resumen:Resumen", "dashboard:Herramientas", "guardias:Guardias", "tecnicos:Técnicos", "servicios:Servicios",
+        const items = ["calendario:Calendario", "resfolios:Resumen de folios", "plandia:Plan del día", "vehiculos:Vehículos", "resumen:Resumen", "dashboard:Herramientas", "guardias:Guardias", "tecnicos:Técnicos", "servicios:Servicios",
             "folios:Folios", "revision:Revisión de cierres", "derivados:Trabajos derivados", "extras:Extraordinarios semanales", "tableros:Tableros semanales", "comparativa:ServiceNow / Fractal", "connecteam:Pólizas Connecteam", "pendientes:Pendientes y causas", "herrsol:Pedidos de herramienta", "material:Material de servicios", "reportesapp:Pólizas y reportes (app)", "estaciones:Estaciones por plaza", "gestionados:Gestionados y cancelados", "clientes:Clientes",
             ...(opsPuedeHacer("autorizar_material") ? ["solicitudes:Solicitudes"] : []),
             "vencimientos:Vencimientos", "normativa:Normativa dispensarios", "garantias:Garantías", "viaticos:Viáticos", ...(opsComVer() ? ["comisiones:Comisiones"] : []), ...(opsRemVer() ? ["remisionados:Servicios remisionados"] : []), "externos:Externos", "permisos:Permisos", "alertas:Alertas", "movimientos:Movimientos"]
-            .filter(t => { const id = t.split(":")[0]; if (opsAccLimitado() && id !== "calendario") return false; if (id === "comisiones") return opsComVer(); if (id === "remisionados") return opsRemVer(); if (id === "normativa") return true; return opsAccPuedeVer(id === "gestionados" || id === "vehiculos" ? "calendario" : id === "material" ? "dashboard" : (id === "plandia" || id === "reportesapp" || id === "estaciones" || id === "revision" || id === "derivados" || id === "pendientes" || id === "herrsol" || id === "extras" || id === "comparativa" || id === "gestoria" || id === "tableros" || id === "connecteam") ? "folios" : id); })
+            .filter(t => { const id = t.split(":")[0]; if (opsAccLimitado() && id !== "calendario") return false; if (id === "comisiones") return opsComVer(); if (id === "remisionados") return opsRemVer(); if (id === "normativa") return true; return opsAccPuedeVer(id === "gestionados" || id === "vehiculos" ? "calendario" : id === "material" ? "dashboard" : (id === "plandia" || id === "resfolios" || id === "reportesapp" || id === "estaciones" || id === "revision" || id === "derivados" || id === "pendientes" || id === "herrsol" || id === "extras" || id === "comparativa" || id === "gestoria" || id === "tableros" || id === "connecteam") ? "folios" : id); })
             .concat(opsAccEsAdminPortal() || opsPuedeHacer("admin_operaciones") ? ["accesos:Control de acceso"] : []);
         return `
         <div style="position:fixed;inset:0;z-index:99997;background:#f1f5f9;font-family:'Inter',sans-serif;display:flex;flex-direction:column;">
@@ -2644,7 +2645,7 @@
 
     window.opsCambiarTab = function (tab) {
         if (tab === "accesos" && !(opsAccEsAdminPortal() || opsPuedeHacer("admin_operaciones"))) tab = "calendario";
-        if (tab !== "accesos" && tab !== "normativa" && !(tab === "remisionados" ? opsRemVer() : opsAccPuedeVer(tab === "plandia" ? "folios" : tab))) {
+        if (tab !== "accesos" && tab !== "normativa" && !(tab === "remisionados" ? opsRemVer() : opsAccPuedeVer(tab === "plandia" || tab === "resfolios" ? "folios" : tab))) {
             const primera = OPS_ACC_SECCIONES.map(x => x[0]).find(s => opsAccPuedeVer(s) && document.getElementById("ops-tab-" + s));
             if (!primera) { const c = document.getElementById("ops-tab-content"); if (c) c.innerHTML = `<div style="padding:30px;color:#64748b;font-size:13px;">Tu usuario no tiene secciones visibles en Operaciones. Pide acceso a un administrador.</div>`; return; }
             tab = primera;
@@ -2684,6 +2685,7 @@
         else if (tab === "estaciones") opsRenderEstacionesPlaza();
         else if (tab === "vehiculos") window.tcCalVehiculos("ops-tab-content");
         else if (tab === "plandia") { if (window.opsPlanDia) window.opsPlanDia.render("ops-tab-content"); }
+        else if (tab === "resfolios") { if (window.opsResumenFolios) window.opsResumenFolios.render("ops-tab-content"); }
         else if (tab === "externos") opsRenderExternos();
         else if (tab === "permisos") opsRenderPermisos();
         else if (tab === "vencimientos") opsRenderVencimientos();
