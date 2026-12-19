@@ -77,7 +77,7 @@
     os: [], tal: [], tecAlm: [], almacenes: [],
     f: { q: '', estado: '', tec: '', cobro: '' }, pag: 1,
     almTipo: 'tecnico', almQ: '', ultMov: null, existTec: null, existAlm: '',
-    cobroDet: null, detalle: null
+    cobroDet: null, detalle: null, propLigas: null
   };
 
   /* ── utilidades ── */
@@ -93,7 +93,10 @@
   function yo() { try { return api().nombre() || api().usuario() || 'Portal'; } catch (e) { return 'Portal'; } }
   function puedeGestionar() { try { return !!api().puedeGestionar(); } catch (e) { return false; } }
   function puedeAutorizar() { try { return !!api().puedeAutorizar(); } catch (e) { return false; } }
-  function veDinero() { try { return !!api().veDinero(); } catch (e) { return false; } }
+  // 19-dic-2026 (Glen): «Pendiente por cobrar» y la columna Cobro solo los ven estas cuentas
+  // (Sandra usa clientes@). Para agregar a alguien, añade su correo aquí.
+  var VEN_COBRO = ['clientes@tecnocontrol.com.mx', 'magali@tecnocontrol.com.mx', 'p.pinedo@tecnocontrol.com.mx', 'ricardo.t@tecnocontrol.com.mx', 'mercadotecniatecnocontrol@gmail.com'];
+  function veDinero() { try { return VEN_COBRO.indexOf(String(api().usuario() || '').toLowerCase().trim()) >= 0; } catch (e) { return false; } }
   function tecnicos() {
     var a = api(); if (!a) return [];
     return (a.tecnicos() || []).filter(function (t) { return t && !t.fechaBaja && String(t.estatus || 'activo').toLowerCase() !== 'baja' && !t.ocultarEnListas; })
@@ -245,6 +248,45 @@
       + '<div class="osx-card">' + (lista.length ? paginar(lista, filaOS, colsOS()) : vacio('No hay órdenes para Almacén', 'Aquí llegan las O.S. ya autorizadas.')) + '</div>';
   }
 
+  /* ── Ligar almacenes por nombre (19-dic-2026) ──
+     Compara el nombre del almacén de Aspel (ej. «37 JORGE URIBE», «NOE DE LEON MTY»)
+     con el nombre del técnico. Solo propone cuando coinciden al menos 2 palabras y
+     hay un solo candidato; lo demás queda para revisarlo a mano. */
+  var LIGA_QUITAR = ['mty', 'jrz', 'chih', 'parral', 'juarez', 'monterrey', 'chihuahua', 'gerencia', 'de', 'la', 'del', 'los', 'las', 'y'];
+  function palabras(t) { return norm(t).replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(function (w) { return w.length > 1 && LIGA_QUITAR.indexOf(w) < 0 && !/^\d+$/.test(w); }); }
+  function coinciden(pa, pt) {
+    var comunes = pa.filter(function (w) { return pt.indexOf(w) >= 0; }).length;
+    return comunes >= 2 && (comunes === pa.length || comunes === pt.length);
+  }
+  function calcularLigas() {
+    var ligadosTec = {}, ligadosAlm = {};
+    st.tecAlm.forEach(function (x) { ligadosTec[x.tecnico_id] = 1; ligadosAlm[Number(x.cve_alm)] = 1; });
+    var tecs = tecnicos().filter(function (t) { return !ligadosTec[t.id]; }).map(function (t) { return { t: t, p: palabras(t.nombre) }; });
+    var alms = st.almacenes.filter(function (a) { return tipoAlm(a) === 'tecnico' && !ligadosAlm[Number(a.cve_alm)]; }).map(function (a) { return { a: a, p: palabras(a.nombre) }; });
+    var cand = alms.map(function (x) { return { a: x.a, tecs: tecs.filter(function (y) { return coinciden(x.p, y.p); }).map(function (y) { return y.t; }) }; });
+    var usosTec = {}; cand.forEach(function (c) { c.tecs.forEach(function (t) { usosTec[t.id] = (usosTec[t.id] || 0) + 1; }); });
+    var prop = [], revisar = [];
+    cand.forEach(function (c) {
+      if (c.tecs.length === 1 && usosTec[c.tecs[0].id] === 1) prop.push({ cve: Number(c.a.cve_alm), alm: c.a.nombre, tecId: c.tecs[0].id, tec: c.tecs[0].nombre, ok: true });
+      else revisar.push({ cve: Number(c.a.cve_alm), alm: c.a.nombre, motivo: c.tecs.length ? 'Se parece a varios: ' + c.tecs.map(function (t) { return t.nombre; }).join(', ') : 'No se encontró un técnico con ese nombre' });
+    });
+    prop.sort(function (a, b) { return alfa(a.tec, b.tec); }); revisar.sort(function (a, b) { return alfa(a.alm, b.alm); });
+    return { prop: prop, revisar: revisar };
+  }
+  function panelLigas() {
+    var L = st.propLigas;
+    var marcadas = L.prop.filter(function (x) { return x.ok; }).length;
+    return '<div style="border:1px solid #c7d2fe;background:#f8fafc;border-radius:10px;padding:12px;margin-bottom:12px">'
+      + '<b style="color:' + NAVY + '">Propuesta de ligas por nombre</b><div style="font-size:12px;color:#64748b;margin:3px 0 8px">Revisa que cada técnico tenga su almacén correcto. Quita la palomita a la que esté mal y pulsa «Guardar las marcadas».</div>'
+      + (L.prop.length ? '<table class="osx-tbl" data-ui-nopage><thead><tr><th style="width:40px">Ligar</th><th>Técnico</th><th>Almacén en Aspel</th></tr></thead><tbody>' + L.prop.map(function (x, i) {
+          return '<tr><td><input type="checkbox" title="Marcar para ligar" ' + (x.ok ? 'checked' : '') + ' onchange="osxAcc.marcarLiga(' + i + ',this.checked)"></td><td>' + esc(x.tec) + '</td><td>' + x.cve + ' · ' + esc(x.alm) + '</td></tr>';
+        }).join('') + '</tbody></table>' : '<div style="font-size:12.5px;color:#64748b">No hay coincidencias nuevas para ligar.</div>')
+      + (L.revisar.length ? '<div style="margin-top:10px"><b style="font-size:12.5px;color:#b45309">Revisar a mano (' + L.revisar.length + ')</b><div style="font-size:12px;color:#64748b;margin:2px 0 6px">Estos almacenes no se ligaron solos. Si alguno es de un técnico, elígelo en la tabla de abajo. Si no es de ningún técnico (por ejemplo, de un director o vendedor), déjalo así.</div>'
+          + '<table class="osx-tbl" data-ui-nopage><thead><tr><th>Almacén en Aspel</th><th>Por qué</th></tr></thead><tbody>' + L.revisar.map(function (x) { return '<tr><td>' + x.cve + ' · ' + esc(x.alm) + '</td><td style="font-size:12px;color:#64748b">' + esc(x.motivo) + '</td></tr>'; }).join('') + '</tbody></table></div>' : '')
+      + '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">'
+      + (marcadas ? '<button class="osx-btn osx-pri" title="Guardar las ligas marcadas" onclick="osxAcc.guardarLigas()">' + IC.ok + 'Guardar las marcadas (' + marcadas + ')</button>' : '')
+      + '<button class="osx-btn osx-sec" title="Cerrar la propuesta sin guardar" onclick="osxAcc.cerrarLigas()">Cerrar</button></div></div>';
+  }
   /* ── Talonarios ── */
   function vTalonarios() {
     var gest = puedeGestionar();
@@ -259,7 +301,9 @@
       + '<label style="font-size:11.5px;color:#64748b">Plaza<br><select id="osx-t-plaza" class="osx-in"><option>Chihuahua</option><option>Juárez</option><option>Monterrey</option><option>Parral</option></select></label>'
       + '<button class="osx-btn osx-pri" title="Registrar la entrega del talonario" onclick="osxAcc.entregar()">' + IC.hoja + 'Entregar</button></div></div>' : '';
     var almTec = st.almacenes.filter(function (a) { return tipoAlm(a) === 'tecnico'; }).sort(function (a, b) { return alfa(a.nombre, b.nombre); });
-    var liga = '<div class="osx-card"><b style="color:' + NAVY + '">Almacén de Aspel de cada técnico</b><div style="font-size:12px;color:#64748b;margin:3px 0 10px">Las piezas que captura el técnico salen de este almacén. Si un técnico no tiene almacén, no puede capturar piezas.</div>'
+    var liga = '<div class="osx-card"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap"><div><b style="color:' + NAVY + '">Almacén de Aspel de cada técnico</b><div style="font-size:12px;color:#64748b;margin:3px 0 10px">Las piezas que captura el técnico salen de este almacén. Si un técnico no tiene almacén, no puede capturar piezas.</div></div>'
+      + (gest ? '<button class="osx-btn osx-sec" title="Buscar el almacén de cada técnico comparando su nombre con el nombre del almacén en Aspel" onclick="osxAcc.proponerLigas()">' + IC.ok + 'Ligar por nombre</button>' : '') + '</div>'
+      + (gest && st.propLigas ? panelLigas() : '')
       + '<table class="osx-tbl" data-ui-nopage><thead><tr><th>Técnico</th><th>Almacén en Aspel</th></tr></thead><tbody>' + tecs.map(function (t) {
         var cve = almDeTec(t.id);
         return '<tr><td>' + esc(t.nombre) + '</td><td>' + (gest ? '<select class="osx-in" title="Elegir el almacén de Aspel de este técnico" onchange="osxAcc.ligarAlm(\'' + esc(t.id) + '\',this.value)"><option value="">Sin almacén</option>' + almTec.map(function (a) { return '<option value="' + a.cve_alm + '"' + (Number(cve) === Number(a.cve_alm) ? ' selected' : '') + '>' + a.cve_alm + ' · ' + esc(a.nombre) + '</option>'; }).join('') + '</select>' : (cve ? cve + ' · ' + esc(nomAlm(cve)) : '<span style="color:' + ROJO + '">Sin almacén</span>')) + '</td></tr>';
@@ -515,6 +559,24 @@
         if (!almDeTec(tec)) avisar('Ojo: ' + tecNombre(tec) + ' no tiene almacén de Aspel ligado. Ligalo abajo para que pueda capturar piezas.', true);
         cargar();
       } catch (e) { avisar('No se pudo registrar: ' + (e.message || e), true); }
+    },
+    proponerLigas: function () {
+      if (!st.almacenes.length || !tecnicos().length) { avisar('Todavía no cargan los técnicos o los almacenes. Intenta en unos segundos.', true); return; }
+      st.propLigas = calcularLigas(); pintar();
+    },
+    marcarLiga: function (i, v) { if (st.propLigas && st.propLigas.prop[i]) { st.propLigas.prop[i].ok = !!v; pintar(); } },
+    cerrarLigas: function () { st.propLigas = null; pintar(); },
+    guardarLigas: async function () {
+      var L = st.propLigas; if (!L) return;
+      var filas = L.prop.filter(function (x) { return x.ok; }).map(function (x) { return { tecnico_id: x.tecId, tecnico_nombre: x.tec, empresa: EMPRESA, cve_alm: x.cve, actualizado_en: new Date().toISOString() }; });
+      if (!filas.length) return;
+      try {
+        var c = await sb(), r = await c.from('ops_tecnico_almacen').upsert(filas);
+        if (r.error) throw r.error;
+        filas.forEach(function (f) { st.tecAlm = st.tecAlm.filter(function (x) { return x.tecnico_id !== f.tecnico_id; }); st.tecAlm.push({ tecnico_id: f.tecnico_id, cve_alm: f.cve_alm }); });
+        st.propLigas = null;
+        avisar('Listo: se ligaron ' + filas.length + (filas.length === 1 ? ' técnico' : ' técnicos') + ' con su almacén.'); pintar();
+      } catch (e) { avisar('No se pudieron guardar las ligas: ' + (e.message || e), true); }
     },
     ligarAlm: async function (tec, cve) {
       try {
