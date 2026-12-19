@@ -459,6 +459,66 @@ window.flOsVincularCierre=async function(d,s){
   return {ok:true};
 };
 
+// ══════════════ MI ALMACÉN (19-dic-2026) ══════════════
+// El técnico ve las piezas de SU almacén de Aspel como en el kiosco: foto, descripción, clave,
+// línea y cuántas tiene. Nunca costos ni precios. Las fotos son las mismas del catálogo del
+// kiosco (ops_docs: catalogo/productos/imagenes, llave «clave|descripción»).
+const MA={q:'',pag:1,fotos:{}};
+const MA_PAG=20;
+window.flOsMiAlmacen=async function(){
+  modal('fos-alm',cabecera(IC.hoja,'Mi almacén','Las piezas que tienes a tu cargo',"document.getElementById('fos-alm').remove()")+
+    '<div class="fos-bd" id="fos-alm-bd"><div class="fos-sk"></div><div class="fos-sk"></div><div class="fos-sk"></div></div>');
+  const bd=()=>document.getElementById('fos-alm-bd');
+  try{
+    if(!S.tec)await cargarTecnico();
+    if(!S.tec){bd().innerHTML='<div class="fos-empty"><b>No encontramos tu ficha de técnico</b>Pide a Operaciones que revise tu correo en tu ficha.</div>';return;}
+    if(S.alm==null)await cargarTodo();
+    if(!S.alm){bd().innerHTML='<div class="fos-empty"><b>Todavía no tienes almacén</b>Pide a Operaciones que ligue tu almacén de Aspel.</div>';return;}
+    S.exist=null;await cargarExistencias();
+  }catch(e){if(bd())bd().innerHTML='<div class="fos-empty"><b>No se pudo cargar tu almacén</b>'+esc(e.message)+'</div>';return;}
+  MA.q='';MA.pag=1;pintarAlmacen();
+};
+function pintarAlmacen(){
+  const el=document.getElementById('fos-alm-bd');if(!el)return;
+  const q=norm(MA.q);
+  const l=(S.exist||[]).filter(e=>Number(e.existencia)>0&&(!q||norm(e.clave+' '+e.descripcion+' '+e.linea).includes(q))).sort((a,b)=>alfa(a.descripcion,b.descripcion));
+  const pags=Math.max(1,Math.ceil(l.length/MA_PAG));if(MA.pag>pags)MA.pag=pags;
+  const pag=l.slice((MA.pag-1)*MA_PAG,MA.pag*MA_PAG);
+  const total=(S.exist||[]).filter(e=>Number(e.existencia)>0).length;
+  el.innerHTML='<div class="fos-ayuda" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span>Almacén <b>'+esc(S.alm)+'</b> de Aspel</span><b>'+total+' pieza'+(total===1?'':'s')+' distintas</b></div>'+
+    '<input class="fos-in" id="fos-alm-q" placeholder="Busca: nombre, clave o línea" value="'+esc(MA.q)+'" oninput="flOsAlmBuscar(this.value)" style="margin-bottom:12px">'+
+    (!total?'<div class="fos-empty"><b>Tu almacén está vacío</b>Si tienes piezas que no aparecen, avisa a Operaciones.</div>':
+     !l.length?'<div class="fos-empty"><b>No aparece</b>Prueba con otra palabra.</div>':
+     '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px">'+pag.map(e=>{
+       const f=MA.fotos[e.clave];
+       return '<div style="border:1.5px solid #E2E8F0;border-radius:14px;overflow:hidden;background:#fff;display:flex;flex-direction:column">'+
+         '<div data-foto="'+esc(e.clave)+'" style="height:110px;background:#F8FAFC;display:flex;align-items:center;justify-content:center;color:#CBD5E1">'+(f?'<img src="'+esc(f)+'" alt="" style="max-width:100%;max-height:110px;object-fit:contain">':svg('M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8M12 13v8',34))+'</div>'+
+         '<div style="padding:9px 10px;flex:1;display:flex;flex-direction:column;gap:3px">'+
+           '<b style="font-size:12.5px;line-height:1.3;color:#0A1628">'+esc(e.descripcion||e.clave)+'</b>'+
+           '<small style="font-size:11px;color:#64748B">Clave '+esc(e.clave)+(e.linea?' · '+esc(e.linea):'')+'</small>'+
+           '<div style="margin-top:auto;padding-top:6px;display:flex;align-items:baseline;gap:4px"><span style="font-size:22px;font-weight:900;color:'+NAVY+'">'+esc(e.existencia)+'</span><span style="font-size:11px;color:#64748B;font-weight:700">tienes</span></div>'+
+         '</div></div>';
+     }).join('')+'</div>'+
+     (pags>1?'<div class="fos-pag"><button class="fos-b chico" '+(MA.pag<=1?'disabled':'')+' onclick="flOsAlmPag(-1)">Anterior</button><span>Página '+MA.pag+' de '+pags+'</span><button class="fos-b chico" '+(MA.pag>=pags?'disabled':'')+' onclick="flOsAlmPag(1)">Siguiente</button></div>':''));
+  cargarFotos(pag.map(e=>e.clave).filter(c=>!(c in MA.fotos)));
+}
+async function cargarFotos(claves){
+  if(!claves.length)return;
+  claves.forEach(c=>{MA.fotos[c]=null;});
+  try{
+    const ors=claves.map(c=>'doc_id.like.'+JSON.stringify(String(c).toLowerCase().replace(/\//g,'_')+'|*')).join(',');
+    const r=await R('ops_docs?coleccion=eq.'+enc('catalogo/productos/imagenes')+'&select=doc_id,datos->>imagen&or=('+enc(ors)+')&limit=200');
+    (r||[]).forEach(x=>{const c=claves.find(k=>String(x.doc_id).indexOf(String(k).toLowerCase().replace(/\//g,'_')+'|')===0);if(c&&x.imagen&&!MA.fotos[c])MA.fotos[c]=x.imagen;});
+  }catch(e){console.warn('[mi almacén] fotos',e);}
+  claves.forEach(c=>{
+    const f=MA.fotos[c];if(!f)return;
+    document.querySelectorAll('[data-foto="'+CSS.escape(c)+'"]').forEach(d=>{d.innerHTML='<img src="'+esc(f)+'" alt="" style="max-width:100%;max-height:110px;object-fit:contain">';});
+  });
+}
+let _maT=null;
+window.flOsAlmBuscar=function(t){MA.q=t;MA.pag=1;clearTimeout(_maT);_maT=setTimeout(()=>{pintarAlmacen();const i=document.getElementById('fos-alm-q');if(i){i.focus();i.setSelectionRange(t.length,t.length);}},250);};
+window.flOsAlmPag=function(n){MA.pag+=n;pintarAlmacen();const b=document.getElementById('fos-alm-bd');if(b)b.scrollTop=0;};
+
 // ══════════════ BOTÓN EN LA APP (se pone solo) ══════════════
 let _revisado=0,_esTec=null;
 async function actualizarBoton(){
@@ -477,6 +537,8 @@ async function botonApp(){
     const b=document.createElement('button');b.className='fos-app-ic';b.id='fos-app-btn';b.title='Órdenes de servicio';b.setAttribute('aria-label','Órdenes de servicio');
     b.innerHTML=svg(IC.hoja,17);b.onclick=()=>window.flOsAbrir();
     u.insertAdjacentElement('beforebegin',b);
+    // La vista principal muestra «Mi almacén» y «Mis hojas CHH» solo a técnicos: se vuelve a pintar ya que sabemos que lo es.
+    try{const nb=document.getElementById('fm-nb-vehiculo');if(nb&&nb.classList.contains('on')&&typeof window.fmVista==='function'&&!document.querySelector('.fm-ov,.fos-ov'))window.fmVista('vehiculo');}catch(e){}
   }
   actualizarBoton();
 }
