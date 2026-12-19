@@ -448,7 +448,9 @@
     if (b.accion === 'estado') return 'Cambió de «' + ((ESTADOS[b.de_estado] || {}).t || b.de_estado || '') + '» a «' + ((ESTADOS[b.a_estado] || {}).t || b.a_estado || '') + '»';
     if (b.accion === 'cobro') return 'Cobro: «' + ((COBRO[b.de_estado] || {}).t || b.de_estado || '') + '» → «' + ((COBRO[b.a_estado] || {}).t || b.a_estado || '') + '»';
     var d = b.detalle || {};
-    return ({ revision: 'Revisó contra la hoja física', autorizacion: 'Autorizó el material', envio_almacen: 'Mandó la orden a Almacén', conciliacion: 'Concilió con Aspel', marcada: 'Marcó la hoja', motivo_salto: 'Escribió el motivo del salto', cobro_datos: 'Actualizó datos de cobro' }[b.accion] || b.accion) + (d.motivo ? ': ' + d.motivo : '') + (d.texto ? ': ' + d.texto : '');
+    var txt = { captura_app: 'Capturó la O.S. en la app' + (d.piezas != null ? ' (' + d.piezas + (Number(d.piezas) === 1 ? ' pieza)' : ' piezas)') : ''), talonario_entregado: 'Se entregó el talonario al técnico', revision: 'Revisó contra la hoja física', autorizacion: 'Autorizó el material', envio_almacen: 'Mandó la orden a Almacén', conciliacion: 'Concilió con Aspel', marcada: 'Marcó la hoja', motivo_salto: 'Escribió el motivo del salto', cobro_datos: 'Actualizó datos de cobro' }[b.accion];
+    if (!txt) { txt = String(b.accion || 'Movimiento').replace(/_/g, ' '); txt = txt.charAt(0).toUpperCase() + txt.slice(1); } // nunca mostrar claves internas
+    return txt + (d.motivo ? ': ' + d.motivo : '') + (d.texto ? ': ' + d.texto : '');
   }
 
   async function actualizarOS(id, cambios) {
@@ -591,8 +593,12 @@
         imprimirOrden(d.os, d.partidas || []);
         await actualizarOS(d.os.id, { estado: 'enviada_almacen', enviado_almacen_en: new Date().toISOString() });
         await bitacora(d.os.id, 'envio_almacen', { referencia: referencia(d.os) });
-        try { if (window.tcNotif) window.tcNotif.agregar({ titulo: 'Orden de movimiento ' + referencia(d.os), texto: 'Traspaso del almacén ' + almDeTec(d.os.tecnico_id) + ' al ' + ((d.partidas || [])[0] || {}).almacen_destino + ' con referencia ' + referencia(d.os) + '.', nivel: 'normal', modulo: 'Almacén', grupo: 'ordenes-servicio' }); } catch (e) {}
-        avisar('Orden mandada a Almacén.'); refrescarDetalle();
+        // Aviso a todo Almacén (campanita del portal). Quién lo recibe se edita en la matriz de avisos: evento os_chh_almacen.
+        var dest = ((d.partidas || [])[0] || {}).almacen_destino, orig = almDeTec(d.os.tecnico_id);
+        var msgAlm = 'Nueva orden de movimiento ' + referencia(d.os) + ': traspaso del almacén ' + (orig || '—') + (orig ? ' (' + nomAlm(orig) + ')' : '') + ' al ' + (dest || '—') + (dest ? ' (' + nomAlm(dest) + ')' : '') + '. Hazlo en Aspel con la referencia ' + referencia(d.os) + ' y el concepto 7.';
+        var nAvisos = 0;
+        try { if (window.tcNotificarEvento) nAvisos = await window.tcNotificarEvento('os_chh_almacen', { mensaje: msgAlm, modulo: 'Almacén', osId: d.os.id, folio: d.os.numero, referencia: referencia(d.os) }); } catch (e) { console.warn('[O.S. CHH] aviso a Almacén:', e.message || e); }
+        avisar(nAvisos ? 'Orden mandada a Almacén. Se avisó a ' + nAvisos + (nAvisos === 1 ? ' persona.' : ' personas.') : 'Orden mandada a Almacén, pero no se pudo avisar por el portal. Avísales por otro medio.', !nAvisos); refrescarDetalle();
       } catch (e) { avisar('No se pudo marcar: ' + (e.message || e), true); }
     },
     imprimir: function () { var d = st.detalle; if (d) imprimirOrden(d.os, d.partidas || []); },
