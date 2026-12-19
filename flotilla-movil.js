@@ -1747,6 +1747,7 @@ function fmAccionesHTML(){
     {on:"fmAbrirFlotante('cotizacion')",t:'Pedir cotización',s:'A Compras',i:ic('<path d="M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>')},
     {on:"fmAbrirFlotante('requisicion')",t:'Requisición de compra',s:'Algo que hay que comprar',i:ic('<path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="15" y2="17"/>')}
   ];
+  if(typeof window.flOsMiAlmacen==='function'&&document.getElementById('fos-app-btn'))A.splice(1,0,{on:'flOsMiAlmacen()',t:'Mi almacén',s:'Las piezas que tienes',i:ic('<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>')});
   if(typeof window.flOsAbrir==='function'&&document.getElementById('fos-app-btn'))A.push({on:'flOsAbrir()',t:'Mis hojas CHH',s:'Talonarios y órdenes de servicio',i:ic('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5"/>')});
   return '<div style="font-size:14px;font-weight:800;margin:4px 0 8px">¿Qué necesitas hacer?</div>'+
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px">'+A.map(function(a,i){
@@ -1848,6 +1849,9 @@ function renderVehiculo(){
       </div>
     </div>`:''}
 
+    <!-- ACCIONES primero: lo que más se usa, con botones grandes y con nombre (19-dic-2026) -->
+    ${fmAccionesHTML()}
+
     <!-- CARD VEHÍCULO -->
     <div class="fm-card" style="background:linear-gradient(135deg,#0A1628,#1E3A5F);color:#fff;border:none">
       <div style="display:flex;align-items:flex-start;justify-content:space-between">
@@ -1876,9 +1880,6 @@ function renderVehiculo(){
       <div><div style="font-size:13px;font-weight:700;color:#B91C1C">Póliza de seguro ${d<0?'VENCIDA':'próxima a vencer'}</div>
       <div style="font-size:11.5px;color:#991B1B;margin-top:2px">${hF(v.pv)}${d!==null?` · ${d<0?Math.abs(d)+' días vencida':d+' días restantes'}`:''}</div></div>
     </div>`:''  }
-
-    <!-- ACCIONES (19-dic-2026: antes eran íconos sin nombre en el encabezado) -->
-    ${fmAccionesHTML()}
 
     <!-- DOCUMENTOS DEL VEHÍCULO (los sube Flotilla en el portal) -->
     ${fmDocsVehHTML(v)}
