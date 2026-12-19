@@ -8086,14 +8086,16 @@ function fmEvPickerHTML(tipo,titulo,ayuda){
 const OPS_EV_BUCKET='ops-evidencias';
 async function fmEvGuardar(folioId,tipo,lista,nota){
   const quien=opsSvMiNombre(), correo=opsSvMiCorreo(), ahora=new Date().toISOString();
-  const sb=await fmvSb();
+  const sb=await fmvSb(), rutas=[];
   for(let i=0;i<lista.length;i++){
     const blob=await (await fetch(lista[i])).blob();
     const ruta=String(folioId).replace(/[^A-Za-z0-9_-]/g,'')+'/'+tipo+'_'+Date.now()+'_'+(i+1)+'.jpg';
     const up=await sb.storage.from(OPS_EV_BUCKET).upload(ruta,blob,{contentType:'image/jpeg',upsert:false});
     if(up.error)throw up.error;
     await opsDb().collection(OPS_COL_FOLIOS).doc(folioId).collection('evidencias').add({tipo:tipo,bucket:OPS_EV_BUCKET,ruta:ruta,bytes:blob.size,por:quien,porCorreo:correo,en:ahora,origen:'app_flotilla',nota:nota||null,orden:i+1});
+    rutas.push(ruta);
   }
+  return rutas; // 19-dic-2026: la hoja CHH usa estas rutas como su foto
 }
 // Servicios que no llevan orden de servicio (solo evidencia fotográfica)
 const OPS_SIN_ORDEN_RE=/sonda|alto\s*flujo/i;
@@ -8661,6 +8663,8 @@ window.fmOpsServTerminar=async function(id){
       fmTermTit('4','No. folio / O.S.',true)+
       '<input id="fm-term-os" type="text" inputmode="text" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" value="'+opsSvEsc(f.osTecnico||'')+'" oninput="fmOsVariasAviso(this)" placeholder="Código de UNA orden de servicio (ej. CHH-812/A)" style="'+FM_TERM_INP+'">'+
       '<div id="fm-term-os-aviso" style="display:'+(fmOsVarias(f.osTecnico)?'block':'none')+';font-size:11.5px;font-weight:700;color:#B91C1C;background:#FEF2F2;border:1px solid #FECACA;border-radius:9px;padding:8px 10px;margin:-6px 0 12px;line-height:1.4">Solo va UNA orden de servicio por registro. Cada O.S. de otra estación se registra aparte con «Servicio no programado».</div>'+
+      // 19-dic-2026: hoja CHH del talonario (flotilla-os.js): número rojo + piezas de su almacén, ligada a este servicio
+      (window.flOsCierreHTML?window.flOsCierreHTML(f):'')+
       ((f.folioClienteId||f.folioOS)?'<div style="font-size:11px;color:#64748B;margin:-8px 0 12px">Folio de Operaciones: '+opsSvEsc([f.folioClienteId,f.folioOS].filter(Boolean).join(' · '))+'</div>':'')+
       (fmPideIdFolio(f)?'<div style="background:#FEF3C7;border:1.5px solid #FDE68A;border-radius:10px;padding:10px 12px;margin-bottom:12px">'+
         '<div style="font-size:12.5px;font-weight:900;color:#92400E;margin-bottom:4px">ID DEL FOLIO DEL CLIENTE — OBLIGATORIO</div>'+
@@ -8675,7 +8679,7 @@ window.fmOpsServTerminar=async function(id){
       '</div>'+
       '<div style="font-size:12.5px;font-weight:800;color:#0A1628;margin-bottom:6px" id="fm-term-lbl">'+fmTermTitTxt('7','Descripción rápida del servicio realizado',false)+'</div>'+
       '<textarea id="fm-term-txt" rows="3" placeholder="Qué se hizo (ej. se cambió la tarjeta del dispensario 2 y se probó el despacho)." style="'+FM_TERM_INP+'"></textarea>'+
-      fmTermMaterialHTML()+
+      '<div id="fm-term-mat-wrap">'+fmTermMaterialHTML()+'</div>'+
       fmTermTit('10','¿Se concluyó satisfactoriamente el servicio?',true)+
       (fmOpsQuedanDias(f)?'<div style="background:#EFF6FF;border:1.5px solid #BFDBFE;border-radius:10px;padding:9px 11px;margin-bottom:8px;font-size:12px;color:#1E3A8A;line-height:1.45"><b>Este servicio está programado hasta el '+opsSvEsc(fmOpsDiaFin(f).split('-').reverse().join('/'))+'.</b> Si solo terminaste el trabajo de hoy, elige <b>«Terminé lo de HOY»</b>: el servicio sigue abierto para los días que faltan.</div>'+
         '':'')+
@@ -8714,6 +8718,7 @@ window.fmOpsServTerminar=async function(id){
   initFirmaCanvas('fm-term-firma');
   fmTermCargarAlmacenes();
   fmTermCargarAuxiliares(f);
+  if(window.flOsCierreIniciar){try{window.flOsCierreIniciar(f);}catch(e){console.warn('[O.S. CHH cierre]',e);}}
   window.__fmTermPolizaApp=null;
   if(esPol)fmOpsBuscarPolizaApp(f);
 };
@@ -8755,6 +8760,9 @@ window.fmOpsServGuardarTermino=async function(id){
   if(res!=='no_realizado'&&res!=='avance_dia'&&!osNum){err('Falta el punto 4: No. folio / O.S. Escribe el número de la orden de servicio en papel. Sin él no se puede cerrar.');document.getElementById('fm-term-os')?.focus();return;}
   // 19-nov-2026: UNA sola O.S. por servicio (esto sí bloquea). Antes se cerraban 15 O.S. de varias
   // estaciones en un solo registro y Operaciones tuvo que separarlas a mano.
+  // 19-dic-2026: hoja CHH elegida en el punto 4 (flotilla-os.js). null = no es hoja CHH.
+  const osChh=(res!=='no_realizado'&&res!=='avance_dia'&&window.flOsCierreDatos)?window.flOsCierreDatos():null;
+  if(osChh&&osChh.error){err(osChh.error);return;}
   if(fmOsVarias(osNum)){err('En el punto 4 va UNA sola orden de servicio. Si hiciste varias, cierra aquí solo la de esta estación y registra cada una de las demás con «Servicio no programado» (una por O.S., con su hoja y sus fotos).');document.getElementById('fm-term-os')?.focus();return;}
   if(res==='finalizado'&&(ev.orden_servicio||[]).length>1){blando('Subiste '+ev.orden_servicio.length+' fotos de orden de servicio. Si son de O.S. distintas, cada una va en su propio servicio («Servicio no programado»). Si es una sola O.S. de varias hojas, está bien.');}
   // Candado del ID del folio (22-oct-2026, junta Operaciones): en folios de OXXO y Petro Seven el técnico
@@ -8798,8 +8806,9 @@ window.fmOpsServGuardarTermino=async function(id){
     const auxOtro=(document.getElementById('fm-term-aux')?.value||'').trim();
     const auxLista=fmTermAuxElegidos();
     const aux=auxLista.map(function(t){return t.nombre;}).concat(auxOtro?[auxOtro]:[]).join(', ');
-    const mat=window.__fmTermMat;
-    if(!esPol&&mat!=='si'&&mat!=='no'){blando('Falta el punto 8: ¿Se utilizó material de almacén?');}
+    // Con hoja CHH, las piezas de su almacén contestan los puntos 8 y 9.
+    const mat=osChh?(osChh.piezas.length?'chh':'no'):window.__fmTermMat;
+    if(!esPol&&mat!=='si'&&mat!=='no'&&mat!=='chh'){blando('Falta el punto 8: ¿Se utilizó material de almacén?');}
     let almNom=null;
     if(mat==='si'){
       const sel=document.getElementById('fm-term-alm');
@@ -8811,10 +8820,11 @@ window.fmOpsServGuardarTermino=async function(id){
     const hayFirma=firmaTieneTrazo('fm-term-firma');
     if(!esPol&&!firmante){blando('Punto 15: escribe el nombre de quien firma de conformidad.');}
     if(!esPol&&!hayFirma){blando('Falta el punto 15: Firma de conformidad.');}
-    extra={auxiliar:aux||null,auxiliares:auxLista.length?auxLista:null,auxiliarOtro:auxOtro||null,material:(mat==='si'||mat==='no')?{usado:mat==='si',almacen:almNom,detalle:matDet||null}:null,firmante:firmante||null,firma:hayFirma?firmaExportar('fm-term-firma'):null};
+    const matChh=mat==='chh'?{usado:true,almacen:'Almacén Aspel '+(osChh.alm||'del técnico'),detalle:osChh.piezas.map(function(p){return p.cantidad+' × '+(p.descripcion||p.clave)+' ('+p.clave+')';}).join(', '),osChh:osChh.serie+' '+osChh.numero}:null;
+    extra={auxiliar:aux||null,auxiliares:auxLista.length?auxLista:null,auxiliarOtro:auxOtro||null,material:matChh||((mat==='si'||mat==='no')?{usado:mat==='si',almacen:almNom,detalle:matDet||null}:null),firmante:firmante||null,firma:hayFirma?firmaExportar('fm-term-firma'):null};
   }
   if(faltan.length&&!confirm('Le falta esto al cierre:\n\n• '+faltan.join('\n• ')+'\n\n¿Cerrar de todos modos? Operaciones verá lo que faltó y te lo puede pedir después.'))return;
-  const P={id:id,res:res,motivo:mb?mb.getAttribute('data-m'):null,txt:txt,osNum:osNum,esPol:esPol,extra:extra,idFolio:idFolio,idExc:idExc,
+  const P={id:id,res:res,motivo:mb?mb.getAttribute('data-m'):null,txt:txt,osNum:osNum,esPol:esPol,extra:extra,idFolio:idFolio,idExc:idExc,osChh:osChh||null,
     ev:{orden_servicio:(ev.orden_servicio||[]).slice(),foto:(ev.foto||[]).slice()},faltantes:faltan.slice(),materialFaltante:res==='no_finalizado'?(window.__fmMf||[]).slice():[],fotoMf:res==='no_finalizado'?((document.getElementById('fm-mf-foto')||{}).files||[])[0]||null:null,
     video:window.__fmTermVideo?{blob:window.__fmTermVideo.blob,nombre:window.__fmTermVideo.nombre,mime:window.__fmTermVideo.mime}:null,
     polizaApp:window.__fmTermPolizaApp||null,titulo:opsSvTitulo(f),capturadoEn:new Date().toISOString(),hecho:{},ub:null};
@@ -8834,7 +8844,8 @@ window.fmOpsServGuardarTermino=async function(id){
   try{
     const r=await fmCierreSubir(P,function(t){if(btn)btn.textContent=t;});
     limpiar();
-    if(r.videoFallo)toast('El servicio se guardó, pero el video no se pudo subir. Avisa a Operaciones.','err');
+    if(r.osChhAviso)toast('El servicio se guardó. '+r.osChhAviso,'err');
+    else if(r.videoFallo)toast('El servicio se guardó, pero el video no se pudo subir. Avisa a Operaciones.','err');
     else toast(res==='finalizado'?('Servicio finalizado con evidencias. Se avisó a Operaciones.'+(r.nCuadrilla?' También se cerró para tu compañero de cuadrilla.':'')):'Registrado. Se avisó a Operaciones.','ok');
   }catch(e){
     console.error('[OPS cerrar visita]',e);
@@ -8857,8 +8868,16 @@ async function fmCierreSubir(P,prog){
   prog('Revisando el servicio…');
   const snap=await fmConTiempo(opsDb().collection(OPS_COL_FOLIOS).doc(id).get(),25000);
   const f=Object.assign({id:id},(snap&&snap.data&&snap.data())||{});
-  if((f.atenciones||[]).some(function(v){return v&&v.fin===ahora&&String(v.correo||'').toLowerCase()===correo;}))return {ya:true,nCuadrilla:0,videoFallo:false};
-  if(!P.hecho.orden&&P.ev.orden_servicio.length&&res==='finalizado'){prog('Subiendo orden de servicio…');await fmConTiempo(fmEvGuardar(id,'orden_servicio',P.ev.orden_servicio,'Cierre de visita'),120000);await marcar('orden');}
+  if((f.atenciones||[]).some(function(v){return v&&v.fin===ahora&&String(v.correo||'').toLowerCase()===correo;})){
+    // El cierre ya estaba guardado; solo falta ligar la hoja CHH si se cortó la señal en ese paso.
+    if(P.osChh&&!P.hecho.osChh&&window.flOsVincularCierre){
+      const ni=opsSvNombreInfo(f), e=ni.e||{};
+      await fmConTiempo(window.flOsVincularCierre(P.osChh,{servicioId:id,titulo:P.titulo||opsSvTitulo(f),estacion:ni.titulo||null,razonSocial:e.razonSocial||f.estacionRazonSocial||f.clienteNombre||null,fecha:f.iniciadoEn||ahora,trabajo:P.txt||null,auxiliar:extra.auxiliar||null,tecnico:quien,rutasOS:P.rutasOS||[]}),30000);
+      await marcar('osChh');
+    }
+    return {ya:true,nCuadrilla:0,videoFallo:false};
+  }
+  if(!P.hecho.orden&&P.ev.orden_servicio.length&&res==='finalizado'){prog('Subiendo orden de servicio…');P.rutasOS=await fmConTiempo(fmEvGuardar(id,'orden_servicio',P.ev.orden_servicio,'Cierre de visita'),120000);await marcar('orden');}
   if(!P.hecho.foto&&P.ev.foto.length&&res!=='no_realizado'){prog('Subiendo evidencia…');await fmConTiempo(fmEvGuardar(id,'foto',P.ev.foto,res==='finalizado'?'Cierre de visita':'Visita sin finalizar'),180000);await marcar('foto');}
   if(!P.hecho.firma&&extra.firma){prog('Subiendo firma…');await fmConTiempo(fmEvGuardar(id,'firma',[extra.firma],'Firma de conformidad · '+extra.firmante),60000);await marcar('firma');}
   let nVid=P.hecho.video?1:0, videoFallo=false;
@@ -8911,6 +8930,18 @@ async function fmCierreSubir(P,prog){
   }
   await fmConTiempo(opsDb().collection(OPS_COL_FOLIOS).doc(id).update(cambios),30000);
   await marcar('folio');
+  // 19-dic-2026: la hoja CHH queda ligada a este servicio (flotilla-os.js). Si falla sin ser por señal,
+  // el cierre ya quedó guardado: solo se avisa para que Operaciones la ligue.
+  let osChhAviso=null;
+  if(P.osChh&&!P.hecho.osChh&&res!=='no_realizado'&&res!=='avance_dia'&&window.flOsVincularCierre){
+    prog('Ligando la hoja '+P.osChh.serie+' '+P.osChh.numero+'…');
+    try{
+      const ni=opsSvNombreInfo(f), e=ni.e||{};
+      const rv=await fmConTiempo(window.flOsVincularCierre(P.osChh,{servicioId:id,titulo:P.titulo||opsSvTitulo(f),estacion:ni.titulo||null,razonSocial:e.razonSocial||f.estacionRazonSocial||f.clienteNombre||null,fecha:f.iniciadoEn||ahora,trabajo:P.txt||null,auxiliar:extra.auxiliar||null,tecnico:quien,rutasOS:P.rutasOS||[]}),30000);
+      if(rv&&rv.aviso)osChhAviso=rv.aviso;
+      await marcar('osChh');
+    }catch(oe){console.warn('[O.S. CHH ligar]',oe);if(fmEsErrorRed(oe))throw oe;osChhAviso='No se pudo ligar la hoja '+P.osChh.serie+' '+P.osChh.numero+' con el servicio. Avisa a Operaciones.';}
+  }
   let nCuadrilla=0;
   if(res==='finalizado'){try{nCuadrilla=await fmOpsCerrarCuadrilla(f,id,quien,ahora);}catch(ce){console.warn('[OPS cuadrilla]',ce);}}
   if(res==='finalizado'){try{await fmComisionesAlTerminar(id,f,quien);}catch(ce){console.warn('[comisiones]',ce);}}
@@ -8920,7 +8951,7 @@ async function fmCierreSubir(P,prog){
   try{await opsSvComentario(id,etiqueta+' '+(P.txt||'Servicio terminado desde la app.')+(nDoc+nFoto+nVid?' ('+(nDoc?nDoc+' documento(s), ':'')+nFoto+' foto(s)'+(nVid?', 1 video':'')+')':'')+resumenExtra,res);}catch(e){}
   const verbo=res==='avance_dia'?' registró el avance del día en ':res==='finalizado'?' finalizó ':res==='no_finalizado'?' atendió SIN finalizar ':' NO realizó ';
   try{await opsSvAvisarAdmins('ops_tecnico_'+res,quien+verbo+(P.titulo||opsSvTitulo(f))+(res==='finalizado'?'.':res==='avance_dia'?': '+String(P.txt||'').slice(0,120):': '+(visita.motivo||'sin motivo')+' · '+(String(P.txt||'').slice(0,100)))+(P.faltantes&&P.faltantes.length?' · CERRÓ CON FALTANTES: '+P.faltantes.join(', '):''),id);}catch(e){}
-  return {nCuadrilla:nCuadrilla,videoFallo:videoFallo};
+  return {nCuadrilla:nCuadrilla,videoFallo:videoFallo,osChhAviso:osChhAviso};
 }
 
 // ── Comisiones al terminar desde la app (22-oct-2026) ──
