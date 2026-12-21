@@ -168,6 +168,7 @@
 
     // ── Acta administrativa por incumplir con lo solicitado ──
     function acta(f) {
+      if (window.flIncidenciaNueva) { window.flIncidenciaNueva({ tipo: 'no_entrego', fecha: f.s.fecha_inicio, eco: f.eco || '', conductor_nombre: f.s.colaborador_nombre, conductor_email: f.s.colaborador_email, empresa: (window.tcEmpresa && window.tcEmpresa.actual()) || undefined, descripcion: 'No entregó la unidad' + (f.eco ? ' ECO ' + f.eco : '') + ' en Flotilla antes de salir de vacaciones (' + f.s.fecha_inicio + ' al ' + f.s.fecha_fin + '), pese al aviso enviado.', procede_acta: true, vac_solicitud_id: String(f.s.id) }); try { seguir(f, {}, 'Incidencia y acta', 'Se abrió la captura de incidencia con acta'); } catch (e) {} return; }
       var J = window.jspdf && window.jspdf.jsPDF; if (!J) { alert('Falta la librería de PDF. Recarga la página.'); return; }
       var emp = (window.tcEmpresa && window.tcEmpresa.actual()) || 'HEDMA TECNOCONTROL';
       var lugar = prompt('Lugar donde se levanta el acta:', 'Chihuahua, Chihuahua'); if (lugar === null) return;
