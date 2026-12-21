@@ -35,6 +35,12 @@ create table if not exists public.flotilla_incidencias (
   historial           jsonb not null default '[]'::jsonb,
   actualizado_en      timestamptz default now()
 );
+-- Acta = llamada de atención; solo procede con aprobación de Paloma o Cristina
+alter table public.flotilla_incidencias add column if not exists acta_estado text;          -- solicitada · aprobada · rechazada
+alter table public.flotilla_incidencias add column if not exists acta_aprobada_por text;
+alter table public.flotilla_incidencias add column if not exists acta_aprobada_en timestamptz;
+alter table public.flotilla_incidencias add column if not exists acta_comentario text;
+alter table public.flotilla_incidencias add column if not exists llamada_atencion boolean default false;
 create index if not exists flotilla_incidencias_fecha_idx on public.flotilla_incidencias (fecha desc);
 create index if not exists flotilla_incidencias_cond_idx  on public.flotilla_incidencias (conductor_nombre);
 
@@ -71,5 +77,11 @@ insert into public.actas_empresas (empresa, razon_social, representante, domicil
 on conflict (empresa) do nothing;
 
 insert into public.fin_roles (clave, correos, nombres, descripcion) values
-  ('flotilla_incidencias', '{c.acosta@tecnocontrol.com.mx,flotilla@tecnocontrol.com.mx}', '{Cristina Acosta,Flotilla}', 'Flotilla: registran incidencias de vehículos y generan las actas administrativas')
+  ('flotilla_incidencias', '{c.acosta@tecnocontrol.com.mx,flotilla@tecnocontrol.com.mx,rh@tecnocontrol.com.mx}', '{Cristina Acosta,Flotilla,Lucero (RH)}', 'Flotilla: registran incidencias de vehículos y generan las actas administrativas')
+on conflict (clave) do nothing;
+update public.fin_roles set correos = correos || '{rh@tecnocontrol.com.mx}'::text[], nombres = nombres || '{Lucero (RH)}'::text[]
+  where clave = 'flotilla_incidencias' and not ('rh@tecnocontrol.com.mx' = any(correos));
+
+insert into public.fin_roles (clave, correos, nombres, descripcion) values
+  ('flotilla_actas_aprueban', '{p.pinedo@tecnocontrol.com.mx,c.acosta@tecnocontrol.com.mx}', '{Paloma Pinedo,Cristina Acosta}', 'Flotilla: aprueban las actas administrativas (cuentan como llamada de atención)')
 on conflict (clave) do nothing;
