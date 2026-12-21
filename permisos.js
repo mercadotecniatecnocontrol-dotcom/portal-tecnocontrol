@@ -287,6 +287,8 @@ async function resolver(s, estatus, usuario, comentario) {
   const u = await c.from('rh_solicitudes_ausencia').update(cambios).eq('id', s.id);
   if (u.error) throw u.error;
   Object.assign(s, cambios);
+  // 21-dic-2026: avisa a otros módulos (vacaciones-unidad.js: entrega de unidad en Flotilla)
+  if (estatus === 'Aprobada') { try { window.dispatchEvent(new CustomEvent('tc-ausencia-aprobada', { detail: Object.assign({}, s) })); } catch (e) {} }
   const rango = fCorta(s.fecha_inicio) + (s.fecha_fin !== s.fecha_inicio ? ' a ' + fCorta(s.fecha_fin) : '');
   if (estatus !== 'Cancelada' || usuario.correo !== s.colaborador_email) {
     const m = 'Tu solicitud ' + s.folio + ' (' + TIPOS[s.tipo].t.toLowerCase() + ', ' + rango + ') fue ' + estatus.toUpperCase() + ' por ' + (usuario.nombre || usuario.correo) + (comentario ? '. Comentario: ' + comentario : '') + (estatus === 'Preautorizada' ? '. Ya solo falta que RH la acepte.' : '') + '.';
