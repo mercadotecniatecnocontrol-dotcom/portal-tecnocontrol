@@ -245,6 +245,50 @@
         celdas.forEach(function (c) { var ch = CAD[c.getAttribute('data-hcad')] || {}; c.innerHTML = chipsCadena(ch, entregaDe(pedidoDe(lista, ch))); });
       });
     }
+    /* ── Contacto del cliente guardado en el portal (cob_contactos, 21-dic-2026): lo que se captura una vez
+          ya no se vuelve a pedir. Tiene prioridad sobre lo que llega de Aspel. ── */
+    function contactoDe(clave) {
+      clave = lim(clave);
+      return M.sb().then(function (c) {
+        return Promise.all([
+          c.from('cob_contactos').select('telefono,correo').eq('empresa', C.emp).eq('clave', clave).limit(1).then(function (r) { return (r && !r.error && r.data && r.data[0]) || {}; }, function () { return {}; }),
+          c.from('aspel_clientes').select('telefono,correo').eq('empresa', C.emp).eq('clave', clave).limit(1).then(function (r) { return (r && r.data && r.data[0]) || {}; }, function () { return {}; })
+        ]);
+      }).then(function (r) {
+        var pt = lim(r[0].telefono), pm = lim(r[0].correo), at = lim(r[1].telefono), am = /@/.test(r[1].correo || '') ? lim(r[1].correo) : '';
+        return { tel: pt || at, mail: pm || am, telDe: pt ? 'portal' : at ? 'aspel' : '', mailDe: pm ? 'portal' : am ? 'aspel' : '' };
+      }).catch(function () { return { tel: '', mail: '' }; });
+    }
+    function guardarContacto(clave, nombre, tel, mail) {
+      clave = lim(clave); if (!clave) return Promise.resolve(false);
+      var u = M.usuario() || {}, fila = { empresa: C.emp, clave: clave, cliente_nombre: nombre || null, telefono: lim(tel) || null, correo: /@/.test(mail || '') ? lim(mail) : null, actualizado_por: u.correo || null, actualizado_en: new Date().toISOString() };
+      return M.sb().then(function (c) { return c.from('cob_contactos').upsert(fila, { onConflict: 'empresa,clave' }); })
+        .then(function (r) { if (r && r.error) throw r.error; return true; });
+    }
+    /* ── Aviso automático al vendedor (21-dic-2026): si el cliente pide aclaración de una factura, le llega al
+          vendedor del cliente (número de vendedor de Aspel → correo en cob_vendedores; se pide una sola vez). ── */
+    function avisarVendedor(fila) {
+      var acl = /aclaraci/i.test((fila.resultado || '') + ' ' + (fila.tipo || ''));
+      if (!acl || !fila.cliente_clave) return Promise.resolve();
+      var clave = lim(fila.cliente_clave), emp = C.emp;
+      var f = (C.facts || []).filter(function (x) { return lim(pick(x, K.clave)) === clave && pick(x, KC.vend); })[0];
+      var vendP = f ? Promise.resolve(lim(pick(f, KC.vend))) : M.sb().then(function (c) { return c.from('aspel_clientes').select('cve_vend').eq('empresa', emp).eq('clave', clave).limit(1); }).then(function (r) { return lim(r && r.data && r.data[0] && r.data[0].cve_vend); }, function () { return ''; });
+      return vendP.then(function (cv) {
+        if (!cv) { alert('Este cliente no tiene vendedor asignado en Aspel, así que no se le pudo avisar a nadie de la aclaración.'); return; }
+        return M.sb().then(function (c) { return c.from('cob_vendedores').select('correo,nombre').eq('empresa', emp).eq('cve_vend', cv).limit(1); })
+          .then(function (r) { return (r && !r.error && r.data && r.data[0]) || {}; }, function () { return {}; })
+          .then(function (v) {
+            var correo = lim(v.correo);
+            if (!/@/.test(correo)) {
+              correo = lim(prompt('El cliente pidió una aclaración y hay que avisarle a su vendedor (núm. ' + cv + ' en Aspel).\n\nEscribe el correo con el que ese vendedor entra al portal. Solo se pide una vez:', '') || '');
+              if (!/@/.test(correo)) return;
+              M.sb().then(function (c) { return c.from('cob_vendedores').upsert({ empresa: emp, cve_vend: cv, correo: correo, actualizado_por: (M.usuario() || {}).correo || null, actualizado_en: new Date().toISOString() }, { onConflict: 'empresa,cve_vend' }); }).catch(function () {});
+            }
+            var msg = 'Aclaración de cobranza: ' + (fila.cliente_nombre || clave) + (fila.documentos ? ' · factura ' + fila.documentos : '') + (fila.nota ? ' — ' + fila.nota : '') + ' (anotó ' + (fila.usuario_nombre || fila.usuario_email || 'Cobranza') + ')';
+            return M.notificarA(correo, msg, { tipo: 'aclaracion_cobranza', modulo: 'Cobranza' }).then(function () { if (window.mostrarPush) window.mostrarPush('Cobranza', 'Se le avisó al vendedor (' + correo + ')'); });
+          });
+      }).catch(function () {});
+    }
     function lineaTiempo(ch, f, ent) {
       var pasos = PASOS.map(function (p) { var d = ch[p[0]]; return { k: p[0], t: p[1], c: p[2], d: d }; });
       pasos.push({ k: 'E', t: 'Entrega', c: '#16A34A', e: ent });
@@ -277,6 +321,7 @@
         '<button type="button" class="tcm-b" data-xwa style="border-color:#16A34A;color:#16A34A">WhatsApp con ligas</button>' +
         '<button type="button" class="tcm-b pri" data-xmail>Correo con ligas</button>', 960);
       var q = function (s) { return ov.querySelector(s); };
+      if (cli && cli.clave && (!cli.tel || !cli.mail)) contactoDe(cli.clave).then(function (x) { if (!cli.tel) cli.tel = x.tel; if (!cli.mail) cli.mail = x.mail; });
       function item(nombre, url, extra) {
         if (!url) return '';
         var img = /^data:image\//.test(url) || /\.(jpe?g|png|gif|webp)(\?|$)/i.test(url);
@@ -347,8 +392,8 @@
         var internos = s.filter(function (x) { return !/^https?:/.test(x.url); }).length;
         if (internos) alert(internos + ' de los documentos marcados están guardados dentro del portal y no tienen liga pública: usa "Abrir seleccionados", descárgalos y adjúntalos a mano.');
         var t = mensaje(s);
-        if (medio === 'wa') { var tel = String((cli && cli.tel) || prompt('Teléfono (WhatsApp) del cliente:', '') || '').replace(/\D/g, ''); if (!tel) return; if (tel.length === 10) tel = '52' + tel; window.open('https://wa.me/' + tel + '?text=' + encodeURIComponent(t), '_blank'); }
-        else { var m = String((cli && cli.mail) || prompt('Correo del cliente:', '') || '').trim(); if (!/@/.test(m)) return; window.location.href = 'mailto:' + m + '?subject=' + encodeURIComponent('Documentos de la factura ' + doc) + '&body=' + encodeURIComponent(t); }
+        if (medio === 'wa') { var tel = String((cli && cli.tel) || prompt('Teléfono (WhatsApp) del cliente:', '') || '').replace(/\D/g, ''); if (!tel) return; if (cli && cli.clave && !cli.tel) { cli.tel = tel; guardarContacto(cli.clave, cli.nombre, tel, cli.mail).catch(function () {}); } if (tel.length === 10) tel = '52' + tel; window.open('https://wa.me/' + tel + '?text=' + encodeURIComponent(t), '_blank'); }
+        else { var m = String((cli && cli.mail) || prompt('Correo del cliente:', '') || '').trim(); if (!/@/.test(m)) return; if (cli && cli.clave && !cli.mail) { cli.mail = m; guardarContacto(cli.clave, cli.nombre, cli.tel, m).catch(function () {}); } window.location.href = 'mailto:' + m + '?subject=' + encodeURIComponent('Documentos de la factura ' + doc) + '&body=' + encodeURIComponent(t); }
         if (cli && cli.clave) nuevaGestion({ empresa: EMP_ASPEL[C.emp], cliente_clave: cli.clave, cliente_nombre: cli.nombre, tipo: medio === 'wa' ? 'WhatsApp' : 'Correo', documentos: doc }, cli.alGuardar);
       }
       q('[data-xwa]').onclick = function () { enviar('wa'); };
@@ -396,12 +441,22 @@
       function recargar() { ov.remove(); fichaCliente(o); }
       llenarCadenas(ov);
       // Contacto de Aspel. El campo "correo" del sincronizador a veces trae solo "S"; solo se usa si parece correo.
-      M.sb().then(function (c) { return c.from('aspel_clientes').select('telefono,correo,nombre_comercial').eq('empresa', C.emp).eq('clave', clave).limit(1); })
-        .then(function (r) {
-          var x = (r && r.data && r.data[0]) || {}, tel = String(x.telefono || '').trim(), mail = /@/.test(x.correo || '') ? String(x.correo).trim() : '';
-          if (tel) q('#fc-tel').value = tel; if (mail) q('#fc-mail').value = mail;
-          q('[data-fcsrc]').innerHTML = 'Teléfono: ' + (tel ? 'de Aspel' : '<b style="color:#DC2626">no está en Aspel</b>') + ' · Correo: ' + (mail ? 'de Aspel' : '<b style="color:#DC2626">no está en Aspel</b>') + (tel && mail ? '' : '. Escríbelo aquí para enviar y pídele a Ale que lo dé de alta en Aspel.');
-        }).catch(function () { var s = q('[data-fcsrc]'); if (s) s.textContent = 'No se pudo leer el contacto de Aspel; escríbelo a mano.'; });
+      contactoDe(clave).then(function (x) {
+        if (x.tel) q('#fc-tel').value = x.tel; if (x.mail) q('#fc-mail').value = x.mail;
+        var de = function (v) { return v === 'portal' ? 'guardado en el portal' : v === 'aspel' ? 'de Aspel' : '<b style="color:#DC2626">falta</b>'; };
+        q('[data-fcsrc]').innerHTML = 'Teléfono: ' + de(x.telDe) + ' · Correo: ' + de(x.mailDe) + '. Si lo escribes o lo corriges aquí, <b>se guarda solo</b> para la próxima vez.';
+      });
+      // Se guarda solo al terminar de escribir (al salir del campo)
+      var guardando = null;
+      function guardarAhora() {
+        var t = q('#fc-tel').value, m = q('#fc-mail').value, src = q('[data-fcsrc]');
+        if (m && !/@/.test(m)) { src.innerHTML = '<b style="color:#DC2626">El correo no es válido</b> (le falta la @).'; return; }
+        clearTimeout(guardando); guardando = setTimeout(function () {
+          guardarContacto(clave, nombre, t, m).then(function () { src.innerHTML = '<b style="color:#15803D">Guardado ✓</b> — ya no hay que volver a capturarlo para este cliente.'; })
+            .catch(function (e) { src.innerHTML = '<b style="color:#DC2626">No se guardó:</b> ' + esc((e && e.message) || e) + (/cob_contactos/.test(String(e && e.message)) ? ' — falta correr cob_contactos.sql en Supabase.' : ''); });
+        }, 300);
+      }
+      q('#fc-tel').addEventListener('change', guardarAhora); q('#fc-mail').addEventListener('change', guardarAhora);
       function telWa() { var t = String(q('#fc-tel').value || '').replace(/\D/g, ''); if (t.length === 10) t = '52' + t; return t; }
       function texto(docs) {
         var l = docs ? fs.filter(function (f) { return docs.indexOf(pick(f, K.doc)) >= 0; }) : fs;
@@ -412,6 +467,7 @@
       }
       // Envía/llama y abre "Anotar" ya lleno, para que quede constancia
       function contactar(medio, docs) {
+        guardarAhora();
         if (medio === 'llamada') { var t = String(q('#fc-tel').value || '').replace(/\D/g, ''); if (!t) { alert('Escribe el teléfono del cliente.'); q('#fc-tel').focus(); return; } window.open('tel:' + t); }
         else if (medio === 'whatsapp') { var w = telWa(); if (!w) { alert('Escribe el teléfono (WhatsApp) del cliente.'); q('#fc-tel').focus(); return; } window.open('https://wa.me/' + w + '?text=' + encodeURIComponent(texto(docs)), '_blank'); }
         else { var m = String(q('#fc-mail').value || '').trim(); if (!/@/.test(m)) { alert('Escribe el correo del cliente.'); q('#fc-mail').focus(); return; } window.location.href = 'mailto:' + m + '?subject=' + encodeURIComponent('Facturas pendientes · ' + nombre) + '&body=' + encodeURIComponent(texto(docs)); }
@@ -481,7 +537,7 @@
         var fila = { empresa: g('cg-emp'), cliente_nombre: g('cg-cli'), cliente_clave: g('cg-cve') || null, tipo: monto > 0 ? 'Promesa de pago' : g('cg-tipo'), resultado: g('cg-res'), contacto: g('cg-con') || null,
           monto_prometido: monto || null, fecha_promesa: g('cg-fprom') || null, estado_promesa: monto > 0 ? 'Pendiente' : null, documentos: g('cg-docs') || null, nota: g('cg-nota') || null, proximo_contacto: g('cg-prox') || null, usuario_email: u.correo, usuario_nombre: u.nombre };
         var b = this; b.disabled = true;
-        M.sb().then(function (c) { return c.from('cob_gestiones').insert(fila); }).then(function (r) { if (r.error) throw r.error; ov.remove(); return cargarGest(); })
+        M.sb().then(function (c) { return c.from('cob_gestiones').insert(fila); }).then(function (r) { if (r.error) throw r.error; ov.remove(); avisarVendedor(fila); return cargarGest(); })
           .then(function () { if (alGuardar) alGuardar(); }).catch(function (e) { b.disabled = false; alert('No se guardó: ' + (e.message || e)); });
       };
     }
