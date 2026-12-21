@@ -26744,6 +26744,9 @@
             // horario real de ida y de regreso; noches a bordo (camión nocturno) no pagan hotel;
             // traslados Uber/taxi por trayecto con monto estimado (no hay tarifa fija: se comprueba con recibo).
             movilDestino: "renta", vueloCostoRegreso: 0, vueloHorasReg: null,
+            // Requisiciones automáticas (21-dic-2026): con estos datos salen solos los PDF de
+            // requisición de vuelo/autobús y de hospedaje para Compras (antes un Word a mano).
+            vueloOrigen: "", vueloDestino: "", vueloRegOrigen: "", vueloRegDestino: "", vueloEquipaje: "mano", ineArchivos: [],
             boletoIdaSalida: "", boletoRegSalida: "", traslados: [],
         };
         opsViaRegistrarCombos();
@@ -27504,8 +27507,67 @@
             </div>
             <div style="font-size:10.5px;color:#94a3b8;margin:-4px 0 8px;">Con la hora del boleto se calculan solas la salida, el regreso, las comidas y el hotel. ${f.nochesABordo ? `<b style="color:#15803d;">${f.nochesABordo} noche(s) a bordo: no se paga hotel por ellas.</b>` : "Si viajan de madrugada, esa noche no se paga hotel."}</div>
             <label style="${OPS_VIA_LBL}">¿Quién compra los boletos?${opsViaQuien("vueloDeposito", !!f.vueloDeposito, "La empresa (no se deposita)", "El técnico (se le deposita)")}</label>
+            ${!f.vueloDeposito ? opsViaHTMLDatosRequisicion() : ""}
             <div style="text-align:right;font-weight:700;color:#334155;">Boletos: ${opsViaDinero(f.boletoPersona || 0)} × ${f.personas} persona(s) = ${opsViaDinero(f.vueloBoletos)}</div>`;
     }
+    // ── Datos para la requisición de vuelo/autobús (21-dic-2026) ──
+    // Solo cuando la empresa compra los boletos: Compras recibe la requisición ya llena
+    // (origen, destino, fechas, horario, equipaje e INE), sin llenar el Word a mano.
+    function opsViaHTMLDatosRequisicion() {
+        const f = opsViaForm, bus = f.transporte === "autobus", tipo = f.vueloTipo || "redondo";
+        const tramoIda = tipo !== "regreso", tramoReg = tipo !== "ida";
+        const ph = bus ? "Ciudad o central" : "Ciudad o aeropuerto";
+        const inp = (campo, etiqueta, valor, placeholder) => `<label style="${OPS_VIA_LBL}">${etiqueta}
+            <input value="${opsEsc(valor || "")}" onchange="opsViaCampo('${campo}', this.value, false)" placeholder="${opsEsc(placeholder)}" style="${OPS_VIA_IN}"></label>`;
+        const destSug = f.destinoTexto ? String(f.destinoTexto).split("·").pop().trim() : "";
+        const ine = f.ineArchivos || [];
+        const chipEq = (v, t, d) => { const on = (f.vueloEquipaje || "mano") === v;
+            return `<button type="button" onclick="opsViaCampo('vueloEquipaje','${v}',true)" style="flex:1;border:1.5px solid ${on ? "#1D2E73" : "#e2e8f0"};background:${on ? "#eef2fa" : "#fff"};border-radius:8px;padding:6px 8px;cursor:pointer;text-align:left;">
+                <div style="font-size:12px;font-weight:700;color:#1D2E73;">${t}</div><div style="font-size:10.5px;color:#64748b;">${d}</div></button>`; };
+        return `<div style="border:1px dashed #cbd5e1;border-radius:10px;padding:10px;margin:4px 0 10px;background:#f8fafc;">
+            <div style="font-size:12px;font-weight:700;color:#1D2E73;margin-bottom:2px;">Datos para la requisición de ${bus ? "autobús" : "vuelo"} (la recibe Compras ya llena)</div>
+            <div style="font-size:10.5px;color:#64748b;margin-bottom:8px;">Al enviar la solicitud sale sola la requisición en PDF y le llega el aviso a Compras. Solo faltan estos datos.</div>
+            ${tramoIda ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:0 8px;">
+                ${inp("vueloOrigen", "Ida: sale de", f.vueloOrigen, (opsViaInicio().nombre || "Chihuahua").split("(")[0].trim() || ph)}
+                ${inp("vueloDestino", "Ida: llega a", f.vueloDestino, destSug || ph)}</div>` : ""}
+            ${tramoReg ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:0 8px;">
+                ${inp("vueloRegOrigen", "Regreso: sale de", f.vueloRegOrigen, f.vueloDestino || destSug || ph)}
+                ${inp("vueloRegDestino", "Regreso: llega a", f.vueloRegDestino, f.vueloOrigen || "Chihuahua")}</div>
+                <div style="font-size:10.5px;color:#94a3b8;margin:-4px 0 8px;">Si el regreso es de otra ciudad (ej. llega a Monterrey y regresa de San Luis Potosí), escríbela aquí.</div>` : ""}
+            ${!bus ? `<div style="font-size:11.5px;font-weight:600;color:#475569;margin-bottom:5px;">Equipaje</div>
+            <div style="display:flex;gap:8px;margin-bottom:10px;">
+                ${chipEq("mano", "Sin documentar", "Equipaje de mano y maleta de 10 kg")}
+                ${chipEq("documentado", "Documentado", "Maleta de 15 kg en adelante")}</div>` : ""}
+            <div style="font-size:11.5px;font-weight:600;color:#475569;margin-bottom:4px;">INE de quien viaja <span style="font-weight:500;color:#b45309;">(sin INE, Compras no puede comprar el boleto)</span></div>
+            ${ine.length ? `<div style="display:flex;flex-direction:column;gap:4px;margin-bottom:6px;">${ine.map((a, i) => `<div style="display:flex;align-items:center;gap:8px;font-size:11.5px;color:#15803d;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:7px;padding:5px 8px;">
+                <span style="flex:1;">INE adjunta: ${opsEsc(a.nombre || "archivo")}</span>
+                <button type="button" onclick="opsViaQuitarINE(${i})" title="Quitar este archivo" style="background:none;border:none;color:#dc2626;font-weight:700;cursor:pointer;">Quitar</button></div>`).join("")}</div>` : ""}
+            <label style="display:inline-block;background:#fff;border:1px solid #cbd5e1;color:#1D2E73;border-radius:8px;padding:6px 12px;font-size:12px;font-weight:700;cursor:pointer;">
+                Adjuntar INE (foto o PDF)<input type="file" accept="image/*,application/pdf" multiple style="display:none;" onchange="opsViaSubirINE(this)"></label>
+            <span id="via-ine-msg" style="font-size:11px;color:#64748b;margin-left:8px;"></span>
+        </div>`;
+    }
+    // Sube la INE a Supabase Storage (mismo bucket privado de comprobantes de viáticos).
+    window.opsViaSubirINE = async function (input) {
+        const f = opsViaForm; if (!f || !input || !input.files || !input.files.length) return;
+        const msg = document.getElementById("via-ine-msg"); if (msg) msg.textContent = "Subiendo…";
+        try {
+            const sb = await opsSb();
+            for (const a of Array.from(input.files)) {
+                const ext = (String(a.name).split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "");
+                const ruta = "ine-viajes/" + Date.now() + "_" + Math.random().toString(36).slice(2, 7) + "." + ext;
+                const up = await sb.storage.from("viaticos-comprobantes").upload(ruta, a, { contentType: a.type || "application/octet-stream", upsert: false });
+                if (up.error) throw up.error;
+                f.ineArchivos = (f.ineArchivos || []).concat([{ nombre: a.name, ruta, tipo: a.type || "" }]);
+            }
+            opsViaPintarFormulario();
+        } catch (e) { if (msg) msg.textContent = ""; alert("No se pudo subir la INE: " + (e.message || e)); }
+    };
+    window.opsViaQuitarINE = function (i) {
+        const f = opsViaForm; if (!f) return;
+        f.ineArchivos = (f.ineArchivos || []).filter((x, k) => k !== i);
+        opsViaPintarFormulario();
+    };
     function opsViaHTMLPlaza() {
         const f = opsViaForm, pz = f.plazaVehiculo || "";
         const chips = opsViaPlazas().map(p => { const on = opsNormalizaTexto(p) === opsNormalizaTexto(pz);
@@ -28147,6 +28209,9 @@
                     horas: opsViaNum(f.vueloHoras), horasRegreso: f.vueloHorasReg === null || f.vueloHorasReg === "" ? opsViaNum(f.vueloHoras) : opsViaNum(f.vueloHorasReg), espera: opsViaNum(f.vueloEspera),
                     idaSalida: f.boletoIdaSalida || null, regresoSalida: f.boletoRegSalida || null, nochesABordo: f.nochesABordo || 0, personas: f.personas,
                     boletos: f.vueloBoletos, boletosDeposito: !!f.vueloDeposito,
+                    origen: String(f.vueloOrigen || "").trim() || null, destino: String(f.vueloDestino || "").trim() || null,
+                    regOrigen: String(f.vueloRegOrigen || "").trim() || null, regDestino: String(f.vueloRegDestino || "").trim() || null,
+                    equipaje: f.vueloEquipaje || "mano", ine: (f.ineArchivos || []).slice(),
                     rentaDias: f.rentaDias, rentaTarifa: opsViaNum(f.rentaTarifa), renta: f.vueloRenta, rentaGasolina: f.vueloRentaGas, rentaDeposito: !!f.rentaDeposito,
                     traslados: f.vueloTraslados, trasladosDetalle: (f.traslados || []).filter(x => x.monto > 0),
                     total: f.transporteTotal, deposito: f.transporteDeposito,
@@ -28245,6 +28310,16 @@
             (opsViaCfg.correosNotificar || []).forEach(correo => guardadas.forEach(g => opsViaAvisoPortal(correo, "viaticos_solicitud",
                 `${opsNombreActual()} solicita viáticos ${g.folio} para ${g.integrantes}${g.rol_viaje ? " (hoja " + ((g.tarifas || {}).hoja || 1) + " de " + ((g.tarifas || {}).hojas || 1) + " del viaje)" : ""}: ${g.destino} · depositar ${opsViaDinero(g.deposito ?? g.total)}${g.rol_viaje && (g.tarifas || {}).hoja > 1 ? "" : " · cobrar al cliente " + opsViaDinero(g.cobro_cliente ?? g.total)}.`, { viaticoId: g.id })));
             if (guardadas.length > 1) data._grupo = guardadas;
+            // Requisiciones para Compras (21-dic-2026): si la empresa compra boletos u hotel, le llega
+            // el aviso a Compras; los PDF ya llenos se descargan desde la ficha del viático.
+            try {
+                const rq = opsViaRequisiciones(data);
+                if (rq.length && window.tcNotificarEvento) {
+                    const folios = guardadas.map(g => g.folio).join(", ");
+                    window.tcNotificarEvento("servicio_material_compras", { tipo: "viaticos_compras", modulo: "Compras", viaticoId: data.id,
+                        mensaje: `${opsNombreActual()} pide comprar ${rq.map(r => r.nombre.toLowerCase()).join(" y ")} para ${guardadas.map(g => g.integrantes).join(", ")} · ${data.destino || ""} · del ${data.fecha_salida} al ${data.fecha_regreso}. Viático ${folios}: la requisición en PDF ya está llena en Operaciones → Viáticos → Ver.` }).catch(() => {});
+                }
+            } catch (e) { console.warn("[viáticos] aviso a Compras:", e); }
             opsViaCerrar();
             opsViaMostrarEnviada(data, resumen);
             if (tabActual === "viaticos") opsRenderViaticos();
@@ -28275,6 +28350,13 @@
         if (opsViaConBoleto() && (f.vueloTipo || "redondo") !== "regreso" && !f.boletoIdaSalida) avisos.push("No capturaste la hora del boleto de ida: las comidas y noches se calculan con la salida estimada.");
         if (opsViaConBoleto() && f.movilDestino === "vehiculo" && !f.inicio) avisos.push("Usan una unidad de la empresa en la plaza, pero no elegiste la plaza: la gasolina y las casetas se calcularon desde la oficina base. Elige la plaza en la sección «Unidad de la empresa en la plaza».");
         if (opsViaConBoleto() && f.movilDestino === "taxi" && !n(f.vueloTraslados)) avisos.push("Se mueven en Uber/taxi pero no hay trayectos con monto.");
+        // Requisición para Compras (21-dic-2026): sin INE no se compra el boleto.
+        if (opsViaConBoleto() && !f.vueloDeposito) {
+            if (!(f.ineArchivos || []).length) avisos.push("Compras va a comprar los boletos y no adjuntaste la INE de quien viaja. Sin INE no se puede comprar: adjúntala en «Datos para la requisición» o mándasela a Compras.");
+            const tipoB = f.vueloTipo || "redondo";
+            if ((tipoB !== "regreso" && (!String(f.vueloOrigen || "").trim() || !String(f.vueloDestino || "").trim())) || (tipoB !== "ida" && tipoB !== "redondo" && !String(f.vueloRegOrigen || "").trim() && !String(f.vueloDestino || "").trim()))
+                avisos.push("Faltan ciudades de origen o destino del boleto: la requisición para Compras saldrá con esos espacios vacíos.");
+        }
         if (Math.abs(suma - n(f.total)) > 1) errores.push(`El total (${opsViaDinero(f.total)}) no es la suma de los conceptos (${opsViaDinero(suma)}).`);
         if (![f.total, f.deposito, f.alimentos, f.hospedaje, f.gasolina].every(x => isFinite(Number(x)))) errores.push("Algún importe salió inválido (no es número). Revisa rendimiento, precio de litro y tarifas.");
         if (errores.length) {
@@ -28590,6 +28672,188 @@
         window.open(`https://wa.me/?text=${encodeURIComponent(textoCorto + "\n(Adjunto el PDF de la solicitud)")}`, "_blank");
         if (window.mostrarPush) window.mostrarPush("Viáticos", "Se descargó el PDF: adjúntalo en el chat de WhatsApp que se abrió.", "📎");
     };
+    // ═══ Requisiciones de vuelo/autobús y de hospedaje para Compras (21-dic-2026) ═══
+    // Salen solas de la misma solicitud de viáticos, con el diseño del formato que se llenaba
+    // a mano en Word (REQUISICIÓN DE VUELO): empresa a facturar, datos del vuelo, equipaje,
+    // horario e INE. Las firmas pasan a autorizaciones en el portal (nombre y fecha).
+    function opsViaRequisiciones(s) {
+        const t = (s && s.tarifas) || {}, v = t.vuelo, r = [];
+        if (v && v.medio && !v.boletosDeposito) r.push({ tipo: "vuelo", nombre: v.medio === "autobus" ? "Boletos de autobús" : "Boletos de avión" });
+        if (s && s.hotel_modo === "compras" && (Number(t.noches) || 0) > 0) r.push({ tipo: "hotel", nombre: "Hospedaje" });
+        return r;
+    }
+    window.opsViaRequisiciones = opsViaRequisiciones;
+    // Rango de horario del formato (6–10 am, 10 am–2 pm, 2–6 pm, 6–10 pm) según la hora del boleto.
+    function opsViaRangoHorario(iso) {
+        if (!iso) return null;
+        const h = new Date(iso).getHours();
+        if (isNaN(h)) return null;
+        if (h < 10) return "6 am – 10 am"; if (h < 14) return "10 am – 2 pm"; if (h < 18) return "2 pm – 6 pm"; return "6 pm – 10 pm";
+    }
+    function opsViaReqPDF(s, tipo) {
+        if (!window.jspdf || !window.jspdf.jsPDF) throw new Error("La librería de PDF no está cargada. Recarga la página.");
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF({ unit: "pt", format: "letter" });
+        const t = s.tarifas || {}, v = t.vuelo || {};
+        const W = 612, H = 792, M = 40, AN = W - 2 * M;
+        const LINEA = [226, 232, 240], TINTA = [30, 41, 59], GRIS = [100, 116, 139], NAR = [180, 83, 9];
+        const fechaL = x => { if (!x) return "—"; const d = new Date(String(x).length <= 10 ? x + "T12:00" : x); return isNaN(d) ? String(x) : d.toLocaleDateString("es-MX", { weekday: "long", day: "2-digit", month: "long", year: "numeric" }); };
+        const hora = x => { if (!x || String(x).length <= 10) return "—"; const d = new Date(x); return isNaN(d) ? "—" : d.toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" }); };
+        const din = n => "$" + (Number(n) || 0).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        const esVuelo = tipo === "vuelo", bus = v.medio === "autobus";
+        const foServ = opsViaFolioServicio(s.folio_servicio);
+        const EMPN = opsViaEmpresaEfectiva(s, foServ), EMP = opsEmpresaDoc(EMPN);
+        const pref = esVuelo ? (bus ? "REQ-BUS-" : "REQ-VUE-") : "REQ-HOS-";
+        const tituloDoc = esVuelo ? (bus ? "REQUISICIÓN DE AUTOBÚS" : "REQUISICIÓN DE VUELO") : "REQUISICIÓN DE HOSPEDAJE";
+        const nombreSolicita = (s.solicitante_nombre && /\s/.test(s.solicitante_nombre)) ? s.solicitante_nombre : (opsNombreDeCorreo(s.solicitante_email) || s.solicitante_nombre || "");
+        const creado = s.creado_en || new Date().toISOString();
+        let y = opsPdfEncabezadoEmpresa(doc, EMP, { W, M, tipo: tituloDoc, linea: "Folio " + pref + (s.folio || s.id) + "  ·  " + new Date(creado).toLocaleDateString("es-MX", { day: "2-digit", month: "short", year: "numeric" }), estatus: "Para Compras" }) + 14;
+        const seccion = txt => {
+            if (y + 40 > H - 60) { doc.addPage(); y = 40; }
+            doc.setFillColor(...EMP.color); doc.roundedRect(M, y, AN, 20, 4, 4, "F");
+            doc.setTextColor(255, 255, 255); doc.setFont("helvetica", "bold"); doc.setFontSize(10); doc.text(txt.toUpperCase(), M + 10, y + 13.5);
+            y += 36;
+        };
+        // Fila etiqueta | valor con línea abajo (como las casillas del formato).
+        const fila = (etiqueta, valor, x = M, ancho = AN, anchoEt = 130) => {
+            doc.setFont("helvetica", "bold"); doc.setFontSize(9); doc.setTextColor(...GRIS); doc.text(etiqueta.toUpperCase(), x, y);
+            doc.setFont("helvetica", "normal"); doc.setFontSize(10.5); doc.setTextColor(...TINTA);
+            const ls = doc.splitTextToSize(String(valor == null || valor === "" ? "—" : valor), ancho - anchoEt - 6);
+            doc.text(ls, x + anchoEt, y);
+            const alto = Math.max(1, ls.length) * 13;
+            doc.setDrawColor(...LINEA); doc.setLineWidth(0.6); doc.line(x + anchoEt - 4, y + alto - 8, x + ancho, y + alto - 8);
+            return alto + 6;
+        };
+        const casilla = (x, marcada, texto, sub) => {
+            doc.setDrawColor(...EMP.color); doc.setLineWidth(1); doc.rect(x, y - 9, 11, 11);
+            if (marcada) { doc.setFillColor(...EMP.color); doc.rect(x + 2.5, y - 6.5, 6, 6, "F"); }
+            doc.setFont("helvetica", marcada ? "bold" : "normal"); doc.setFontSize(9.5); doc.setTextColor(...TINTA); doc.text(texto, x + 17, y);
+            if (sub) { doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.setTextColor(...GRIS); doc.text(sub, x + 17, y + 10); }
+        };
+
+        // ── Datos de la empresa ──
+        seccion("Datos de la empresa");
+        const motivo = [(t.servicioTexto || opsViaServicioTexto(s.folio_servicio) || "Servicio"), s.destino, s.folio_servicio ? "servicio " + opsViaFolioLegible(s.folio_servicio) : ""].filter(Boolean).join(" · ") + " · Viático " + (s.folio || "");
+        y += fila("Solicitado por", nombreSolicita + "  ·  " + new Date(creado).toLocaleString("es-MX", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }));
+        y += fila("Motivo de solicitud", motivo);
+        doc.setFont("helvetica", "bold"); doc.setFontSize(9); doc.setTextColor(...GRIS); doc.text("EMPRESA A FACTURAR", M, y);
+        const empresasFormato = [["Tecnocontrol", "tecno"], ["VH", "vh"], ["JOMAR", "jomar"], ["Diseño y Construcción", "desarrollos"]];
+        const clave = Object.keys(OPS_EMPRESAS_DOC).find(k => OPS_EMPRESAS_DOC[k] === EMP);
+        empresasFormato.forEach(([txt, k], i) => casilla(M + 130 + [0, 92, 150, 222][i], clave === k, txt));
+        if (!empresasFormato.some(([, k]) => k === clave)) { y += 14; doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(...TINTA); doc.text("Otra: " + EMPN, M + 130, y); }
+        y += 22;
+
+        if (esVuelo) {
+            // ── Pasajeros ──
+            seccion(bus ? "Pasajeros" : "Pasajeros (nombre como aparece en la INE)");
+            const nombres = String(s.integrantes || "").split(",").map(x => x.trim()).filter(Boolean);
+            const ine = Array.isArray(v.ine) ? v.ine : [];
+            nombres.forEach((n, i) => { y += fila("Pasajero " + (i + 1), n); });
+            doc.setFont("helvetica", "bold"); doc.setFontSize(9.5);
+            if (ine.length) { doc.setTextColor(21, 128, 61); doc.text("INE adjunta en el portal (" + ine.length + " archivo" + (ine.length > 1 ? "s" : "") + "): Operaciones → Viáticos → " + (s.folio || "") + ".", M, y); }
+            else { doc.setTextColor(...NAR); doc.text("FALTA LA INE: no se compra el boleto hasta tener copia de la INE de cada pasajero.", M, y); }
+            y += 20;
+
+            // ── Datos del vuelo ──
+            seccion(bus ? "Datos del viaje en autobús" : "Datos del vuelo");
+            const tb = v.tipoBoleto || "redondo";
+            y += fila(bus ? "Línea" : "Aerolínea", v.aerolinea || "La que Compras consiga más barata en el horario");
+            doc.setFont("helvetica", "bold"); doc.setFontSize(9); doc.setTextColor(...GRIS); doc.text("TIPO DE BOLETO", M, y);
+            casilla(M + 130, tb === "ida" || tb === "regreso", bus ? "Sencillo" : "Vuelo sencillo", tb === "regreso" ? "solo regreso" : tb === "ida" ? "solo ida" : "");
+            casilla(M + 270, tb === "redondo" || tb === "separados", bus ? "Redondo" : "Vuelo redondo", tb === "separados" ? "ida y regreso por separado" : "");
+            y += 26;
+            // Tramos: ida y regreso cada uno con origen, destino, fecha, hora y rango del formato.
+            const tramos = [];
+            if (tb !== "regreso") tramos.push({ n: "Ida", o: v.origen, d: v.destino, f: v.idaSalida || t.salida || s.fecha_salida, c: tb === "redondo" ? v.costoPersona : v.costoIda });
+            if (tb !== "ida") tramos.push({ n: "Regreso", o: v.regOrigen || v.destino, d: v.regDestino || v.origen, f: v.regresoSalida || t.regreso || s.fecha_regreso, c: tb === "separados" || tb === "regreso" ? v.costoRegreso : null });
+            const cols = [["Tramo", 52], ["Origen", 104], ["Destino", 104], ["Fecha", 120], ["Hora", 50], ["Horario", 102]];
+            const tabla = () => {
+                doc.setFillColor(238, 242, 250); doc.rect(M, y - 11, AN, 17, "F");
+                let x = M + 6; doc.setFont("helvetica", "bold"); doc.setFontSize(8.5); doc.setTextColor(...EMP.color);
+                cols.forEach(([c, w]) => { doc.text(c.toUpperCase(), x, y); x += w; }); y += 16;
+                tramos.forEach(tr => {
+                    const vals = [tr.n, tr.o || "____________", tr.d || "____________", fechaL(tr.f), hora(tr.f), opsViaRangoHorario(String(tr.f || "").length > 10 ? tr.f : null) || "El más barato"];
+                    let xx = M + 6, alto = 13;
+                    doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(...TINTA);
+                    vals.forEach((val, i) => { const ls = doc.splitTextToSize(String(val), cols[i][1] - 6); doc.text(ls, xx, y); alto = Math.max(alto, ls.length * 11); xx += cols[i][1]; });
+                    doc.setDrawColor(...LINEA); doc.line(M, y + alto - 7, M + AN, y + alto - 7); y += alto + 6;
+                });
+            };
+            tabla();
+            y += 6;
+            if (!bus) {
+                doc.setFont("helvetica", "bold"); doc.setFontSize(9); doc.setTextColor(...GRIS); doc.text("EQUIPAJE", M, y);
+                casilla(M + 130, v.equipaje === "documentado", "Documentado", "maleta de 15 kg en adelante");
+                casilla(M + 300, v.equipaje !== "documentado", "Sin documentar", "equipaje de mano y maleta de 10 kg");
+                y += 30;
+            }
+            const cot = tramos.map(tr => tr.c ? tr.n + " " + din(tr.c) : "").filter(Boolean).join(" · ");
+            y += fila("Precio cotizado", (cot || din(v.costoPersona)) + " por persona · " + din(v.boletos) + " total (" + (Number(s.personas) || nombres.length || 1) + " persona" + ((Number(s.personas) || 1) > 1 ? "s" : "") + ")");
+        } else {
+            // ── Datos del hospedaje ──
+            seccion("Datos del hospedaje");
+            const hab = t.habitacionesViaje || t.habitaciones || {};
+            const noches = Number(t.noches) || 0;
+            const ent = t.salida || s.fecha_salida;
+            const dEnt = new Date(String(ent).length <= 10 ? ent + "T12:00" : ent);
+            const dSal = new Date(dEnt); dSal.setDate(dSal.getDate() + noches);
+            const huespedes = String(((s.tarifas || {}).companeros || []).length ? [s.integrantes].concat(s.tarifas.companeros).join(", ") : (s.integrantes || ""));
+            y += fila("Hotel", s.hotel_nombre || "El que Compras consiga en la zona, dentro de la tarifa autorizada");
+            y += fila("Ciudad / zona", (t.hotelZona && (t.hotelZona.nombre || t.hotelZona)) || opsPlazaDeTexto(s.destino || "", false) || s.destino || "");
+            y += fila("Cerca de", s.destino || "");
+            y += fila("Entrada (check-in)", fechaL(dEnt.toISOString()));
+            y += fila("Salida (check-out)", fechaL(dSal.toISOString()));
+            y += fila("Noches", String(noches));
+            y += fila("Habitaciones", [hab.sencillas ? hab.sencillas + " sencilla(s) de " + din(hab.precioSencilla) + " por noche" : "", hab.dobles ? hab.dobles + " doble(s) de " + din(hab.precioDoble) + " por noche" : ""].filter(Boolean).join(" · ") || "1 sencilla");
+            y += fila("Huéspedes", huespedes);
+            y += fila("Desayuno incluido", t.hotelDesayuno ? "Sí (por eso no se depositan esos desayunos)" : "No es necesario");
+            y += fila("Monto autorizado", din(t.hospedajeViaje || s.hospedaje) + " total · tarifa autorizada $1,200 a $1,500 por noche según la zona");
+            y += fila("Factura a nombre de", EMP.razon + (EMP.rfc ? " · RFC " + EMP.rfc : ""));
+        }
+        if (s.notas) { y += 4; y += fila("Notas", s.notas); }
+
+        // ── Autorizaciones (antes eran firmas a mano en el Word) ──
+        let yF = Math.max(y + 46, H - 150);
+        if (yF + 60 > H - 40) { doc.addPage(); yF = 120; }
+        const anchoF = (AN - 40) / 3;
+        [["Solicitante", nombreSolicita + " · " + new Date(creado).toLocaleDateString("es-MX")], ["Encargado de Compras", "Se autoriza en el portal"], ["Gerente del área", "Se autoriza en el portal"]].forEach((f, i) => {
+            const x = M + i * (anchoF + 20);
+            doc.setDrawColor(148, 163, 184); doc.setLineWidth(0.7); doc.line(x, yF, x + anchoF, yF);
+            doc.setTextColor(...TINTA); doc.setFont("helvetica", "bold"); doc.setFontSize(9); doc.text(f[0], x + anchoF / 2, yF + 13, { align: "center" });
+            doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(...GRIS); doc.text(doc.splitTextToSize(f[1], anchoF), x + anchoF / 2, yF + 24, { align: "center" });
+        });
+        if (esVuelo) {
+            doc.setFont("helvetica", "bold"); doc.setFontSize(8.5); doc.setTextColor(...NAR);
+            doc.text("Anexar copia de la INE: no se comprará el boleto a falta de esta.", M, yF + 48);
+        }
+        const paginas = doc.getNumberOfPages();
+        for (let p = 1; p <= paginas; p++) {
+            doc.setPage(p);
+            doc.setDrawColor(...LINEA); doc.setLineWidth(0.5); doc.line(M, H - 36, W - M, H - 36);
+            doc.setFontSize(7.5); doc.setTextColor(...GRIS); doc.setFont("helvetica", "normal");
+            doc.text(`Generado desde la solicitud de viáticos ${s.folio || ""} · Portal Operativo Tecnocontrol · ${new Date().toLocaleString("es-MX")}`, M, H - 24);
+            doc.text(`Página ${p} de ${paginas}`, W - M, H - 24, { align: "right" });
+        }
+        return doc;
+    }
+    window.opsViaReqPDF = opsViaReqPDF;
+    window.opsViaDescargarReq = function (tipo) {
+        const s = opsViaUltima; if (!s) return;
+        try {
+            const bus = ((s.tarifas || {}).vuelo || {}).medio === "autobus";
+            const nombre = (tipo === "hotel" ? "Requisicion de hospedaje " : bus ? "Requisicion de autobus " : "Requisicion de vuelo ") + (s.folio || s.id) + ".pdf";
+            opsViaReqPDF(s, tipo).save(nombre);
+        } catch (e) { alert(e.message || e); }
+    };
+    // Abre las INE adjuntas (enlace temporal, el bucket es privado).
+    window.opsViaVerINE = async function () {
+        const s = opsViaUltima; const ine = (((s || {}).tarifas || {}).vuelo || {}).ine || [];
+        if (!ine.length) { alert("Esta solicitud no tiene INE adjunta."); return; }
+        try {
+            const sb = await opsSb();
+            for (const a of ine) { const r = await sb.storage.from("viaticos-comprobantes").createSignedUrl(a.ruta, 900); if (r.error) throw r.error; window.open(r.data.signedUrl, "_blank"); }
+        } catch (e) { alert("No se pudo abrir la INE: " + (e.message || e)); }
+    };
     // Trae las demás hojas del mismo viaje para que el PDF muestre la tabla del viaje completo.
     async function opsViaCargarGrupo(s) {
         if (!s || !s.grupo_viaje || s._grupo) return;
@@ -28616,6 +28880,15 @@
                     <span id="ops-via-emp-msg" style="color:#15803d;font-weight:700;"></span>
                 </div>
                 <pre style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px;font-size:11.5px;white-space:pre-wrap;max-height:260px;overflow-y:auto;">${opsEsc(resumen)}</pre>
+                ${(() => { const rq = opsViaRequisiciones(s); if (!rq.length) return "";
+                    const ine = ((((s.tarifas || {}).vuelo) || {}).ine || []).length, conVuelo = rq.some(r => r.tipo === "vuelo");
+                    return `<div style="background:#fff7ed;border:1px solid #fed7aa;border-radius:8px;padding:9px 10px;margin-top:10px;">
+                        <div style="font-size:12px;font-weight:700;color:#9a3412;margin-bottom:3px;">Requisiciones para Compras (ya llenas)</div>
+                        <div style="font-size:11px;color:#7c2d12;margin-bottom:7px;">Se avisó a Compras. Si te las piden, descárgalas aquí.${conVuelo && !ine ? " <b>Falta la INE de quien viaja: sin ella no se compra el boleto.</b>" : ""}</div>
+                        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                            ${rq.map(r => `<button onclick="opsViaDescargarReq('${r.tipo}')" style="background:#fff;border:1px solid #c2410c;color:#c2410c;padding:7px 12px;border-radius:8px;cursor:pointer;font-size:12px;font-weight:700;">Requisición de ${r.tipo === "hotel" ? "hospedaje" : (((s.tarifas || {}).vuelo || {}).medio === "autobus" ? "autobús" : "vuelo")} (PDF)</button>`).join("")}
+                            ${conVuelo && ine ? `<button onclick="opsViaVerINE()" style="background:#fff;border:1px solid #cbd5e1;color:#334155;padding:7px 12px;border-radius:8px;cursor:pointer;font-size:12px;font-weight:600;">Ver INE (${ine})</button>` : ""}
+                        </div></div>`; })()}
                 <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:12px;">
                     <button onclick="document.getElementById('ops-modal-wrap').innerHTML=''" style="background:#f1f5f9;border:none;color:#475569;padding:9px 14px;border-radius:8px;cursor:pointer;font-size:12.5px;font-weight:600;">Cerrar</button>
                     <button onclick="opsViaCompartirPDF('descargar')" style="background:#fff;border:1px solid #cbd5e1;color:#334155;padding:9px 14px;border-radius:8px;cursor:pointer;font-size:12.5px;font-weight:600;">Descargar PDF</button>
