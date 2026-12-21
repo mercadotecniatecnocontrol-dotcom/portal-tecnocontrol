@@ -9,6 +9,8 @@
 //   · Se guardan con rpc/fl_doc_update (mezcla en el servidor, no pisa
 //     lo demás del vehículo). Nada en Firebase.
 //   · Descarga en Excel y PDF de lo pendiente.
+// 21-dic-2026: separado por empresa (selector global, empresas.js). Vehículo
+// sin empresa capturada = TECNOCONTROL; se cambia con el lápiz.
 // Archivo independiente: no modifica flotilla.js. Pone su botón en la
 // barra de Flotilla, junto a Combustible.
 // ══════════════════════════════════════════════════════════════
@@ -22,6 +24,7 @@
     {k:'verif',   campo:'vav', t:'Verificación vehicular',  c:'Verificación'}
   ];
   const POR_PAG=25;
+  const EMP=()=>window.tcEmpresa||{actual:()=>'',coincide:()=>true,chip:n=>esc(n||'TECNOCONTROL'),nombre:v=>v||'TECNOCONTROL',opcionesHTML:()=>''};
   const st={veh:null,err:null,tab:'pend',tipo:'',plaza:'',q:'',dias:60,orden:'urg',pag:1};
 
   const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -105,7 +108,7 @@
     let out=[],from=0;
     while(true){
       const r=await c.from('fl_docs')
-        .select('ref,eco:datos->>eco,unidad:datos->>unidad,placas:datos->>placas,plaza:datos->>plaza,status:datos->>status,responsable:datos->>responsable,responsableNombre:datos->>responsableNombre,pol:datos->>pol,pv:datos->>pv,tcv:datos->>tcv,vav:datos->>vav')
+        .select('ref,eco:datos->>eco,unidad:datos->>unidad,placas:datos->>placas,plaza:datos->>plaza,status:datos->>status,responsable:datos->>responsable,responsableNombre:datos->>responsableNombre,pol:datos->>pol,pv:datos->>pv,tcv:datos->>tcv,vav:datos->>vav,empresa:datos->>empresa')
         .eq('col','flotilla_vehiculos').range(from,from+999);
       if(r.error)throw r.error;
       out=out.concat(r.data||[]);
@@ -118,7 +121,7 @@
   // Una fila por vehículo y documento
   function filas(){
     const L=[];
-    (st.veh||[]).forEach(v=>TIPOS.forEach(t=>{
+    (st.veh||[]).filter(v=>EMP().coincide(v.empresa)).forEach(v=>TIPOS.forEach(t=>{
       const f=fecha(v[t.campo]);
       L.push({v,t,f,d:f?dias(f):null});
     }));
@@ -156,11 +159,11 @@
     const plazas=Array.from(new Set(st.veh.map(v=>v.plaza).filter(Boolean))).sort((a,b)=>a.localeCompare(b,'es'));
     const L=filtradas(), pags=Math.max(1,Math.ceil(L.length/POR_PAG));
     if(st.pag>pags)st.pag=pags;
-    const ver=L.slice((st.pag-1)*POR_PAG,st.pag*POR_PAG), ed=puedeEditar();
+    const ver=L.slice((st.pag-1)*POR_PAG,st.pag*POR_PAG), ed=puedeEditar(), emp=EMP().actual(), verEmp=!emp;
     const kpi=(n,tit,sub,col,tab,d)=>'<button class="frn-kpi" data-k="'+tab+'" data-d="'+(d||'')+'" title="Ver esta lista"><small>'+tit+'</small><b style="color:'+col+'">'+n+'</b><span>'+sub+'</span></button>';
     const tabs=[['pend','Por renovar',pendN],['sin','Sin fecha registrada',sin.length],['todos','Todos',all.length]];
     body.innerHTML=
-      '<div class="frn-note">Aquí ves qué documentos de los vehículos ya vencieron o están por vencer, para sacar las renovaciones a tiempo. Cuando renueves uno, dale clic al lápiz y pon la <b>nueva fecha de vencimiento</b>; así deja de salir en la lista. Los vehículos dados de baja no aparecen.</div>'+
+      '<div class="frn-note">'+(emp?'Empresa: '+EMP().chip(emp)+' &nbsp;Cambia de empresa en el selector del menú de la izquierda. ':'Viendo <b>todas las empresas</b>. Elige una en el selector del menú de la izquierda para ver solo la suya. ')+'Aquí ves qué documentos de los vehículos ya vencieron o están por vencer, para sacar las renovaciones a tiempo. Cuando renueves uno, dale clic al lápiz y pon la <b>nueva fecha de vencimiento</b>; así deja de salir en la lista. Los vehículos dados de baja no aparecen.</div>'+
       '<div class="frn-kpis">'+
         kpi(venc.length,'Vencidos','Hay que renovar ya','#B91C1C','pend',0)+
         kpi(v30.length,'Vencen en 30 días','Empieza el trámite','#C2410C','pend',30)+
@@ -180,8 +183,8 @@
         '</span>'+
       '</div>'+
       (L.length?
-        '<div class="frn-tw"><table class="frn-tb"><thead><tr><th>ECO</th><th>Vehículo</th><th>Plaza</th><th>Responsable</th><th>Documento</th><th>Vence</th><th>Estado</th>'+(ed?'<th></th>':'')+'</tr></thead><tbody>'+
-        ver.map(r=>'<tr><td><b>'+esc(r.v.eco)+'</b></td><td>'+esc(r.v.unidad||'—')+'<small>'+esc(r.v.placas||'Sin placas')+'</small></td><td>'+esc(r.v.plaza||'—')+'</td><td>'+esc(nombreResp(r.v))+'</td><td>'+esc(r.t.t)+(r.t.k==='poliza'&&r.v.pol?'<small>Póliza '+esc(r.v.pol)+'</small>':'')+'</td><td>'+fTxt(r.f)+'</td><td>'+badge(estado(r))+'</td>'+
+        '<div class="frn-tw"><table class="frn-tb"><thead><tr><th>ECO</th>'+(verEmp?'<th>Empresa</th>':'')+'<th>Vehículo</th><th>Plaza</th><th>Responsable</th><th>Documento</th><th>Vence</th><th>Estado</th>'+(ed?'<th></th>':'')+'</tr></thead><tbody>'+
+        ver.map(r=>'<tr><td><b>'+esc(r.v.eco)+'</b></td>'+(verEmp?'<td>'+EMP().chip(EMP().nombre(r.v.empresa))+'</td>':'')+'<td>'+esc(r.v.unidad||'—')+'<small>'+esc(r.v.placas||'Sin placas')+'</small></td><td>'+esc(r.v.plaza||'—')+'</td><td>'+esc(nombreResp(r.v))+'</td><td>'+esc(r.t.t)+(r.t.k==='poliza'&&r.v.pol?'<small>Póliza '+esc(r.v.pol)+'</small>':'')+'</td><td>'+fTxt(r.f)+'</td><td>'+badge(estado(r))+'</td>'+
           (ed?'<td style="text-align:right"><button class="frn-ib" data-ed="'+esc(r.v.ref)+'" data-tp="'+r.t.k+'" title="Capturar la nueva fecha de vencimiento">'+svg(IC.edit,14)+'</button></td>':'')+'</tr>').join('')+
         '</tbody></table></div>'+
         '<div class="frn-pg"><span>Mostrando '+((st.pag-1)*POR_PAG+1)+'–'+Math.min(st.pag*POR_PAG,L.length)+' de '+L.length+'</span><span style="display:flex;gap:6px"><button class="frn-b" data-pg="-1"'+(st.pag<=1?' disabled':'')+'>Anterior</button><button class="frn-b" data-pg="1"'+(st.pag>=pags?' disabled':'')+'>Siguiente</button></span></div>'
@@ -211,6 +214,7 @@
       '<div style="font-size:15px;font-weight:900;color:'+NAVY+'">'+esc(t.t)+'</div>'+
       '<div style="font-size:12px;color:#64748B;margin-top:2px">ECO '+esc(v.eco)+' · '+esc(v.unidad||'—')+' · '+esc(v.placas||'Sin placas')+'</div>'+
       '<label class="frn-lb">Fecha de vencimiento</label><input class="frn-fi" type="date" id="frn-f" value="'+(fecha(v[t.campo])||'')+'">'+
+      (window.tcEmpresa?'<label class="frn-lb">Empresa a la que pertenece el vehículo</label><select class="frn-fi" id="frn-emp">'+EMP().opcionesHTML(EMP().nombre(v.empresa))+'</select>':'')+
       (t.k==='poliza'?'<label class="frn-lb">Número de póliza</label><input class="frn-fi" id="frn-pol" value="'+esc(v.pol||'')+'">':'')+
       '<div style="font-size:11px;color:#94A3B8;margin-top:8px">Si ya la renovaste, pon la fecha en que vence la nueva. Se actualiza en todo Flotilla.</div>'+
       '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px"><button class="frn-b" data-c>Cancelar</button><button class="frn-b pri" data-ok>Guardar</button></div></div>';
@@ -221,6 +225,7 @@
       const f=ov.querySelector('#frn-f').value||null, patch={};
       patch[t.campo]=f;
       const pi=ov.querySelector('#frn-pol');if(pi)patch.pol=pi.value.trim()||null;
+      const pe=ov.querySelector('#frn-emp');if(pe)patch.empresa=pe.value||null;
       let quien='';try{const c=await window.tcSb();const u=await c.auth.getUser();quien=(u.data&&u.data.user&&u.data.user.email)||'';}catch(e){}
       patch[t.campo+'ActEn']=new Date().toISOString();patch[t.campo+'ActPor']=quien||null;
       this.disabled=true;this.textContent='Guardando…';
@@ -238,7 +243,7 @@
 
   // ── Descargas ──
   function titulo(){
-    const tp=st.tipo?TIPOS.find(t=>t.k===st.tipo).t:'Seguros, tarjetas de circulación y verificaciones';
+    const tp=(EMP().actual()?EMP().actual()+' — ':'')+(st.tipo?TIPOS.find(t=>t.k===st.tipo).t:'Seguros, tarjetas de circulación y verificaciones');
     const rango=st.tab==='pend'?(st.dias?'Vencidos y por vencer en '+st.dias+' días':'Vencidos'):st.tab==='sin'?'Sin fecha registrada':'Todos';
     return {tp,rango};
   }
@@ -246,12 +251,12 @@
     if(!window.XLSX){alert('Falta la librería de Excel. Recarga la página.');return;}
     const T=titulo();
     const filasX=[['Renovaciones de Flotilla — '+T.tp],[T.rango+(st.plaza?' · Plaza '+st.plaza:'')+' · Generado '+fTxt(hoyYmd())],[],
-      ['ECO','Vehículo','Placas','Plaza','Responsable','Documento','Número de póliza','Vence','Días','Estado']]
-      .concat(L.map(r=>[r.v.eco,r.v.unidad||'',r.v.placas||'',r.v.plaza||'',nombreResp(r.v),r.t.t,r.t.k==='poliza'?(r.v.pol||''):'',r.f||'',r.d===null?'':r.d,estado(r).t]));
+      ['ECO','Empresa','Vehículo','Placas','Plaza','Responsable','Documento','Número de póliza','Vence','Días','Estado']]
+      .concat(L.map(r=>[r.v.eco,EMP().nombre(r.v.empresa),r.v.unidad||'',r.v.placas||'',r.v.plaza||'',nombreResp(r.v),r.t.t,r.t.k==='poliza'?(r.v.pol||''):'',r.f||'',r.d===null?'':r.d,estado(r).t]));
     const ws=XLSX.utils.aoa_to_sheet(filasX);
-    ws['!cols']=[{wch:8},{wch:26},{wch:12},{wch:14},{wch:26},{wch:24},{wch:18},{wch:12},{wch:7},{wch:20}];
+    ws['!cols']=[{wch:8},{wch:16},{wch:26},{wch:12},{wch:14},{wch:26},{wch:24},{wch:18},{wch:12},{wch:7},{wch:20}];
     const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Renovaciones');
-    XLSX.writeFile(wb,'Renovaciones_Flotilla_'+hoyYmd()+'.xlsx');
+    XLSX.writeFile(wb,'Renovaciones_Flotilla_'+(EMP().actual()?EMP().actual().replace(/\W+/g,'_')+'_':'')+hoyYmd()+'.xlsx');
   }
   function pdf(L){
     const J=window.jspdf&&window.jspdf.jsPDF;if(!J){alert('Falta la librería de PDF. Recarga la página.');return;}
@@ -260,7 +265,7 @@
       doc.setFillColor(29,46,115);doc.rect(0,0,W,24,'F');doc.setFillColor(231,64,43);doc.rect(0,24,W,1.4,'F');
       doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text('RENOVACIONES DE FLOTILLA',12,11);
       doc.setFontSize(10);doc.setFont('helvetica','normal');doc.text(T.tp+' — '+T.rango+(st.plaza?' — Plaza '+st.plaza:''),12,18);
-      doc.text('HEDMA TECNOCONTROL · '+fTxt(hoyYmd()),W-12,11,{align:'right'});
+      doc.text((EMP().actual()||'Todas las empresas')+' · '+fTxt(hoyYmd()),W-12,11,{align:'right'});
     };
     const cols=[['ECO',14],['Vehículo',48],['Placas',22],['Plaza',26],['Responsable',44],['Documento',40],['Vence',26],['Estado',35]];
     let y=0;
@@ -280,7 +285,7 @@
     });
     const n=doc.getNumberOfPages();
     for(let i=1;i<=n;i++){doc.setPage(i);doc.setFontSize(8);doc.setTextColor(148,163,184);doc.setFont('helvetica','normal');doc.text('Total: '+L.length+' documento(s) · Página '+i+' de '+n,W-12,210,{align:'right'});}
-    doc.save('Renovaciones_Flotilla_'+hoyYmd()+'.pdf');
+    doc.save('Renovaciones_Flotilla_'+(EMP().actual()?EMP().actual().replace(/\W+/g,'_')+'_':'')+hoyYmd()+'.pdf');
   }
 
   // ── Abrir ──
@@ -320,4 +325,5 @@
     else ponerContador();
   }
   setInterval(ponerBoton,1500);
+  window.addEventListener('tc-empresa',()=>{st.pag=1;if(document.getElementById('frn-body'))pintar();else ponerContador();});
 })();
