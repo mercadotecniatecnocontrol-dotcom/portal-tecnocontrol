@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var TIPOS = { P: 'PEDIDO', R: 'REMISIÓN', F: 'FACTURA', C: 'COTIZACIÓN', D: 'DEVOLUCIÓN', V: 'NOTA DE VENTA' };
+  var TIPOS = { P: 'PEDIDO', R: 'REMISIÓN', F: 'FACTURA', C: 'COTIZACIÓN', D: 'DEVOLUCIÓN', E: 'NOTA DE CRÉDITO', V: 'NOTA DE VENTA' };
   var STATUS = { E: 'Emitido', O: 'Original', C: 'Cancelado' };
   var ORDEN = ['P', 'R', 'F', 'C', 'V', 'D'];
 
@@ -44,11 +44,14 @@
   // si el número existe en varios tipos, arranca de uno solo (ver abajo).
   var _cache = {};
   var CAMPOS = 'tip_doc,cve_doc,tip_doc_ant,doc_ant,tip_doc_sig,doc_sig,fecha_doc';
-  var RANGO = { C: 1, P: 2, R: 3, F: 4, V: 5, D: 6 };
+  var RANGO = { C: 1, P: 2, R: 3, F: 4, V: 5, D: 6, E: 7 };
   function limpio(v) { return String(v == null ? '' : v).trim(); }
 
-  function buscarLigados(sb, folio) {
-    if (_cache[folio] && Date.now() - _cache[folio].ts < 60000) return Promise.resolve(_cache[folio].lista);
+  // tipo (opcional: C, P, R, F): si se sabe qué documento es, arranca SOLO de ese tipo y nunca de otro con el mismo número.
+  function buscarLigados(sb, folio, tipo) {
+    tipo = limpio(tipo);
+    var ck = tipo + '|' + folio;
+    if (_cache[ck] && Date.now() - _cache[ck].ts < 60000) return Promise.resolve(_cache[ck].lista);
     var vistos = {};   // 'T|CVE' -> fila
     var pedidos = {};  // ya consultados hacia adelante
 
@@ -88,6 +91,7 @@
     return sb.from('aspel_documentos').select(CAMPOS).eq('cve_doc', folio).then(q).then(function (semillas) {
       // En Aspel el mismo número puede existir como pedido, remisión y factura de cadenas DISTINTAS.
       // Se arranca de un solo tipo: Pedido > Remisión > Cotización > Factura.
+      if (tipo) return expandir(semillas.filter(function (d) { return limpio(d.tip_doc) === tipo; }), 0);
       var pref = ['P', 'R', 'C', 'F', 'V'];
       for (var i = 0; i < pref.length; i++) {
         var sel = semillas.filter(function (d) { return limpio(d.tip_doc) === pref[i]; });
@@ -97,13 +101,13 @@
     }).then(function () {
       var lista = Object.keys(vistos).map(function (k) { var d = vistos[k]; return { tip: limpio(d.tip_doc), cve: limpio(d.cve_doc) }; })
         .sort(function (a, b) { return (RANGO[a.tip] || 9) - (RANGO[b.tip] || 9) || (a.cve < b.cve ? -1 : 1); });
-      _cache[folio] = { ts: Date.now(), lista: lista };
+      _cache[ck] = { ts: Date.now(), lista: lista };
       return lista;
     });
   }
 
-  function buscarCadena(sb, folio) {
-    return buscarLigados(sb, folio).then(function (lista) {
+  function buscarCadena(sb, folio, tipo) {
+    return buscarLigados(sb, folio, tipo).then(function (lista) {
       return Promise.all(lista.map(function (x) { return cargarDoc(sb, x.tip, x.cve); }))
         .then(function (docs) {
           docs = docs.filter(Boolean);
@@ -132,7 +136,7 @@
     D: [185, 28, 28]     // Devolución · rojo
   };
   function tinte(c, f) { return [Math.round(c[0] + (255 - c[0]) * f), Math.round(c[1] + (255 - c[1]) * f), Math.round(c[2] + (255 - c[2]) * f)]; }
-  var NOMBRE = { C: 'Cotización', P: 'Pedido', R: 'Remisión', F: 'Factura', V: 'Nota de venta', D: 'Devolución' };
+  var NOMBRE = { C: 'Cotización', P: 'Pedido', R: 'Remisión', F: 'Factura', V: 'Nota de venta', D: 'Devolución', E: 'Nota de crédito' };
 
   function dibujar(docu, item, primera, cadenaDocs) {
     var d = item.doc, cli = item.cliente || {};
@@ -302,15 +306,15 @@
   }
 
   // 21-dic-2026: la cadena (pedido → remisión → factura) sin abrir el PDF, para Cobranza.
-  window.tcCadenaAspel = function (folio) { return obtenerSb().then(function (sb) { return buscarLigados(sb, String(folio || '').trim()); }); };
+  window.tcCadenaAspel = function (folio, tipo) { return obtenerSb().then(function (sb) { return buscarLigados(sb, String(folio || '').trim(), tipo); }); };
 
-  window.tcVerDocAspel = function (folio) {
+  window.tcVerDocAspel = function (folio, tipo) {
     folio = String(folio || '').trim();
     if (!folio) return;
     if (!window.jspdf) { alert('Librería PDF no cargada'); return; }
     var ventana = window.open('', '_blank');
     if (ventana) ventana.document.write('<p style="font-family:sans-serif;padding:20px;color:#475569;">Buscando ' + esc(folio) + ' en Aspel…</p>');
-    obtenerSb().then(function (sb) { return buscarCadena(sb, folio); }).then(function (lista) {
+    obtenerSb().then(function (sb) { return buscarCadena(sb, folio, tipo); }).then(function (lista) {
       if (!lista.length) {
         var msg = 'El folio ' + folio + ' no está en los documentos de Aspel sincronizados.';
         if (ventana) ventana.document.body.innerHTML = '<p style="font-family:sans-serif;padding:20px;color:#b91c1c;">' + esc(msg) + '</p>'; else alert(msg);
@@ -352,7 +356,7 @@
       el.appendChild(b);
       obtenerSb().then(function (sb) { return buscarLigados(sb, folio); }).then(function (lista) {
         if (!lista.length) { b.textContent = '🧾 Aspel: folio no encontrado'; b.title = 'El folio ' + folio + ' no está en los documentos de Aspel sincronizados'; return; }
-        var NOM = { C: 'Cotización', P: 'Pedido', R: 'Remisión', F: 'Factura', V: 'Nota de venta', D: 'Devolución' };
+        var NOM = { C: 'Cotización', P: 'Pedido', R: 'Remisión', F: 'Factura', V: 'Nota de venta', D: 'Devolución', E: 'Nota de crédito' };
         var grupos = {};
         lista.forEach(function (x) { (grupos[x.tip] = grupos[x.tip] || []).push(x.cve); });
         var partes = Object.keys(grupos).sort(function (a, b) { return (RANGO[a] || 9) - (RANGO[b] || 9); })
