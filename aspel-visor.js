@@ -301,6 +301,9 @@
     }
   }
 
+  // 21-dic-2026: la cadena (pedido → remisión → factura) sin abrir el PDF, para Cobranza.
+  window.tcCadenaAspel = function (folio) { return obtenerSb().then(function (sb) { return buscarLigados(sb, String(folio || '').trim()); }); };
+
   window.tcVerDocAspel = function (folio) {
     folio = String(folio || '').trim();
     if (!folio) return;
