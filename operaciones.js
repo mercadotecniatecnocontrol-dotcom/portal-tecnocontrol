@@ -26323,6 +26323,7 @@
                 <div style="display:flex;gap:8px;">
                     ${opsPuedeGestionar() || autoriza ? `<button onclick="opsViaAbrirHoteles()" style="background:#fff;border:1px solid #cbd5e1;color:#334155;padding:9px 14px;border-radius:8px;cursor:pointer;font-size:12.5px;font-weight:600;">Hoteles</button>` : ""}
                     ${opsRolActual() === "administrador" || autoriza ? `<button onclick="opsViaAbrirTarifas()" style="background:#fff;border:1px solid #cbd5e1;color:#334155;padding:9px 14px;border-radius:8px;cursor:pointer;font-size:12.5px;font-weight:600;">Tarifas</button>` : ""}
+                    ${opsRolActual() === "administrador" || autoriza ? `<button onclick="opsViaAbrirFirmantes()" title="Quién autoriza y quién compra (firmas digitales)" style="background:#fff;border:1px solid #cbd5e1;color:#334155;padding:9px 14px;border-radius:8px;cursor:pointer;font-size:12.5px;font-weight:600;">Firmantes</button>` : ""}
                     ${opsPuedeCrear() || autoriza ? `<button onclick="opsViaAbrirFormulario()" class="mkt-add-btn" style="background:#E7402B;">+ Nueva solicitud de viáticos</button>` : `<span style="font-size:12px;color:#94a3b8;align-self:center;">Solo lectura</span>`}
                 </div>
             </div>
@@ -28322,6 +28323,9 @@
             } catch (e) { console.warn("[viáticos] aviso a Compras:", e); }
             opsViaCerrar();
             opsViaMostrarEnviada(data, resumen);
+            // Firma de quien solicita (21-dic-2026): si ya tiene su firma guardada, se firma sola al enviar
+            // (y si también autoriza, queda autorizada). Si no, en la ventana aparece el botón «Firmar».
+            opsViaMiFirma().then(u => { if (u && opsViaUltima === data) window.opsViaFirmar("solicita", true); }).catch(() => {});
             if (tabActual === "viaticos") opsRenderViaticos();
         } catch (e) {
             console.error("[viáticos] error al guardar:", e);
@@ -28621,18 +28625,20 @@
         if (notas) {
             titulo("Notas");
             doc.setTextColor(...TINTA); doc.setFont("helvetica", "normal"); doc.setFontSize(9);
-            const n = doc.splitTextToSize(notas, AN);
+            const n = doc.splitTextToSize(opsPdfTexto(notas), AN);
             nuevaPaginaSiHaceFalta(n.length * 11.5);
             doc.text(n, M, y); y += n.length * 11.5 + 4;
         }
 
         // ── Firmas: al pie de la misma hoja si caben ──
         let yF;
-        if (y + 38 > H - 66) { doc.addPage(); encabezado(); yF = H - 92; }
-        else yF = Math.min(H - 66, Math.max(y + 38, H - 130));
+        if (y + 56 > H - 66) { doc.addPage(); encabezado(); yF = H - 92; }
+        else yF = Math.min(H - 66, Math.max(y + 56, H - 130));
         const anchoF = (AN - 40) / 3;
-        [["Solicita", nombreSolicita], ["Autoriza", "Gerencia Administrativa"], ["Recibe / Paga", "Departamento de Pagos"]].forEach((f, i) => {
+        // Solicita y Autoriza llevan la firma digital si ya se firmó (21-dic-2026).
+        [["Solicita", nombreSolicita, "solicita"], ["Autoriza", "Gerencia Administrativa", "autoriza"], ["Recibe / Paga", "Departamento de Pagos", null]].forEach((f, i) => {
             const x = M + i * (anchoF + 20);
+            if (f[2]) { opsViaPdfFirma(doc, s, f[2], x, yF, anchoF, f[0], f[1]); return; }
             doc.setDrawColor(148, 163, 184); doc.setLineWidth(0.7); doc.line(x, yF, x + anchoF, yF);
             doc.setTextColor(...TINTA); doc.setFont("helvetica", "bold"); doc.setFontSize(9); doc.text(f[0], x + anchoF / 2, yF + 13, { align: "center" });
             doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(...PDF_GRIS); doc.text(doc.splitTextToSize(f[1], anchoF), x + anchoF / 2, yF + 24, { align: "center" });
@@ -28649,9 +28655,10 @@
     }
     // Pagos usa este mismo PDF desde la ficha de cada viático (01-dic-2026): un solo diseño en todo el portal.
     window.opsViaGenerarPDF = opsViaGenerarPDF;
-    window.opsViaCompartirPDF = function (modo) {
+    window.opsViaCompartirPDF = async function (modo) {
         const s = opsViaUltima;
         if (!s) return;
+        await opsViaCargarFirmasImg(s);
         let doc;
         try { doc = opsViaGenerarPDF(s); } catch (e) { alert(e.message || e); return; }
         const nombre = `Solicitud de viaticos ${s.folio || s.id}.pdf`;
@@ -28676,6 +28683,15 @@
     // Salen solas de la misma solicitud de viáticos, con el diseño del formato que se llenaba
     // a mano en Word (REQUISICIÓN DE VUELO): empresa a facturar, datos del vuelo, equipaje,
     // horario e INE. Las firmas pasan a autorizaciones en el portal (nombre y fecha).
+    // Las letras de los PDF (helvetica) no traen flechas ni otros símbolos: salían como «!’»
+    // y el texto se abría letra por letra (21-dic-2026, VIA-00228). Se cambian por texto normal.
+    function opsPdfTexto(v) {
+        return String(v == null ? "" : v)
+            .replace(/\s*[→⇒➜➔]\s*/g, " a ").replace(/\s*[↔⇄]\s*/g, " y ").replace(/\s*←\s*/g, " desde ")
+            .replace(/[\u2000-\u200B\u202F\u00A0]/g, " ")
+            .replace(/[^\x00-\xFF–—‘’“”•…€™]/g, "");
+    }
+    window.opsPdfTexto = opsPdfTexto;
     function opsViaRequisiciones(s) {
         const t = (s && s.tarifas) || {}, v = t.vuelo, r = [];
         if (v && v.medio && !v.boletosDeposito) r.push({ tipo: "vuelo", nombre: v.medio === "autobus" ? "Boletos de autobús" : "Boletos de avión" });
@@ -28718,7 +28734,7 @@
         const fila = (etiqueta, valor, x = M, ancho = AN, anchoEt = 130) => {
             doc.setFont("helvetica", "bold"); doc.setFontSize(9); doc.setTextColor(...GRIS); doc.text(etiqueta.toUpperCase(), x, y);
             doc.setFont("helvetica", "normal"); doc.setFontSize(10.5); doc.setTextColor(...TINTA);
-            const ls = doc.splitTextToSize(String(valor == null || valor === "" ? "—" : valor), ancho - anchoEt - 6);
+            const ls = doc.splitTextToSize(opsPdfTexto(valor == null || valor === "" ? "—" : valor), ancho - anchoEt - 6);
             doc.text(ls, x + anchoEt, y);
             const alto = Math.max(1, ls.length) * 13;
             doc.setDrawColor(...LINEA); doc.setLineWidth(0.6); doc.line(x + anchoEt - 4, y + alto - 8, x + ancho, y + alto - 8);
@@ -28775,7 +28791,7 @@
                     const vals = [tr.n, tr.o || "____________", tr.d || "____________", fechaL(tr.f), hora(tr.f), opsViaRangoHorario(String(tr.f || "").length > 10 ? tr.f : null) || "El más barato"];
                     let xx = M + 6, alto = 13;
                     doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(...TINTA);
-                    vals.forEach((val, i) => { const ls = doc.splitTextToSize(String(val), cols[i][1] - 6); doc.text(ls, xx, y); alto = Math.max(alto, ls.length * 11); xx += cols[i][1]; });
+                    vals.forEach((val, i) => { const ls = doc.splitTextToSize(opsPdfTexto(val), cols[i][1] - 6); doc.text(ls, xx, y); alto = Math.max(alto, ls.length * 11); xx += cols[i][1]; });
                     doc.setDrawColor(...LINEA); doc.line(M, y + alto - 7, M + AN, y + alto - 7); y += alto + 6;
                 });
             };
@@ -28812,19 +28828,15 @@
         }
         if (s.notas) { y += 4; y += fila("Notas", s.notas); }
 
-        // ── Autorizaciones (antes eran firmas a mano en el Word) ──
-        let yF = Math.max(y + 46, H - 150);
-        if (yF + 60 > H - 40) { doc.addPage(); yF = 120; }
+        // ── Firmas digitales (antes eran firmas a mano en el Word): Solicita → Autoriza → Compras ──
+        let yF = Math.max(y + 60, H - 150);
+        if (yF + 60 > H - 40) { doc.addPage(); yF = 140; }
         const anchoF = (AN - 40) / 3;
-        [["Solicitante", nombreSolicita + " · " + new Date(creado).toLocaleDateString("es-MX")], ["Encargado de Compras", "Se autoriza en el portal"], ["Gerente del área", "Se autoriza en el portal"]].forEach((f, i) => {
-            const x = M + i * (anchoF + 20);
-            doc.setDrawColor(148, 163, 184); doc.setLineWidth(0.7); doc.line(x, yF, x + anchoF, yF);
-            doc.setTextColor(...TINTA); doc.setFont("helvetica", "bold"); doc.setFontSize(9); doc.text(f[0], x + anchoF / 2, yF + 13, { align: "center" });
-            doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(...GRIS); doc.text(doc.splitTextToSize(f[1], anchoF), x + anchoF / 2, yF + 24, { align: "center" });
-        });
+        [["solicita", "Solicitante"], ["autoriza", "Gerente del área (autoriza)"], [esVuelo ? "compraVuelo" : "compraHotel", "Encargado de Compras"]].forEach(([paso, tit], i) =>
+            opsViaPdfFirma(doc, s, paso, M + i * (anchoF + 20), yF, anchoF, tit, i === 0 ? nombreSolicita + " · pendiente de firma" : "Pendiente de firma en el portal"));
         if (esVuelo) {
             doc.setFont("helvetica", "bold"); doc.setFontSize(8.5); doc.setTextColor(...NAR);
-            doc.text("Anexar copia de la INE: no se comprará el boleto a falta de esta.", M, yF + 48);
+            doc.text("Anexar copia de la INE: no se comprará el boleto a falta de esta.", M, yF + 58);
         }
         const paginas = doc.getNumberOfPages();
         for (let p = 1; p <= paginas; p++) {
@@ -28837,8 +28849,9 @@
         return doc;
     }
     window.opsViaReqPDF = opsViaReqPDF;
-    window.opsViaDescargarReq = function (tipo) {
+    window.opsViaDescargarReq = async function (tipo) {
         const s = opsViaUltima; if (!s) return;
+        await opsViaCargarFirmasImg(s);
         try {
             const bus = ((s.tarifas || {}).vuelo || {}).medio === "autobus";
             const nombre = (tipo === "hotel" ? "Requisicion de hospedaje " : bus ? "Requisicion de autobus " : "Requisicion de vuelo ") + (s.folio || s.id) + ".pdf";
@@ -28897,6 +28910,193 @@
         try { const sb = await opsSb(); const r = await sb.storage.from("viaticos-comprobantes").createSignedUrl(a.ruta, 900); if (r.error) throw r.error; if (w) w.location.href = r.data.signedUrl; else window.open(r.data.signedUrl, "_blank"); }
         catch (e) { if (w) w.close(); alert("No se pudo abrir: " + (e.message || e)); }
     };
+    // ═══ Firmas digitales de viáticos y requisiciones (21-dic-2026) ═══
+    // Cada persona dibuja su firma UNA vez (queda en Supabase Storage) y después firma con un clic.
+    // Pasos: Solicita → Autoriza → Compra (vuelo / hospedaje). Quién autoriza y quién compra se
+    // configura en el botón "Firmantes". Si quien solicita también autoriza, firma los dos pasos.
+    // Se guarda en tarifas.firmas: { paso: { nombre, correo, en, ruta } }.
+    const OPS_VIA_PASOS_FIRMA = { solicita: "Solicita", autoriza: "Autoriza", compraVuelo: "Compra los boletos", compraHotel: "Compra el hospedaje" };
+    const opsViaFirmaRuta = correo => "firmas/" + String(correo || "").toLowerCase().trim().replace(/[^a-z0-9]/g, "_") + ".png";
+    const opsViaCorreoYo = () => String(opsUsuarioActual() || "").toLowerCase().trim();
+    function opsViaFirmantes() {
+        const f = opsViaCfg.firmantes || {};
+        const lim = l => (l || []).map(x => String(x).toLowerCase().trim()).filter(Boolean);
+        return { autorizan: lim(f.autorizan), compras: lim(f.compras) };
+    }
+    function opsViaPuedeFirmarAutoriza() {
+        const yo = opsViaCorreoYo(), F = opsViaFirmantes();
+        return F.autorizan.includes(yo) || (!F.autorizan.length && opsViaPuedeAutorizar());
+    }
+    const opsViaPuedeFirmarCompra = () => opsViaFirmantes().compras.includes(opsViaCorreoYo()) || !!(window.esAdminTotal && window.esAdminTotal(opsViaCorreoYo()));
+    // Pasos que lleva esta solicitud, en orden.
+    function opsViaPasosFirma(s) {
+        const p = ["solicita", "autoriza"];
+        opsViaRequisiciones(s).forEach(r => p.push(r.tipo === "hotel" ? "compraHotel" : "compraVuelo"));
+        return p;
+    }
+    // ¿Puedo firmar este paso ahora? (el anterior ya firmado y me toca a mí)
+    function opsViaPuedoFirmarPaso(s, paso) {
+        const fir = ((s.tarifas || {}).firmas) || {};
+        if (fir[paso] || ["Cancelada", "Rechazada"].includes(s.estatus)) return false;
+        if (paso === "solicita") return opsViaCorreoYo() === String(s.solicitante_email || "").toLowerCase().trim();
+        if (!fir.solicita) return false;
+        if (paso === "autoriza") return opsViaPuedeFirmarAutoriza();
+        if (!fir.autoriza) return false;
+        return opsViaPuedeFirmarCompra();
+    }
+    // Lee mi firma guardada; null si todavía no la dibujo.
+    async function opsViaMiFirma() {
+        try { const sb = await opsSb(); const r = await sb.storage.from("viaticos-comprobantes").createSignedUrl(opsViaFirmaRuta(opsViaCorreoYo()), 300); return r.error ? null : r.data.signedUrl; }
+        catch (e) { return null; }
+    }
+    // Convierte las firmas de la solicitud a imagen para el PDF (el PDF se arma sin esperar).
+    async function opsViaCargarFirmasImg(s) {
+        const fir = ((s && s.tarifas) || {}).firmas || {};
+        s._firmaImg = s._firmaImg || {};
+        try {
+            const sb = await opsSb();
+            for (const paso of Object.keys(fir)) {
+                if (!fir[paso] || !fir[paso].ruta || s._firmaImg[paso]) continue;
+                const r = await sb.storage.from("viaticos-comprobantes").createSignedUrl(fir[paso].ruta, 300);
+                if (r.error) continue;
+                const blob = await (await fetch(r.data.signedUrl)).blob();
+                s._firmaImg[paso] = await new Promise(ok => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.readAsDataURL(blob); });
+            }
+        } catch (e) { console.warn("[viáticos] firmas para PDF:", e); }
+    }
+    window.opsViaCargarFirmasImg = opsViaCargarFirmasImg;
+    // Recuadro "Firmas" en la ficha del viático.
+    function opsViaHTMLFirmas(s) {
+        const fir = ((s.tarifas || {}).firmas) || {};
+        const pasos = opsViaPasosFirma(s);
+        return `<div style="background:#fff;border:1px solid #c7d2fe;border-radius:8px;padding:9px 10px;margin-top:10px;">
+            <div style="font-size:12px;font-weight:700;color:#1D2E73;margin-bottom:6px;">Firmas</div>
+            <div style="display:grid;grid-template-columns:repeat(${Math.min(pasos.length, 4)},minmax(0,1fr));gap:6px;">
+            ${pasos.map(p => { const f = fir[p], puedo = opsViaPuedoFirmarPaso(s, p);
+                return `<div style="border:1px solid ${f ? "#bbf7d0" : "#e2e8f0"};background:${f ? "#f0fdf4" : "#f8fafc"};border-radius:8px;padding:6px 7px;text-align:center;">
+                    <div style="font-size:10.5px;font-weight:700;color:#475569;">${OPS_VIA_PASOS_FIRMA[p]}</div>
+                    ${f ? `<div style="font-size:11px;font-weight:700;color:#15803d;margin-top:3px;">Firmó ${opsEsc(f.nombre || "")}</div><div style="font-size:10px;color:#64748b;">${opsEsc(new Date(f.en).toLocaleString("es-MX", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }))}</div>`
+                        : puedo ? `<button onclick="opsViaFirmar('${p}')" style="margin-top:4px;background:#1D2E73;color:#fff;border:none;border-radius:7px;padding:5px 10px;font-size:11.5px;font-weight:700;cursor:pointer;">Firmar</button>`
+                        : `<div style="font-size:10.5px;color:#b45309;margin-top:3px;">Pendiente</div>`}
+                </div>`; }).join("")}
+            </div>
+            <div style="text-align:right;margin-top:5px;"><a href="#" onclick="event.preventDefault();opsViaDibujarFirma()" style="font-size:10.5px;color:#64748b;">Dibujar o cambiar mi firma</a></div>
+        </div>`;
+    }
+    // Ventana para dibujar la firma (dedo o mouse). Al guardar, si venía de "Firmar", firma ese paso.
+    window.opsViaDibujarFirma = function (pasoPendiente) {
+        const cont = document.createElement("div");
+        cont.id = "ops-via-firma-wrap";
+        cont.innerHTML = `<div style="position:fixed;inset:0;background:rgba(15,23,42,0.6);z-index:100000;display:flex;align-items:center;justify-content:center;padding:16px;">
+            <div style="background:#fff;border-radius:14px;width:460px;max-width:96vw;padding:18px;">
+                <div style="font-size:15px;font-weight:800;color:#1D2E73;">Tu firma</div>
+                <div style="font-size:12px;color:#64748b;margin:2px 0 10px;">Dibújala una sola vez con el dedo o el mouse. Se guarda y la próxima vez solo das clic en «Firmar».</div>
+                <canvas id="ops-via-firma-cv" width="840" height="300" style="width:100%;height:150px;border:1.5px dashed #94a3b8;border-radius:10px;touch-action:none;background:#fff;"></canvas>
+                <div style="display:flex;gap:8px;justify-content:space-between;margin-top:10px;">
+                    <button onclick="opsViaFirmaLimpiar()" style="background:#f1f5f9;border:none;color:#475569;padding:8px 12px;border-radius:8px;cursor:pointer;font-size:12.5px;font-weight:600;">Borrar</button>
+                    <div style="display:flex;gap:8px;">
+                        <button onclick="document.getElementById('ops-via-firma-wrap').remove()" style="background:#f1f5f9;border:none;color:#475569;padding:8px 12px;border-radius:8px;cursor:pointer;font-size:12.5px;font-weight:600;">Cancelar</button>
+                        <button id="ops-via-firma-ok" onclick="opsViaFirmaGuardar(${pasoPendiente ? `'${pasoPendiente}'` : "null"})" style="background:#1D2E73;border:none;color:#fff;padding:8px 14px;border-radius:8px;cursor:pointer;font-size:12.5px;font-weight:700;">Guardar firma${pasoPendiente ? " y firmar" : ""}</button>
+                    </div>
+                </div>
+            </div></div>`;
+        document.body.appendChild(cont);
+        const cv = document.getElementById("ops-via-firma-cv"), ctx = cv.getContext("2d");
+        ctx.lineWidth = 4.5; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.strokeStyle = "#0f172a";
+        let pinta = false; cv._trazos = 0;
+        const pos = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height]; };
+        cv.addEventListener("pointerdown", e => { pinta = true; cv.setPointerCapture(e.pointerId); const [x, y] = pos(e); ctx.beginPath(); ctx.moveTo(x, y); cv._trazos++; });
+        cv.addEventListener("pointermove", e => { if (!pinta) return; const [x, y] = pos(e); ctx.lineTo(x, y); ctx.stroke(); });
+        ["pointerup", "pointercancel", "pointerleave"].forEach(ev => cv.addEventListener(ev, () => { pinta = false; }));
+    };
+    window.opsViaFirmaLimpiar = function () { const cv = document.getElementById("ops-via-firma-cv"); if (cv) { cv.getContext("2d").clearRect(0, 0, cv.width, cv.height); cv._trazos = 0; } };
+    window.opsViaFirmaGuardar = async function (paso) {
+        const cv = document.getElementById("ops-via-firma-cv"); if (!cv) return;
+        if (!cv._trazos) { alert("Dibuja tu firma primero."); return; }
+        const btn = document.getElementById("ops-via-firma-ok"); if (btn) { btn.disabled = true; btn.textContent = "Guardando…"; }
+        try {
+            const blob = await new Promise(ok => cv.toBlob(ok, "image/png"));
+            const sb = await opsSb();
+            const up = await sb.storage.from("viaticos-comprobantes").upload(opsViaFirmaRuta(opsViaCorreoYo()), blob, { contentType: "image/png", upsert: true });
+            if (up.error) throw up.error;
+            document.getElementById("ops-via-firma-wrap").remove();
+            opsViaToast("Firma guardada.", "#15803d");
+            if (paso) await window.opsViaFirmar(paso, true);
+        } catch (e) { alert("No se pudo guardar la firma: " + (e.message || e)); if (btn) { btn.disabled = false; btn.textContent = "Guardar firma"; } }
+    };
+    // Firmar un paso: usa la firma guardada (si no hay, pide dibujarla) y avisa al siguiente.
+    window.opsViaFirmar = async function (paso, recienDibujada) {
+        const s = opsViaUltima; if (!s) return;
+        if (!opsViaPuedoFirmarPaso(s, paso)) { alert("Este paso no te toca firmarlo o falta la firma anterior."); return; }
+        if (!recienDibujada && !(await opsViaMiFirma())) { window.opsViaDibujarFirma(paso); return; }
+        try {
+            const sb = await opsSb();
+            const { data: act, error: e0 } = await sb.from("ops_solicitudes_viaticos").select("tarifas,estatus").eq("id", s.id).single();
+            if (e0) throw e0;
+            const tar = { ...((act && act.tarifas) || s.tarifas || {}) };
+            const fir = { ...(tar.firmas || {}) };
+            if (fir[paso]) { alert("Este paso ya lo firmó " + (fir[paso].nombre || "otra persona") + "."); return; }
+            const yo = { nombre: opsNombreActual(), correo: opsViaCorreoYo(), en: new Date().toISOString(), ruta: opsViaFirmaRuta(opsViaCorreoYo()) };
+            fir[paso] = yo;
+            // Quien solicita y también autoriza (gerente del área, dirección): firma los dos pasos.
+            if (paso === "solicita" && !fir.autoriza && opsViaPuedeFirmarAutoriza()) fir.autoriza = { ...yo, mismoQueSolicita: true };
+            tar.firmas = fir;
+            const cambios = { tarifas: tar, actualizado_en: yo.en, actualizado_por: yo.correo };
+            if (fir.autoriza && (act.estatus || s.estatus) === "Pendiente") cambios.estatus = "Aprobada";
+            const { error } = await sb.from("ops_solicitudes_viaticos").update(cambios).eq("id", s.id);
+            if (error) throw error;
+            Object.assign(s, cambios); s._firmaImg = {};
+            const enLista = (opsViaLista || []).find(x => x.id === s.id); if (enLista && enLista !== s) Object.assign(enLista, cambios);
+            try { await opsAuditar("viaticos", s.id, "firma_" + paso, null, yo.nombre); } catch (e) {}
+            // Aviso al siguiente paso.
+            const sig = opsViaPasosFirma(s).find(p => !fir[p]);
+            const F = opsViaFirmantes();
+            const para = sig === "autoriza" ? (F.autorizan.length ? F.autorizan : (opsViaCfg.correosNotificar || [])) : (sig === "compraVuelo" || sig === "compraHotel") ? F.compras : [];
+            para.forEach(c => opsViaAvisoPortal(c, "viaticos_firma", `${yo.nombre} firmó «${OPS_VIA_PASOS_FIRMA[paso]}» del viático ${s.folio} (${s.integrantes || ""} · ${s.destino || ""}). Te toca firmar: ${OPS_VIA_PASOS_FIRMA[sig]}.`, { viaticoId: s.id }));
+            if (!sig && s.solicitante_email && s.solicitante_email !== yo.correo) opsViaAvisoPortal(s.solicitante_email, "viaticos_firma", `El viático ${s.folio} ya tiene todas las firmas.`, { viaticoId: s.id });
+            opsViaToast("Firmado: " + OPS_VIA_PASOS_FIRMA[paso] + (fir.autoriza && fir.autoriza.mismoQueSolicita && paso === "solicita" ? " y Autoriza" : "") + ".", "#15803d");
+            opsViaMostrarEnviada(s, opsViaResumenTexto(s));
+            if (typeof opsRenderViaticos === "function" && document.getElementById("ops-via-tabla")) { try { opsRenderViaticos(); } catch (e) {} }
+        } catch (e) { alert("No se pudo firmar: " + (e.message || e)); }
+    };
+    // Configurar quién autoriza y quién compra (un correo por renglón).
+    window.opsViaAbrirFirmantes = async function () {
+        await opsViaCargarCfg();
+        const F = opsViaFirmantes();
+        document.getElementById("ops-modal-wrap").innerHTML = `<div style="position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;">
+            <div style="background:#fff;border-radius:14px;width:520px;max-width:96vw;padding:20px;">
+                <div style="font-size:16px;font-weight:800;color:#1D2E73;">Quién firma los viáticos</div>
+                <div style="font-size:12px;color:#64748b;margin:2px 0 12px;">Escribe un correo por renglón. Si quien solicita también está en «Autorizan», al firmar se autoriza sola.</div>
+                <label style="${OPS_VIA_LBL}">Autorizan (gerentes de área, Dirección)<textarea id="via-fir-aut" rows="4" style="${OPS_VIA_IN}">${opsEsc(F.autorizan.join("\n"))}</textarea></label>
+                <label style="${OPS_VIA_LBL}">Compras (firman que compraron boletos u hotel)<textarea id="via-fir-com" rows="4" style="${OPS_VIA_IN}">${opsEsc(F.compras.join("\n"))}</textarea></label>
+                <div style="display:flex;gap:8px;justify-content:flex-end;">
+                    <button onclick="document.getElementById('ops-modal-wrap').innerHTML=''" style="background:#f1f5f9;border:none;color:#475569;padding:9px 14px;border-radius:8px;cursor:pointer;font-size:12.5px;font-weight:600;">Cancelar</button>
+                    <button onclick="opsViaGuardarFirmantes()" style="background:#1D2E73;border:none;color:#fff;padding:9px 14px;border-radius:8px;cursor:pointer;font-size:12.5px;font-weight:700;">Guardar</button></div>
+            </div></div>`;
+    };
+    window.opsViaGuardarFirmantes = async function () {
+        const lista = id => String((document.getElementById(id) || {}).value || "").split(/[\n,;]+/).map(x => x.toLowerCase().trim()).filter(x => /@/.test(x));
+        const nuevo = JSON.parse(JSON.stringify(opsViaCfg));
+        nuevo.firmantes = { autorizan: lista("via-fir-aut"), compras: lista("via-fir-com") };
+        try {
+            const sb = await opsSb();
+            const { error } = await sb.from("ops_config_viaticos_solicitud").upsert({ id: "general", datos: nuevo, actualizado_en: new Date().toISOString(), actualizado_por: opsUsuarioActual() });
+            if (error) throw error;
+            opsViaCfg = nuevo;
+            document.getElementById("ops-modal-wrap").innerHTML = "";
+            opsViaToast("Firmantes guardados.", "#15803d");
+        } catch (e) { alert("No se pudo guardar: " + (e.message || e)); }
+    };
+    // Dibuja en un PDF la línea de firma con la imagen (si ya firmó), nombre y fecha.
+    function opsViaPdfFirma(doc, s, paso, x, yF, ancho, titulo, textoPend) {
+        const f = (((s.tarifas || {}).firmas) || {})[paso], img = (s._firmaImg || {})[paso];
+        if (img) { try { doc.addImage(img, "PNG", x + ancho / 2 - 60, yF - 42, 120, 43); } catch (e) {} }
+        doc.setDrawColor(148, 163, 184); doc.setLineWidth(0.7); doc.line(x, yF, x + ancho, yF);
+        doc.setTextColor(30, 41, 59); doc.setFont("helvetica", "bold"); doc.setFontSize(9); doc.text(titulo, x + ancho / 2, yF + 13, { align: "center" });
+        doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(100, 116, 139);
+        const sub = f ? (f.nombre || "") + " · " + new Date(f.en).toLocaleString("es-MX", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : textoPend;
+        doc.text(doc.splitTextToSize(sub, ancho), x + ancho / 2, yF + 24, { align: "center" });
+    }
     // Abre las INE adjuntas (enlace temporal, el bucket es privado).
     window.opsViaVerINE = async function () {
         const s = opsViaUltima; const ine = (((s || {}).tarifas || {}).vuelo || {}).ine || [];
@@ -28918,6 +29118,7 @@
     function opsViaMostrarEnviada(s, resumen) {
         opsViaUltima = s;
         opsViaCargarGrupo(s);
+        opsViaCargarFirmasImg(s); // las firmas ya firmadas se preparan para que salgan en los PDF
         const correos = (opsViaCfg.correosNotificar || []).join(",");
         const mailto = `mailto:${correos}?subject=${encodeURIComponent("Solicitud de viáticos " + s.folio + " — " + (s.destino || ""))}&body=${encodeURIComponent(resumen)}`;
         const wa = `https://wa.me/?text=${encodeURIComponent(resumen)}`;
@@ -28941,6 +29142,7 @@
                             ${rq.map(r => `<button onclick="opsViaDescargarReq('${r.tipo}')" style="background:#fff;border:1px solid #c2410c;color:#c2410c;padding:7px 12px;border-radius:8px;cursor:pointer;font-size:12px;font-weight:700;">Requisición de ${r.tipo === "hotel" ? "hospedaje" : (((s.tarifas || {}).vuelo || {}).medio === "autobus" ? "autobús" : "vuelo")} (PDF)</button>`).join("")}
                             ${conVuelo && ine ? `<button onclick="opsViaVerINE()" style="background:#fff;border:1px solid #cbd5e1;color:#334155;padding:7px 12px;border-radius:8px;cursor:pointer;font-size:12px;font-weight:600;">Ver INE (${ine})</button>` : ""}
                         </div></div>`; })()}
+                ${opsViaHTMLFirmas(s)}
                 ${opsViaHTMLAdjuntos(s)}
                 <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:12px;">
                     <button onclick="document.getElementById('ops-modal-wrap').innerHTML=''" style="background:#f1f5f9;border:none;color:#475569;padding:9px 14px;border-radius:8px;cursor:pointer;font-size:12.5px;font-weight:600;">Cerrar</button>
