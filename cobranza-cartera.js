@@ -316,7 +316,7 @@
         else if (p.k === 'E') txt = p.e === 'ok' ? '<b>Con evidencia</b><small>Salida o remisión firmada</small>' : p.e === 'sin' ? '<b style="color:#B45309">Sin evidencia</b><small>Pídela a Almacén</small>' : '<small>Sin pedido de Almacén</small>';
         else if (p.z) txt = saldo > 0.5 ? '<b>' + M.money(saldo) + ' pendiente</b><small>' + (dv > 0 ? dv + ' días vencida' : 'Vence ' + M.fecha(pick(f, K.fVenc))) + '</small>' : '<b>Pagada</b>';
         else txt = '<small>No está ligada en Aspel</small>';
-        return '<div ' + (p.d ? 'data-xdoc="' + esc(p.d.cve) + '" title="Ver ' + p.t + ' (PDF)" ' : '') + 'style="border:1px solid ' + (on ? p.c : '#E2E8F0') + ';border-top:4px solid ' + (on ? p.c : '#E2E8F0') + ';border-radius:10px;padding:8px 9px;background:' + (on ? '#fff' : '#F8FAFC') + ';display:flex;flex-direction:column;gap:2px;font-size:12px;color:#0A1628;' + (p.d ? 'cursor:pointer' : '') + '">' +
+        return '<div ' + (p.d ? 'data-xdoc="' + esc(p.d.cve) + '" data-xtip="' + p.k + '" title="Ver ' + p.t + ' (PDF)" ' : '') + 'style="border:1px solid ' + (on ? p.c : '#E2E8F0') + ';border-top:4px solid ' + (on ? p.c : '#E2E8F0') + ';border-radius:10px;padding:8px 9px;background:' + (on ? '#fff' : '#F8FAFC') + ';display:flex;flex-direction:column;gap:2px;font-size:12px;color:#0A1628;' + (p.d ? 'cursor:pointer' : '') + '">' +
           '<span style="font-size:10px;font-weight:800;letter-spacing:.04em;color:' + (on ? p.c : '#94A3B8') + ';text-transform:uppercase">' + (i + 1) + '. ' + p.t + '</span>' + txt + '</div>';
       }).join('') + '</div>';
     }
@@ -349,12 +349,12 @@
       }
       function contar() { var n = ov.querySelectorAll('[data-sel]:checked').length; q('[data-xn]').textContent = n + ' seleccionado' + (n === 1 ? '' : 's'); }
       ov.addEventListener('change', function (e) { if (e.target && e.target.hasAttribute('data-sel')) contar(); });
-      q('[data-xpdf]').onclick = function () { if (window.tcVerDocAspel) window.tcVerDocAspel(doc); else alert('No cargó el visor de Aspel. Recarga con Cmd+Shift+R.'); };
+      q('[data-xpdf]').onclick = function () { if (window.tcVerDocAspel) window.tcVerDocAspel(doc, 'F'); else alert('No cargó el visor de Aspel. Recarga con Cmd+Shift+R.'); };
       // 1) Cadena de Aspel: pedido → remisión → factura
       var cadena = Promise.all([cadenasLote([doc]), surtidos(), cierres()]).then(function (r) {
         var ch = CAD[doc] || {}, l = PASOS.filter(function (p) { return ch[p[0]]; }).map(function (p) { return { tip: p[0], cve: ch[p[0]].cve }; });
         q('[data-xcad]').innerHTML = lineaTiempo(ch, f, entregaDe(pedidoDe(r[1], ch)), osDe(r[2], ch, doc)) + (ch.P || ch.R || ch.C ? '' : '<p style="margin:6px 0 0;color:#B45309;font-size:12px">Esta factura se capturó en Aspel sin ligarla a su pedido o remisión. Para que el historial salga completo, en Aspel se debe facturar desde la remisión o el pedido.</p>');
-        ov.querySelectorAll('[data-xdoc]').forEach(function (b) { b.onclick = function () { if (window.tcVerDocAspel) window.tcVerDocAspel(b.getAttribute('data-xdoc')); }; });
+        ov.querySelectorAll('[data-xdoc]').forEach(function (b) { b.onclick = function () { if (window.tcVerDocAspel) window.tcVerDocAspel(b.getAttribute('data-xdoc'), b.getAttribute('data-xtip')); }; });
         return l;
       });
       cadena.then(function (l) {
