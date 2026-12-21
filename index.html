@@ -5548,10 +5548,10 @@ cargarModuloMarketing();
             }
             const cobranzaBox = document.getElementById('vista-cobranza-area');
             if(cobranzaBox){
-                if(area === 'Cobranza'){
-                    cobranzaBox.style.display = 'block';
-                    if(window.abrirCobranza){ try{ window.abrirCobranza('vista-cobranza-area'); }catch(e){ console.error('[cobranza] abrirCobranza:', e); } }
-                } else { cobranzaBox.style.display = 'none'; }
+                // 21-dic-2026: Cobranza ya no pinta aquí su bloque viejo (cuentas manuales en $0 + botones propios).
+                // Todo vive en una sola barra de pestañas (cobranza-cartera.js): Quién nos debe, Llamadas y promesas,
+                // Pedidos y evidencias, Servicios terminados, etc.
+                cobranzaBox.style.display = 'none';
             }
             // ── Tablero de Dirección dentro de Contraloría (9-dic-2026) — mismo patrón que Cobranza ──
             const contraloriaBox = document.getElementById('vista-contraloria-area');
