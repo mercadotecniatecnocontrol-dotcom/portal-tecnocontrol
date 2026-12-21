@@ -26019,6 +26019,7 @@
                 <div style="font-size:11.5px;color:#475569;">${opsEsc(x.viatico_folio || "")}${x.servicio_txt ? " · " + opsEsc(x.servicio_txt) : ""} · ${opsEsc(new Date(x.creado_en).toLocaleString("es-MX", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</div>
                 <div style="font-size:11.5px;color:#334155;margin-top:2px;white-space:pre-line;"><b>${x.tipo === "reembolso" ? "Reembolso" : "Motivo"}:</b> ${opsEsc(x.motivo || "")}</div>
                 <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:4px;">${opsReemEvidenciasDe(x).map((_, i) => `<button onclick="opsViaExtraVerComp(${x.id},${i})" style="background:#E9ECF5;border:none;color:#1D2E73;padding:3px 8px;border-radius:6px;cursor:pointer;font-size:11px;font-weight:700;">Comprobante ${i + 1}</button>`).join("")}<button onclick="opsViaReembolsoPDF(${x.id})" title="Descargar o imprimir el PDF con desglose y comprobantes" style="background:#fff;border:1px solid #cbd5e1;color:#334155;padding:3px 8px;border-radius:6px;cursor:pointer;font-size:11px;font-weight:700;">PDF</button></div>
+                ${x.viatico_id && opsVexPadre(x) ? opsVexFirmasHTML(x) : ""}
                 ${x.autorizo ? `<div style="font-size:11px;color:#64748b;margin-top:2px;">${x.estatus === "Rechazada" ? "Rechazó" : "Autorizó"} ${opsEsc(x.autorizo)}${x.respuesta ? " · " + opsEsc(x.respuesta) : ""}${x.pagado_por ? ` · Pagó ${opsEsc(x.pagado_por)}${x.referencia_pago ? " (ref. " + opsEsc(x.referencia_pago) + ")" : ""}` : ""}</div>` : ""}
             </div>
             <span style="font-size:10.5px;font-weight:800;border-radius:999px;padding:3px 9px;background:${x.estatus === "Pendiente" ? "#ffedd5" : x.estatus === "Autorizada" ? "#e0e7ff" : x.estatus === "Pagada" ? "#dcfce7" : "#f1f5f9"};color:${x.estatus === "Pendiente" ? "#c2410c" : x.estatus === "Autorizada" ? "#1D2E73" : x.estatus === "Pagada" ? "#15803d" : "#64748b"};">${x.estatus === "Pendiente" ? "Por autorizar" : x.estatus === "Autorizada" ? "Por depositar" : opsEsc(x.estatus)}</span>
@@ -26063,6 +26064,7 @@
             if (x.tecnico_correo) window.tcNotificar({ tipo: "viatico_extra_respuesta", para: x.tecnico_correo, modulo: "Viáticos", mensaje: ok ? `Se autorizaron ${opsViaDinero(x.monto)} más de viático (${x.concepto}). Pagos te los deposita.` : `No se autorizó el viático extra de ${opsViaDinero(x.monto)}: ${resp.trim()}` }).catch(() => {});
             if (ok && window.tcNotificarEvento) window.tcNotificarEvento("viatico_extra_autorizado", { modulo: "Pagos", mensaje: `Depositar ${opsViaDinero(x.monto)} de viático extra a ${x.tecnico_nombre} (${x.concepto}, ${x.viatico_folio || ""}). Autorizó ${opsNombreActual()}. Márcalo en Operaciones → Viáticos cuando quede depositado.`, voz: "Pagos: hay un viático extra autorizado para depositar." }).catch(() => {});
             await opsViaExtraCargar(); opsViaExtraInyectar();
+            if (ok) await window.opsVexFirmar(id, "autoriza", false, true);
         } catch (e) { alert("No se pudo guardar: " + (e.message || e)); }
     };
     window.opsViaExtraPagar = async function (id) {
@@ -26075,7 +26077,54 @@
             if (error) throw error;
             if (x.tecnico_correo) window.tcNotificar({ tipo: "viatico_extra_pagado", para: x.tecnico_correo, modulo: "Viáticos", mensaje: `Ya te depositaron ${opsViaDinero(x.monto)} de viático extra (${x.concepto}). Recuerda comprobarlo con su factura.` }).catch(() => {});
             await opsViaExtraCargar(); opsViaExtraInyectar();
+            await window.opsVexFirmar(id, "deposita", false, true);
         } catch (e) { alert("No se pudo guardar: " + (e.message || e)); }
+    };
+
+    // ═══ Firmas digitales de viáticos extra y reembolsos (21-dic-2026) ═══
+    // Mismo sistema que la solicitud de viáticos (firma guardada una vez, un clic para firmar).
+    // Se guardan en la solicitud original: tarifas.firmasExtra[id del extra] = { solicita, autoriza, deposita }
+    // (así no hace falta columna nueva en ops_viaticos_extra).
+    const OPS_VEX_PASOS = { solicita: "Solicita", autoriza: "Autoriza", deposita: "Deposita" };
+    function opsVexPadre(x) { return (opsViaLista || []).find(v => v.id === x.viatico_id) || null; }
+    function opsVexFirmasDe(x) { const p = opsVexPadre(x); return (((p && p.tarifas) || {}).firmasExtra || {})[x.id] || {}; }
+    function opsVexPuedeFirmar(x, paso) {
+        const f = opsVexFirmasDe(x);
+        if (f[paso] || ["Rechazada", "Cancelada"].includes(x.estatus)) return false;
+        if (paso === "solicita") return opsPuedeCrear() || opsViaPuedeAutorizar();
+        if (!f.solicita) return false;
+        if (paso === "autoriza") return x.estatus !== "Pendiente" ? opsViaPuedeFirmarAutoriza() : false;
+        if (paso === "deposita") return x.estatus === "Pagada" && opsViaExtraPaga();
+        return false;
+    }
+    function opsVexFirmasHTML(x) {
+        const f = opsVexFirmasDe(x);
+        return `<div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:5px;">${Object.keys(OPS_VEX_PASOS).map(p => f[p]
+            ? `<span title="${opsEsc(new Date(f[p].en).toLocaleString("es-MX"))}" style="font-size:10.5px;font-weight:700;color:#15803d;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:6px;padding:2px 7px;">${OPS_VEX_PASOS[p]}: firmó ${opsEsc(String(f[p].nombre || "").split(" ")[0])}</span>`
+            : opsVexPuedeFirmar(x, p) ? `<button onclick="opsVexFirmar(${x.id},'${p}')" style="font-size:10.5px;font-weight:700;color:#fff;background:#1D2E73;border:none;border-radius:6px;padding:3px 8px;cursor:pointer;">Firmar: ${OPS_VEX_PASOS[p]}</button>`
+            : `<span style="font-size:10.5px;color:#94a3b8;border:1px dashed #cbd5e1;border-radius:6px;padding:2px 7px;">${OPS_VEX_PASOS[p]}: pendiente</span>`).join("")}</div>`;
+    }
+    // Firma un paso de un extra. silencioso = firma automática al capturar/autorizar/depositar (si ya hay firma guardada).
+    window.opsVexFirmar = async function (id, paso, recienDibujada, silencioso) {
+        let x = (opsViaExtra || []).find(v => v.id === id);
+        if (!x) return;
+        if (!silencioso && !opsVexPuedeFirmar(x, paso)) { alert("Este paso no te toca firmarlo o falta la firma anterior."); return; }
+        if (!recienDibujada && !(await opsViaMiFirma())) { if (silencioso) return; window.opsViaDibujarFirma("vex:" + id + ":" + paso); return; }
+        try {
+            const sb = await opsSb();
+            const { data: act, error: e0 } = await sb.from("ops_solicitudes_viaticos").select("tarifas").eq("id", x.viatico_id).single();
+            if (e0) throw e0;
+            const tar = { ...((act && act.tarifas) || {}) };
+            const todas = { ...(tar.firmasExtra || {}) }, f = { ...(todas[id] || {}) };
+            if (f[paso]) return;
+            f[paso] = { nombre: opsNombreActual(), correo: opsViaCorreoYo(), en: new Date().toISOString(), ruta: opsViaFirmaRuta(opsViaCorreoYo()) };
+            todas[id] = f; tar.firmasExtra = todas;
+            const { error } = await sb.from("ops_solicitudes_viaticos").update({ tarifas: tar }).eq("id", x.viatico_id);
+            if (error) throw error;
+            const p = opsVexPadre(x); if (p) p.tarifas = tar;
+            if (!silencioso) opsViaToast(`Firmado: ${OPS_VEX_PASOS[paso]} del extra de ${opsViaDinero(x.monto)}.`, "#15803d");
+            opsViaExtraInyectar();
+        } catch (e) { if (!silencioso) alert("No se pudo firmar: " + (e.message || e)); else console.warn("[viático extra] firma", e); }
     };
 
     // ═══ Viático extra ligado a un viático (21-dic-2026) ═══
@@ -26178,6 +26227,8 @@
             try { if (window.tcNotificarEvento) await window.tcNotificarEvento(autorizarYa ? "viatico_extra_autorizado" : "viatico_extra_urgente", { modulo: autorizarYa ? "Pagos" : "Operaciones", mensaje: texto }); } catch (e) { console.warn("[viático extra] aviso", e); }
             document.getElementById("ops-modal-wrap").innerHTML = "";
             await opsViaExtraCargar(); opsViaExtraInyectar();
+            // Firma digital automática de quien lo pide (y de quien autoriza, si es la misma persona).
+            if (r.data && r.data.id) { await window.opsVexFirmar(r.data.id, "solicita", false, true); if (autorizarYa) await window.opsVexFirmar(r.data.id, "autoriza", false, true); }
             opsViaToast(`Viático extra enviado: ${opsViaDinero(total)} para ${persona}. ${autorizarYa ? "Ya está en Pagos para depositar." : "Falta que lo autorice la gerencia."} Su PDF está en «Ver» del viático y en «Más viático pedido».`, "#15803d");
         } catch (e) { msg.textContent = "No se pudo enviar: " + (e.message || e); btn.disabled = false; btn.textContent = "Enviar viático extra"; }
     };
@@ -26373,9 +26424,14 @@
         const mot = T(opsReemMotivoLimpio(x));
         if (mot) { titulo("Motivo"); doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(...TINTA); const l = doc.splitTextToSize(mot, AN); salto(l.length * 12); doc.text(l, M, y); y += l.length * 12 + 6; }
         if (x.respuesta) { doc.setFontSize(9); doc.setTextColor(...GRIS); const l = doc.splitTextToSize("Nota: " + T(x.respuesta), AN); salto(l.length * 11); doc.text(l, M, y); y += l.length * 11 + 4; }
-        // Firmas
-        salto(80); y += 50; doc.setDrawColor(...TINTA); doc.setLineWidth(0.6);
-        [[M, "Recibe: " + (x.tecnico_nombre || "")], [M + AN / 2 + 10, "Autoriza: " + (x.autorizo || "")]].forEach(([fx, t]) => { doc.line(fx, y, fx + AN / 2 - 10, y); doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(...TINTA); doc.text(t, fx + (AN / 2 - 10) / 2, y + 12, { align: "center" }); });
+        // Firmas digitales (21-dic-2026): Solicita → Autoriza → Deposita (Pagos), con imagen si ya firmaron.
+        salto(110); y += 70;
+        const pseudoF = { tarifas: { firmas: (((s && s.tarifas) || {}).firmasExtra || {})[x.id] || opsVexFirmasDe(x) } };
+        await opsViaCargarFirmasImg(pseudoF);
+        const anchoFx = (AN - 40) / 3;
+        [["solicita", "Solicita"], ["autoriza", "Autoriza"], ["deposita", "Deposita (Pagos)"]].forEach(([paso, tit], i) =>
+            opsViaPdfFirma(doc, pseudoF, paso, M + i * (anchoFx + 20), y, anchoFx, tit, paso === "autoriza" && x.autorizo ? x.autorizo + " (sin firma digital)" : paso === "deposita" && x.pagado_por ? x.pagado_por + " (sin firma digital)" : "Pendiente de firma en el portal"));
+        y += 36;
         // Comprobantes anexos
         const evid = opsReemEvidenciasDe(x);
         const otros = [];
@@ -28995,7 +29051,8 @@
             ${lig.length ? `<div style="display:flex;flex-direction:column;gap:4px;margin-top:6px;">${lig.map(x => `<div style="display:flex;align-items:center;gap:8px;font-size:11.5px;color:#334155;background:#fffbf5;border:1px solid #fde7d0;border-radius:7px;padding:5px 8px;">
                 <span style="flex:1;"><b>${opsViaDinero(x.monto)}</b> · ${opsEsc(x.concepto || "")}</span>
                 <span style="font-size:10.5px;font-weight:800;color:${color(x.estatus)};">${opsEsc(txt(x.estatus))}</span>
-                <button type="button" onclick="opsViaReembolsoPDF(${x.id})" style="background:#fff;border:1px solid #cbd5e1;border-radius:6px;padding:3px 9px;color:#334155;font-weight:700;cursor:pointer;font-size:11px;">PDF</button></div>`).join("")}</div>`
+                <button type="button" onclick="opsViaReembolsoPDF(${x.id})" style="background:#fff;border:1px solid #cbd5e1;border-radius:6px;padding:3px 9px;color:#334155;font-weight:700;cursor:pointer;font-size:11px;">PDF</button></div>
+                <div style="margin:-2px 0 4px 8px;">${opsVexFirmasHTML(x)}</div>`).join("")}</div>`
                 : `<div style="font-size:11px;color:#94a3b8;margin-top:4px;">Sin extras. Si el técnico necesita más dinero para este viaje (más días, comidas, hotel o imprevistos), usa «+ Viático extra»: sale en su propio PDF ligado a este folio.</div>`}
         </div>`;
     }
@@ -29162,7 +29219,8 @@
             if (up.error) throw up.error;
             document.getElementById("ops-via-firma-wrap").remove();
             opsViaToast("Firma guardada.", "#15803d");
-            if (paso) await window.opsViaFirmar(paso, true);
+            if (paso && String(paso).startsWith("vex:")) { const [, idx, p] = String(paso).split(":"); await window.opsVexFirmar(Number(idx), p, true); }
+            else if (paso) await window.opsViaFirmar(paso, true);
         } catch (e) { alert("No se pudo guardar la firma: " + (e.message || e)); if (btn) { btn.disabled = false; btn.textContent = "Guardar firma"; } }
     };
     // Firmar un paso: usa la firma guardada (si no hay, pide dibujarla) y avisa al siguiente.
