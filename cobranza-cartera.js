@@ -185,7 +185,7 @@
     function cadenasLote(folios) {
       folios = folios.map(lim).filter(function (x) { return x && !CAD[x]; });
       if (!folios.length) return Promise.resolve(CAD);
-      var vis = {}, CAMPOS = 'tip_doc,cve_doc,tip_doc_ant,doc_ant,fecha_doc,total,status';
+      var vis = {}, CAMPOS = 'tip_doc,cve_doc,tip_doc_ant,doc_ant,fecha_doc,total,status,cve_pedi';
       function pedir(tip, cves) {
         var lotes = []; for (var i = 0; i < cves.length; i += 150) lotes.push(cves.slice(i, i + 150));
         return M.sb().then(function (c) { return Promise.all(lotes.map(function (l) { return c.from('aspel_documentos').select(CAMPOS).eq('empresa', C.emp).eq('tip_doc', tip).in('cve_doc', l); })); })
@@ -206,7 +206,7 @@
       return nivel({ F: folios }, 0).then(function () {
         folios.forEach(function (fo) {
           var ch = {}, cur = vis['F|' + fo], g = 0;
-          while (cur && g++ < 6) { var t = lim(cur.tip_doc); if (!ch[t]) ch[t] = { cve: lim(cur.cve_doc), fecha: cur.fecha_doc, total: cur.total, status: cur.status }; cur = vis[lim(cur.tip_doc_ant) + '|' + lim(cur.doc_ant)]; }
+          while (cur && g++ < 6) { var t = lim(cur.tip_doc); if (!ch[t]) ch[t] = { cve: lim(cur.cve_doc), fecha: cur.fecha_doc, total: cur.total, status: cur.status, oc: lim(cur.cve_pedi) }; if (!ch.oc && lim(cur.cve_pedi)) ch.oc = lim(cur.cve_pedi); cur = vis[lim(cur.tip_doc_ant) + '|' + lim(cur.doc_ant)]; }
           CAD[fo] = ch;
         });
         return CAD;
@@ -222,6 +222,16 @@
       }).catch(function () { return []; });
       return SURT;
     }
+    // Servicios cerrados de Operaciones (último año), una sola vez
+    var CIER = null;
+    function cierres() {
+      if (!CIER) CIER = (typeof window.opsCbCierres === 'function' ? window.opsCbCierres({ desde: new Date(Date.now() - 400 * 864e5).toISOString().slice(0, 10), hasta: M.hoy() }) : Promise.resolve([])).catch(function () { return []; });
+      return CIER;
+    }
+    function osDe(lista, ch, doc) {
+      var p = ch && ch.P && ch.P.cve, r = ch && ch.R && ch.R.cve;
+      return (lista || []).filter(function (x) { return (x.remisiones || []).some(function (z) { return (doc && String(z.factura || '').indexOf(doc) >= 0) || (r && lim(z.folio) === r); }) || (p && (x.pedidos || []).some(function (z) { return lim(z.folio) === p; })); });
+    }
     function pedidoDe(lista, ch) {
       var p = ch && ch.P && ch.P.cve, r = ch && ch.R && ch.R.cve;
       return (lista || []).filter(function (s) { return (p && lim(s.folio) === p) || (r && lim(s.remisionAspelFolio) === r); });
@@ -231,8 +241,10 @@
       var e = peds.reduce(function (a, s) { var x = RESEV[s.id] || {}; return { salida: a.salida || x.salida, remision: a.remision || x.remision, docs: a.docs || x.docs }; }, {});
       return (e.remision || e.salida) ? 'ok' : 'sin';
     }
-    function chipsCadena(ch, ent) {
+    function chipsCadena(ch, ent, oss) {
       var h = PASOS.map(function (p) { var d = ch[p[0]]; return '<span title="' + p[1] + (d ? ' ' + esc(d.cve) + ' · ' + M.fecha(d.fecha) : ': no está ligada en Aspel') + '" style="display:inline-block;padding:1px 6px;border-radius:9px;font-size:10px;font-weight:700;margin:0 2px 2px 0;' + (d ? 'background:' + p[2] + ';color:#fff' : 'background:#F1F5F9;color:#94A3B8') + '">' + p[1] + '</span>'; }).join('<span style="color:#CBD5E1;font-size:10px">›</span>');
+      if (ch.oc) h += ' <span title="Orden de compra del cliente (campo Su pedido de Aspel)" style="display:inline-block;padding:1px 6px;border-radius:9px;font-size:10px;font-weight:700;background:#EEF2FF;color:#3730A3">OC ' + esc(ch.oc) + '</span>';
+      (oss || []).forEach(function (x) { h += ' <span title="Orden de servicio de Operaciones' + (x.estacion ? ' · ' + esc(x.estacion) : '') + '" style="display:inline-block;padding:1px 6px;border-radius:9px;font-size:10px;font-weight:700;background:#F3E8FF;color:#6D28D9">O.S. ' + esc(x.os || '') + '</span>'; });
       if (ent) h += ' <span title="' + (ent === 'ok' ? 'El pedido tiene evidencia de salida o remisión firmada' : 'El pedido no tiene evidencia de entrega subida') + '" style="display:inline-block;padding:1px 6px;border-radius:9px;font-size:10px;font-weight:700;' + (ent === 'ok' ? 'background:#DCFCE7;color:#15803D' : 'background:#FEF3C7;color:#B45309') + '">' + (ent === 'ok' ? 'Entregado ✓' : 'Sin evidencia de entrega') + '</span>';
       return h;
     }
@@ -242,7 +254,9 @@
       if (!fol.length) return;
       Promise.all([cadenasLote(fol), surtidos()]).then(function (r) {
         var lista = r[1];
-        celdas.forEach(function (c) { var ch = CAD[c.getAttribute('data-hcad')] || {}; c.innerHTML = chipsCadena(ch, entregaDe(pedidoDe(lista, ch))); });
+        celdas.forEach(function (c) { var d = c.getAttribute('data-hcad'), ch = CAD[d] || {}; c.innerHTML = chipsCadena(ch, entregaDe(pedidoDe(lista, ch))); });
+        // Las O.S. llegan después (la consulta de Operaciones es más pesada)
+        cierres().then(function (cl) { celdas.forEach(function (c) { var d = c.getAttribute('data-hcad'), ch = CAD[d] || {}, os = osDe(cl, ch, d); if (os.length) c.innerHTML = chipsCadena(ch, entregaDe(pedidoDe(lista, ch)), os); }); });
       });
     }
     /* ── Contacto del cliente guardado en el portal (cob_contactos, 21-dic-2026): lo que se captura una vez
@@ -289,14 +303,16 @@
           });
       }).catch(function () {});
     }
-    function lineaTiempo(ch, f, ent) {
+    function lineaTiempo(ch, f, ent, oss) {
       var pasos = PASOS.map(function (p) { var d = ch[p[0]]; return { k: p[0], t: p[1], c: p[2], d: d }; });
+      pasos.splice(2, 0, { k: 'O', t: 'Orden de servicio', c: '#6D28D9', os: oss || [] });
       pasos.push({ k: 'E', t: 'Entrega', c: '#16A34A', e: ent });
       var saldo = f ? Number(pick(f, K.fSaldo) || 0) : null, dv = f ? antig(f) : null;
       pasos.push({ k: 'Z', t: 'Cobro', c: saldo > 0.5 ? (dv > 0 ? '#DC2626' : '#F59E0B') : '#16A34A', z: true });
-      return '<div style="display:grid;grid-template-columns:repeat(6,1fr);gap:6px">' + pasos.map(function (p, i) {
-        var on = p.d || p.e === 'ok' || p.z, txt;
-        if (p.d) txt = '<b style="font-family:monospace;font-size:11.5px">' + esc(p.d.cve) + '</b><small>' + M.fecha(p.d.fecha) + (p.d.total ? ' · ' + M.money(p.d.total) : '') + (lim(p.d.status) === 'C' ? ' · <b style="color:#DC2626">CANCELADA</b>' : '') + '</small>';
+      return '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px">' + pasos.map(function (p, i) {
+        var on = p.d || p.e === 'ok' || p.z || (p.os && p.os.length), txt;
+        if (p.d) txt = '<b style="font-family:monospace;font-size:11.5px">' + esc(p.d.cve) + '</b><small>' + M.fecha(p.d.fecha) + (p.d.total ? ' · ' + M.money(p.d.total) : '') + (lim(p.d.status) === 'C' ? ' · <b style="color:#DC2626">CANCELADA</b>' : '') + '</small>' + (p.k === 'P' && ch.oc ? '<small style="color:#3730A3"><b>OC cliente: ' + esc(ch.oc) + '</b></small>' : '');
+        else if (p.k === 'O') txt = p.os.length ? p.os.map(function (x) { return '<b>O.S. ' + esc(x.os || '') + '</b><small>' + esc(x.estacion || x.cliente || '') + ' · ' + M.fecha(x.cierre) + '</small>'; }).join('') : '<small>Sin O.S. de Operaciones ligada</small>';
         else if (p.k === 'E') txt = p.e === 'ok' ? '<b>Con evidencia</b><small>Salida o remisión firmada</small>' : p.e === 'sin' ? '<b style="color:#B45309">Sin evidencia</b><small>Pídela a Almacén</small>' : '<small>Sin pedido de Almacén</small>';
         else if (p.z) txt = saldo > 0.5 ? '<b>' + M.money(saldo) + ' pendiente</b><small>' + (dv > 0 ? dv + ' días vencida' : 'Vence ' + M.fecha(pick(f, K.fVenc))) + '</small>' : '<b>Pagada</b>';
         else txt = '<small>No está ligada en Aspel</small>';
@@ -335,9 +351,9 @@
       ov.addEventListener('change', function (e) { if (e.target && e.target.hasAttribute('data-sel')) contar(); });
       q('[data-xpdf]').onclick = function () { if (window.tcVerDocAspel) window.tcVerDocAspel(doc); else alert('No cargó el visor de Aspel. Recarga con Cmd+Shift+R.'); };
       // 1) Cadena de Aspel: pedido → remisión → factura
-      var cadena = Promise.all([cadenasLote([doc]), surtidos()]).then(function (r) {
+      var cadena = Promise.all([cadenasLote([doc]), surtidos(), cierres()]).then(function (r) {
         var ch = CAD[doc] || {}, l = PASOS.filter(function (p) { return ch[p[0]]; }).map(function (p) { return { tip: p[0], cve: ch[p[0]].cve }; });
-        q('[data-xcad]').innerHTML = lineaTiempo(ch, f, entregaDe(pedidoDe(r[1], ch))) + (ch.P || ch.R || ch.C ? '' : '<p style="margin:6px 0 0;color:#B45309;font-size:12px">Esta factura se capturó en Aspel sin ligarla a su pedido o remisión. Para que el historial salga completo, en Aspel se debe facturar desde la remisión o el pedido.</p>');
+        q('[data-xcad]').innerHTML = lineaTiempo(ch, f, entregaDe(pedidoDe(r[1], ch)), osDe(r[2], ch, doc)) + (ch.P || ch.R || ch.C ? '' : '<p style="margin:6px 0 0;color:#B45309;font-size:12px">Esta factura se capturó en Aspel sin ligarla a su pedido o remisión. Para que el historial salga completo, en Aspel se debe facturar desde la remisión o el pedido.</p>');
         ov.querySelectorAll('[data-xdoc]').forEach(function (b) { b.onclick = function () { if (window.tcVerDocAspel) window.tcVerDocAspel(b.getAttribute('data-xdoc')); }; });
         return l;
       });
@@ -362,7 +378,7 @@
         });
         // 3) Servicio de Operaciones cuyo pedido/remisión/factura coincide
         var desde = new Date(Date.now() - 400 * 864e5).toISOString().slice(0, 10);
-        var pOps = (typeof window.opsCbCierres === 'function' ? window.opsCbCierres({ desde: desde, hasta: M.hoy() }) : Promise.resolve([])).then(function (lista) {
+        var pOps = cierres().then(function (lista) {
           var m = (lista || []).filter(function (x) { return (x.remisiones || []).some(function (r) { return String(r.factura || '').indexOf(doc) >= 0 || rem.indexOf(String(r.folio || '').trim()) >= 0; }) || (x.pedidos || []).some(function (p) { return ped.indexOf(String(p.folio || '').trim()) >= 0; }); });
           var box = q('[data-xos]'); if (!box) return;
           if (!m.length) { box.innerHTML = '<p class="tcm-muted" style="margin:0">No hay servicio de Operaciones ligado a esta factura.</p>'; return; }
