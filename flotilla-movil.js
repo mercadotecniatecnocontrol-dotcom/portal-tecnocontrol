@@ -9859,7 +9859,7 @@ function fmvRenderLista(body){
       '<div style="font-size:10.5px;color:#64748B;margin:5px 0 4px">'+lim+(E.rev?' · '+fmvDin(E.rev)+' en revisión':'')+'</div>'+
       fmvLoQueFalta(s,E)+
       docs+
-      (!s.cierre?'<button onclick="fmvExtraAbrir('+s.id+')" style="width:100%;margin-top:10px;padding:10px;background:#fff;border:1.5px solid #EA580C;border-radius:10px;color:#C2410C;font-family:inherit;font-size:12.5px;font-weight:800;cursor:pointer">Me falta dinero: pedir más viático</button>':'')+
+      (!s.cierre?'<button onclick="fmvExtraAbrir('+s.id+')" style="width:100%;margin-top:10px;padding:10px;background:#fff;border:1.5px solid #EA580C;border-radius:10px;color:#C2410C;font-family:inherit;font-size:12.5px;font-weight:800;cursor:pointer">Me falta dinero o me quedo más días: pedir más viático</button>':'')+
       (!s.cierre&&E.estado!=='Comprobada'?'<button onclick="fmViaNuevo('+s.id+')" style="width:100%;margin-top:10px;padding:11px;background:#15803D;border:none;border-radius:10px;color:#fff;font-family:inherit;font-size:13px;font-weight:800;cursor:pointer">+ Subir foto de un gasto</button>':'')+
     '</div>';
   };
@@ -9872,27 +9872,86 @@ function fmvRenderLista(body){
 }
 // ── Pedir más viático (29-oct-2026): urgente. Llega como alarma a la gerencia de Operaciones;
 // cuando la autorizan, le avisa a Pagos para depositar. Tabla ops_viaticos_extra (Supabase).
+// Rediseño (21-dic-2026): varios conceptos en la misma petición (comida, hotel, gasolina…), cada uno con su
+// monto, y «¿Te quedas más días?» que calcula solo comidas y hotel con las tarifas autorizadas.
+// Se guarda con partidas (igual que el Viático extra de Operaciones) y sale en el mismo PDF «VIÁTICO EXTRA».
+// Operaciones lo autoriza (puede cambiar el monto) y Pagos deposita.
+const FMV_EXTRA_CONCEPTOS=['Alimentos','Hospedaje','Gasolina','Casetas','Transporte','Material o refacción','Otro'];
+const FMV_TARIFA={desayuno:120,comida:150,cena:110};
+let fmvExtraPart=[];
+function fmvExtraTotal(){return Math.round(fmvExtraPart.reduce(function(a,p){return a+(Number(p.monto)||0);},0)*100)/100;}
+function fmvExtraPintar(){
+  const box=document.getElementById('fmv-extra-filas'); if(!box) return;
+  box.innerHTML=fmvExtraPart.map(function(p,i){
+    return '<div style="background:#F8FAFD;border:1px solid #E2E8F0;border-radius:10px;padding:8px;margin-bottom:8px">'+
+      '<div style="display:flex;gap:6px">'+
+        '<select onchange="fmvExtraSet('+i+',\'concepto\',this.value)" style="'+FM_IN+'flex:1;margin:0">'+FMV_EXTRA_CONCEPTOS.map(function(c){return '<option'+(c===p.concepto?' selected':'')+'>'+c+'</option>';}).join('')+'</select>'+
+        '<input type="number" inputmode="decimal" min="0" step="1" value="'+(p.monto||'')+'" oninput="fmvExtraSet('+i+',\'monto\',this.value)" placeholder="$" style="'+FM_IN+'width:96px;margin:0;text-align:right">'+
+        '<button type="button" onclick="fmvExtraQuitar('+i+')" title="Quitar" style="background:#FEE2E2;border:none;border-radius:8px;width:38px;color:#B91C1C;font-weight:900;font-size:16px">×</button>'+
+      '</div>'+
+      '<input value="'+esc(p.detalle||'')+'" oninput="fmvExtraSet('+i+',\'detalle\',this.value)" placeholder="Detalle (ej. 1 día más en San Luis Potosí)" style="'+FM_IN+'margin:6px 0 0">'+
+    '</div>';
+  }).join('');
+  const t=document.getElementById('fmv-extra-total'); if(t) t.textContent=fmvDin(fmvExtraTotal());
+}
+window.fmvExtraSet=function(i,k,v){if(!fmvExtraPart[i])return; fmvExtraPart[i][k]=k==='monto'?(Number(v)||0):v; const t=document.getElementById('fmv-extra-total'); if(t) t.textContent=fmvDin(fmvExtraTotal());};
+window.fmvExtraQuitar=function(i){fmvExtraPart.splice(i,1); if(!fmvExtraPart.length) fmvExtraPart.push({concepto:'Alimentos',detalle:'',monto:0}); fmvExtraPintar();};
+window.fmvExtraAgregar=function(){fmvExtraPart.push({concepto:'Alimentos',detalle:'',monto:0}); fmvExtraPintar();};
+window.fmvExtraDias=function(){
+  const dias=Math.max(0,Number((document.getElementById('fmv-extra-dias')||{}).value)||0);
+  const noches=Math.max(0,Number((document.getElementById('fmv-extra-noches')||{}).value)||0);
+  const tarifa=Math.max(0,Number((document.getElementById('fmv-extra-tarifa')||{}).value)||0);
+  if(!dias&&!noches){alert('Escribe cuántos días o noches más te quedas.');return;}
+  const porDia=FMV_TARIFA.desayuno+FMV_TARIFA.comida+FMV_TARIFA.cena;
+  fmvExtraPart=fmvExtraPart.filter(function(p){return Number(p.monto)>0||String(p.detalle||'').trim();});
+  if(dias) fmvExtraPart.push({concepto:'Alimentos',detalle:dias+' día(s) más · desayuno, comida y cena ('+fmvDin(porDia)+' por día)',monto:dias*porDia});
+  if(noches) fmvExtraPart.push({concepto:'Hospedaje',detalle:noches+' noche(s) más · '+fmvDin(tarifa)+' por noche',monto:noches*tarifa});
+  fmvExtraPintar();
+};
 window.fmvExtraAbrir=function(id){
   const s=fmvLista.find(function(x){return x.id===id;})||{};
+  fmvExtraPart=[{concepto:'Alimentos',detalle:'',monto:0}];
+  const n='width:100%;box-sizing:border-box;';
   fmHojaModal('fmv-extra','Pedir más viático',
-    '<div style="font-size:12px;color:#475569;line-height:1.45;margin-bottom:10px">Úsalo cuando ya no te alcanza lo que te depositaron. Le llega como <b>alarma urgente</b> a la gerencia de Operaciones; cuando lo autorizan, Pagos te deposita.</div>'+
+    '<div style="font-size:12px;color:#475569;line-height:1.45;margin-bottom:10px">Úsalo cuando ya no te alcanza lo que te depositaron o te vas a quedar más días. Le llega como <b>alarma urgente</b> a la gerencia de Operaciones; cuando lo autorizan, Pagos te deposita. Lo compruebas con factura igual que tu viático.</div>'+
     '<div style="font-size:12px;color:#1D2E73;background:#EEF2FF;border-radius:8px;padding:7px 9px;margin-bottom:10px"><b>'+esc(s.folio||'')+'</b> · '+esc(s.destino||'')+'</div>'+
-    '<label style="font-size:12px;font-weight:800;color:#334155">¿Cuánto necesitas? *</label><input id="fmv-extra-monto" type="number" inputmode="decimal" min="1" step="1" style="'+FM_IN+'" placeholder="Ej. 600">'+
-    '<label style="font-size:12px;font-weight:800;color:#334155">¿Para qué? *</label><select id="fmv-extra-concepto" style="'+FM_IN+'">'+['Alimentos','Hospedaje','Gasolina','Casetas','Material o refacción','Otro'].map(function(c){return '<option>'+c+'</option>';}).join('')+'</select>'+
+    '<div style="background:#FFF7ED;border:1px solid #FED7AA;border-radius:12px;padding:10px;margin-bottom:12px">'+
+      '<div style="font-size:12.5px;font-weight:900;color:#9A3412;margin-bottom:6px">¿Te quedas más días? Se calcula solo</div>'+
+      '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px">'+
+        '<label style="font-size:11px;font-weight:700;color:#475569">Días más<input id="fmv-extra-dias" type="number" inputmode="numeric" min="0" value="0" style="'+FM_IN+n+'margin:3px 0 0"></label>'+
+        '<label style="font-size:11px;font-weight:700;color:#475569">Noches más<input id="fmv-extra-noches" type="number" inputmode="numeric" min="0" value="0" style="'+FM_IN+n+'margin:3px 0 0"></label>'+
+        '<label style="font-size:11px;font-weight:700;color:#475569">Hotel x noche<input id="fmv-extra-tarifa" type="number" inputmode="decimal" min="0" value="1500" style="'+FM_IN+n+'margin:3px 0 0"></label>'+
+      '</div>'+
+      '<button type="button" onclick="fmvExtraDias()" style="width:100%;margin-top:8px;padding:9px;border:none;border-radius:9px;background:#C2410C;color:#fff;font-family:inherit;font-size:12.5px;font-weight:800">Agregar comidas y hotel</button>'+
+      '<div style="font-size:10.5px;color:#9A3412;margin-top:5px">Comidas: desayuno $120, comida $150, cena $110 por día.</div>'+
+    '</div>'+
+    '<div style="font-size:12px;font-weight:800;color:#334155;margin-bottom:6px">¿Para qué necesitas el dinero? *</div>'+
+    '<div id="fmv-extra-filas"></div>'+
+    '<button type="button" onclick="fmvExtraAgregar()" style="width:100%;padding:9px;background:#fff;border:1.5px dashed #94A3B8;border-radius:10px;color:#1D2E73;font-family:inherit;font-size:12.5px;font-weight:800;margin-bottom:8px">+ Agregar otro concepto</button>'+
+    '<div style="text-align:right;font-size:15px;font-weight:900;color:#C2410C;margin-bottom:10px">Total que pides: <span id="fmv-extra-total">$0.00</span></div>'+
     '<label style="font-size:12px;font-weight:800;color:#334155">¿Por qué te faltó? *</label><textarea id="fmv-extra-motivo" rows="3" style="'+FM_IN+'" placeholder="Ej. Nos quedamos un día más porque no llegó la refacción"></textarea>'+
     '<div id="fmv-extra-msg" style="font-size:12px;color:#B91C1C;font-weight:700;min-height:16px"></div>'+
     '<button id="fmv-extra-btn" onclick="fmvExtraEnviar('+id+')" style="width:100%;padding:13px;border:none;border-radius:12px;background:#C2410C;color:#fff;font-family:inherit;font-size:14px;font-weight:900">Enviar urgente</button>');
+  fmvExtraPintar();
 };
 window.fmvExtraEnviar=async function(id){
   const s=fmvLista.find(function(x){return x.id===id;})||{};
   const msg=document.getElementById('fmv-extra-msg'), btn=document.getElementById('fmv-extra-btn');
-  const monto=Number(document.getElementById('fmv-extra-monto').value)||0, concepto=document.getElementById('fmv-extra-concepto').value, motivo=document.getElementById('fmv-extra-motivo').value.trim();
-  if(!(monto>0)){msg.textContent='Escribe cuánto necesitas.';return;}
+  const motivo=document.getElementById('fmv-extra-motivo').value.trim();
+  const hoy=new Date().toISOString().slice(0,10);
+  const partidas=fmvExtraPart.filter(function(p){return Number(p.monto)>0;}).map(function(p){return {fecha:hoy,concepto:p.concepto,detalle:String(p.detalle||'').trim()||p.concepto,monto:Number(p.monto)};});
+  const monto=fmvExtraTotal();
+  const conceptos=partidas.map(function(p){return p.concepto;}).filter(function(c,i,a){return a.indexOf(c)===i;});
+  const concepto=conceptos.length>1?'Viático extra: '+conceptos.join(', '):(conceptos[0]||'Otro');
+  if(!partidas.length||!(monto>0)){msg.textContent='Escribe cuánto necesitas en al menos un concepto.';return;}
   if(motivo.length<8){msg.textContent='Explica por qué te faltó.';return;}
   btn.disabled=true; btn.textContent='Enviando…';
   try{
     const sb=await fmvSb(), quien=opsSvMiNombre(), correo=opsSvMiCorreo();
-    const r=await sb.from('ops_viaticos_extra').insert({viatico_id:s.id||null,viatico_folio:s.folio||null,folio_servicio_id:s.folio_servicio||null,servicio_txt:s.destino||null,tecnico_nombre:quien,tecnico_correo:correo,monto:monto,concepto:concepto,motivo:motivo}).select().single();
+    const desglose=partidas.map(function(p){return p.fecha+' · '+p.concepto+' · '+p.detalle+': '+fmvDin(p.monto);}).join('\n');
+    const base={viatico_id:s.id||null,viatico_folio:s.folio||null,folio_servicio_id:s.folio_servicio||null,servicio_txt:s.destino||null,tecnico_nombre:quien,tecnico_correo:correo,monto:monto,concepto:concepto,motivo:motivo+'\n\nDesglose:\n'+desglose+'\n\nLo pidió desde la app: '+quien};
+    let r=await sb.from('ops_viaticos_extra').insert(Object.assign({},base,{tipo:'extra',evidencias:[],partidas:partidas})).select().single();
+    if(r.error&&/column|schema cache/i.test(r.error.message||'')) r=await sb.from('ops_viaticos_extra').insert(base).select().single();
     if(r.error) throw r.error;
     const texto='URGENTE: '+quien+' pide '+fmvDin(monto)+' más de viático ('+concepto+') en '+(s.folio||'')+' · '+(s.destino||'')+'. Motivo: '+motivo+'. Autorízalo en Operaciones → Viáticos.';
     try{
