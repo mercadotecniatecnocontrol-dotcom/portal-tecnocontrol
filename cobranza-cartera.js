@@ -158,13 +158,14 @@
             }).join('') + '</tbody></table></div>'
             : '<div class="tcm-tw"><table class="tcm-tb"><thead><tr><th>Factura</th><th>Cliente</th><th>Fecha</th><th>Vence</th><th class="r">Importe</th><th class="r">Saldo</th><th>Antigüedad</th></tr></thead><tbody>' + facts.map(function (f) {
               var d = antig(f);
-              return '<tr><td><a href="javascript:void 0" data-fexp="' + esc(pick(f, K.doc) || '') + '" data-fcli="' + esc(pick(f, K.clave) || '') + '" title="Ver expediente de la factura" style="color:#1D2E73"><b style="font-family:monospace">' + esc(pick(f, K.doc) || '—') + '</b></a>' + (pick(f, K.plaza) ? '<small>' + esc(pick(f, K.plaza)) + '</small>' : '') + '</td><td>' + esc(pick(f, K.nombre) || pick(f, K.clave) || '—') + '</td><td>' + M.fecha(pick(f, K.fDoc)) + '</td><td>' + M.fecha(pick(f, K.fVenc)) + '</td><td class="r">' + M.money(pick(f, K.fImporte)) + '</td><td class="r"><b>' + M.money(pick(f, K.fSaldo)) + '</b></td><td>' + (d == null ? '—' : d > 0 ? M.badge(d + ' días vencida', d > 60 ? 'bad' : 'warn') : M.badge('Vence en ' + (-d) + ' días', 'info')) + '</td></tr>';
+              return '<tr><td><a href="javascript:void 0" data-fexp="' + esc(pick(f, K.doc) || '') + '" data-fcli="' + esc(pick(f, K.clave) || '') + '" title="Ver expediente de la factura" style="color:#1D2E73"><b style="font-family:monospace">' + esc(pick(f, K.doc) || '—') + '</b></a>' + (pick(f, K.plaza) ? '<small>' + esc(pick(f, K.plaza)) + '</small>' : '') + '<div data-hcad="' + esc(pick(f, K.doc) || '') + '" style="margin-top:3px"></div></td><td>' + esc(pick(f, K.nombre) || pick(f, K.clave) || '—') + '</td><td>' + M.fecha(pick(f, K.fDoc)) + '</td><td>' + M.fecha(pick(f, K.fVenc)) + '</td><td class="r">' + M.money(pick(f, K.fImporte)) + '</td><td class="r"><b>' + M.money(pick(f, K.fSaldo)) + '</b></td><td>' + (d == null ? '—' : d > 0 ? M.badge(d + ' días vencida', d > 60 ? 'bad' : 'warn') : M.badge('Vence en ' + (-d) + ' días', 'info')) + '</td></tr>';
             }).join('') + '</tbody></table></div>'));
       var se = el.querySelector('[data-emp]'); se.onchange = function () { C.emp = se.value; el.innerHTML = M.skeleton(5); cargarCartera().then(function () { pintarCartera(el, ctx); }); };
       el.querySelector('[data-rec]').onclick = function () { el.innerHTML = M.skeleton(5); cargarCartera().then(function () { pintarCartera(el, ctx); }); };
       el.querySelectorAll('[data-v]').forEach(function (b) { b.onclick = function () { C.vista = b.getAttribute('data-v'); pintarCartera(el, ctx); }; });
       var qi = el.querySelector('[data-q]'); if (qi) qi.oninput = function () { C.q = qi.value; clearTimeout(qi._t); qi._t = setTimeout(function () { pintarCartera(el, ctx); var n = el.querySelector('[data-q]'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 250); };
       el.querySelectorAll('[data-gest]').forEach(function (b) { b.onclick = function () { nuevaGestion({ empresa: EMP_ASPEL[C.emp], cliente_clave: b.getAttribute('data-gest'), cliente_nombre: b.getAttribute('data-nom') }, null); }; });
+      if (C.vista === 'facturas') llenarCadenas(el);
       el.querySelectorAll('[data-fexp]').forEach(function (a) { a.onclick = function () { var d = a.getAttribute('data-fexp'), f = (C.facts || []).filter(function (x) { return pick(x, K.doc) === d; })[0]; expedienteFactura(d, f, f ? { clave: String(pick(f, K.clave) || '').trim(), nombre: pick(f, K.nombre) } : null); }; });
       el.querySelectorAll('[data-fic]').forEach(function (a) { a.onclick = function () { var k = a.getAttribute('data-fic'); fichaCliente(porCli[k] || { clave: k, nombre: k }); }; });
       el.querySelector('[data-csv]').onclick = function () {
@@ -176,13 +177,98 @@
           ventana — facturas pendientes con antigüedad, datos de contacto, problemas de captura en Aspel
           e historial de llamadas/promesas — para no brincar entre pantallas. ── */
     var KC = { correo: ['correo', 'email', 'mail', 'emailpred', 'correo_cliente'], tel: ['telefono', 'tel', 'telefono_cliente'], vend: ['vendedor', 'nombre_vendedor', 'cve_vend'], est: ['estatus_cobro', 'estatus'] };
+    /* ── Historial de documentos de Aspel por factura (21-dic-2026): Cotización → Pedido → Remisión → Factura,
+          más la evidencia de entrega del pedido de Almacén. Se consulta en bloque y se guarda en memoria. ── */
+    var CAD = {}, SURT = null, RESEV = {};
+    var PASOS = [['C', 'Cotización', '#475569'], ['P', 'Pedido', '#1D2E73'], ['R', 'Remisión', '#0E7490'], ['F', 'Factura', '#15803D']];
+    function lim(v) { return String(v == null ? '' : v).trim(); }
+    function cadenasLote(folios) {
+      folios = folios.map(lim).filter(function (x) { return x && !CAD[x]; });
+      if (!folios.length) return Promise.resolve(CAD);
+      var vis = {}, CAMPOS = 'tip_doc,cve_doc,tip_doc_ant,doc_ant,fecha_doc,total,status';
+      function pedir(tip, cves) {
+        var lotes = []; for (var i = 0; i < cves.length; i += 150) lotes.push(cves.slice(i, i + 150));
+        return M.sb().then(function (c) { return Promise.all(lotes.map(function (l) { return c.from('aspel_documentos').select(CAMPOS).eq('empresa', C.emp).eq('tip_doc', tip).in('cve_doc', l); })); })
+          .then(function (rs) { var out = []; rs.forEach(function (r) { if (!r.error) out = out.concat(r.data || []); }); return out; });
+      }
+      function nivel(pend, n) {
+        var tips = Object.keys(pend); if (!tips.length || n > 5) return Promise.resolve();
+        return Promise.all(tips.map(function (t) { return pedir(t, pend[t]); })).then(function (rs) {
+          var sig = {};
+          rs.forEach(function (rows) { rows.forEach(function (d) {
+            var k = lim(d.tip_doc) + '|' + lim(d.cve_doc); vis[k] = d;
+            var ta = lim(d.tip_doc_ant), da = lim(d.doc_ant);
+            if (ta && da && !vis[ta + '|' + da]) { (sig[ta] = sig[ta] || []); if (sig[ta].indexOf(da) < 0) sig[ta].push(da); }
+          }); });
+          return nivel(sig, n + 1);
+        });
+      }
+      return nivel({ F: folios }, 0).then(function () {
+        folios.forEach(function (fo) {
+          var ch = {}, cur = vis['F|' + fo], g = 0;
+          while (cur && g++ < 6) { var t = lim(cur.tip_doc); if (!ch[t]) ch[t] = { cve: lim(cur.cve_doc), fecha: cur.fecha_doc, total: cur.total, status: cur.status }; cur = vis[lim(cur.tip_doc_ant) + '|' + lim(cur.doc_ant)]; }
+          CAD[fo] = ch;
+        });
+        return CAD;
+      }).catch(function () { return CAD; });
+    }
+    function surtidos() {
+      if (!SURT) SURT = (window.tcSbListarTodosSurtidos ? window.tcSbListarTodosSurtidos() : Promise.resolve([])).then(function (l) {
+        l = l || [];
+        if (window.tcSbResumenEvidenciasDocs && l.length) return window.tcSbResumenEvidenciasDocs(l.map(function (p) { return p.id; })).then(function (r) {
+          l.forEach(function (p) { var ev = (r.evidencias || {})[p.id] || {}; RESEV[p.id] = { salida: !!(ev.salida || ev.general), remision: !!ev.remision, docs: ((r.documentos || {})[p.id] || 0) > 0 }; }); return l;
+        }).catch(function () { return l; });
+        return l;
+      }).catch(function () { return []; });
+      return SURT;
+    }
+    function pedidoDe(lista, ch) {
+      var p = ch && ch.P && ch.P.cve, r = ch && ch.R && ch.R.cve;
+      return (lista || []).filter(function (s) { return (p && lim(s.folio) === p) || (r && lim(s.remisionAspelFolio) === r); });
+    }
+    function entregaDe(peds) {
+      if (!peds.length) return null;
+      var e = peds.reduce(function (a, s) { var x = RESEV[s.id] || {}; return { salida: a.salida || x.salida, remision: a.remision || x.remision, docs: a.docs || x.docs }; }, {});
+      return (e.remision || e.salida) ? 'ok' : 'sin';
+    }
+    function chipsCadena(ch, ent) {
+      var h = PASOS.map(function (p) { var d = ch[p[0]]; return '<span title="' + p[1] + (d ? ' ' + esc(d.cve) + ' · ' + M.fecha(d.fecha) : ': no está ligada en Aspel') + '" style="display:inline-block;padding:1px 6px;border-radius:9px;font-size:10px;font-weight:700;margin:0 2px 2px 0;' + (d ? 'background:' + p[2] + ';color:#fff' : 'background:#F1F5F9;color:#94A3B8') + '">' + p[1] + '</span>'; }).join('<span style="color:#CBD5E1;font-size:10px">›</span>');
+      if (ent) h += ' <span title="' + (ent === 'ok' ? 'El pedido tiene evidencia de salida o remisión firmada' : 'El pedido no tiene evidencia de entrega subida') + '" style="display:inline-block;padding:1px 6px;border-radius:9px;font-size:10px;font-weight:700;' + (ent === 'ok' ? 'background:#DCFCE7;color:#15803D' : 'background:#FEF3C7;color:#B45309') + '">' + (ent === 'ok' ? 'Entregado ✓' : 'Sin evidencia de entrega') + '</span>';
+      return h;
+    }
+    // Llena todos los [data-hcad="FOLIO"] dentro de un contenedor
+    function llenarCadenas(root) {
+      var celdas = Array.prototype.slice.call(root.querySelectorAll('[data-hcad]')), fol = celdas.map(function (c) { return c.getAttribute('data-hcad'); });
+      if (!fol.length) return;
+      Promise.all([cadenasLote(fol), surtidos()]).then(function (r) {
+        var lista = r[1];
+        celdas.forEach(function (c) { var ch = CAD[c.getAttribute('data-hcad')] || {}; c.innerHTML = chipsCadena(ch, entregaDe(pedidoDe(lista, ch))); });
+      });
+    }
+    function lineaTiempo(ch, f, ent) {
+      var pasos = PASOS.map(function (p) { var d = ch[p[0]]; return { k: p[0], t: p[1], c: p[2], d: d }; });
+      pasos.push({ k: 'E', t: 'Entrega', c: '#16A34A', e: ent });
+      var saldo = f ? Number(pick(f, K.fSaldo) || 0) : null, dv = f ? antig(f) : null;
+      pasos.push({ k: 'Z', t: 'Cobro', c: saldo > 0.5 ? (dv > 0 ? '#DC2626' : '#F59E0B') : '#16A34A', z: true });
+      return '<div style="display:grid;grid-template-columns:repeat(6,1fr);gap:6px">' + pasos.map(function (p, i) {
+        var on = p.d || p.e === 'ok' || p.z, txt;
+        if (p.d) txt = '<b style="font-family:monospace;font-size:11.5px">' + esc(p.d.cve) + '</b><small>' + M.fecha(p.d.fecha) + (p.d.total ? ' · ' + M.money(p.d.total) : '') + (lim(p.d.status) === 'C' ? ' · <b style="color:#DC2626">CANCELADA</b>' : '') + '</small>';
+        else if (p.k === 'E') txt = p.e === 'ok' ? '<b>Con evidencia</b><small>Salida o remisión firmada</small>' : p.e === 'sin' ? '<b style="color:#B45309">Sin evidencia</b><small>Pídela a Almacén</small>' : '<small>Sin pedido de Almacén</small>';
+        else if (p.z) txt = saldo > 0.5 ? '<b>' + M.money(saldo) + ' pendiente</b><small>' + (dv > 0 ? dv + ' días vencida' : 'Vence ' + M.fecha(pick(f, K.fVenc))) + '</small>' : '<b>Pagada</b>';
+        else txt = '<small>No está ligada en Aspel</small>';
+        return '<div ' + (p.d ? 'data-xdoc="' + esc(p.d.cve) + '" title="Ver ' + p.t + ' (PDF)" ' : '') + 'style="border:1px solid ' + (on ? p.c : '#E2E8F0') + ';border-top:4px solid ' + (on ? p.c : '#E2E8F0') + ';border-radius:10px;padding:8px 9px;background:' + (on ? '#fff' : '#F8FAFC') + ';display:flex;flex-direction:column;gap:2px;font-size:12px;color:#0A1628;' + (p.d ? 'cursor:pointer' : '') + '">' +
+          '<span style="font-size:10px;font-weight:800;letter-spacing:.04em;color:' + (on ? p.c : '#94A3B8') + ';text-transform:uppercase">' + (i + 1) + '. ' + p.t + '</span>' + txt + '</div>';
+      }).join('') + '</div>';
+    }
+
     /* ── Expediente de una factura (21-dic-2026): de dónde viene (pedido de Almacén / servicio de Operaciones),
           sus evidencias y documentos, y seleccionar cuáles mandarle al cliente. Todo es de solo lectura. ── */
     function expedienteFactura(doc, f, cli) {
       doc = String(doc || '').trim(); if (!doc) return;
       var ICK = 'M20 6L9 17l-5-5';
       var cuerpo = '<p class="tcm-muted" style="margin:0 0 10px">Aquí ves de qué se trata la factura, de qué pedido o servicio salió y las pruebas de que se entregó. <b>Marca</b> lo que le quieras mandar al cliente y usa los botones de abajo.</p>' +
-        '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px"><button type="button" class="tcm-b pri" data-xpdf>' + svg(IC.bajar, 14) + 'Ver la factura (PDF)</button><span data-xcad class="tcm-muted">Buscando el pedido y la remisión en Aspel…</span></div>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px"><button type="button" class="tcm-b pri" data-xpdf>' + svg(IC.bajar, 14) + 'Ver la factura y su historial (PDF)</button></div>' +
+        '<h4 style="margin:4px 0 6px">Historial de documentos</h4><div data-xcad class="tcm-muted" style="margin-bottom:12px">Armando el historial desde la cotización…</div>' +
         '<h4 style="margin:10px 0 6px">Pedido de Almacén</h4><div data-xped>' + M.skeleton(1) + '</div>' +
         '<h4 style="margin:14px 0 6px">Servicio de Operaciones</h4><div data-xos>' + M.skeleton(1) + '</div>';
       var ov = M.modal('Expediente de la factura ' + doc, cuerpo,
@@ -204,13 +290,17 @@
       ov.addEventListener('change', function (e) { if (e.target && e.target.hasAttribute('data-sel')) contar(); });
       q('[data-xpdf]').onclick = function () { if (window.tcVerDocAspel) window.tcVerDocAspel(doc); else alert('No cargó el visor de Aspel. Recarga con Cmd+Shift+R.'); };
       // 1) Cadena de Aspel: pedido → remisión → factura
-      var cadena = window.tcCadenaAspel ? window.tcCadenaAspel(doc).catch(function () { return []; }) : Promise.resolve([]);
+      var cadena = Promise.all([cadenasLote([doc]), surtidos()]).then(function (r) {
+        var ch = CAD[doc] || {}, l = PASOS.filter(function (p) { return ch[p[0]]; }).map(function (p) { return { tip: p[0], cve: ch[p[0]].cve }; });
+        q('[data-xcad]').innerHTML = lineaTiempo(ch, f, entregaDe(pedidoDe(r[1], ch))) + (ch.P || ch.R || ch.C ? '' : '<p style="margin:6px 0 0;color:#B45309;font-size:12px">Esta factura se capturó en Aspel sin ligarla a su pedido o remisión. Para que el historial salga completo, en Aspel se debe facturar desde la remisión o el pedido.</p>');
+        ov.querySelectorAll('[data-xdoc]').forEach(function (b) { b.onclick = function () { if (window.tcVerDocAspel) window.tcVerDocAspel(b.getAttribute('data-xdoc')); }; });
+        return l;
+      });
       cadena.then(function (l) {
         var NOM = { C: 'Cotización', P: 'Pedido', R: 'Remisión', F: 'Factura', D: 'Devolución' };
-        q('[data-xcad]').innerHTML = l.length ? 'En Aspel: ' + l.map(function (x) { return (NOM[x.tip] || x.tip) + ' <b>' + esc(x.cve) + '</b>'; }).join(' → ') : 'En Aspel no se encontró de qué pedido o remisión viene.';
         var ped = l.filter(function (x) { return x.tip === 'P'; }).map(function (x) { return x.cve; }), rem = l.filter(function (x) { return x.tip === 'R'; }).map(function (x) { return x.cve; });
         // 2) Pedido de Almacén del portal (mismo folio de pedido de Aspel o misma remisión)
-        var pAlm = (window.tcSbListarTodosSurtidos ? window.tcSbListarTodosSurtidos() : Promise.resolve([])).then(function (lista) {
+        var pAlm = surtidos().then(function (lista) {
           var m = (lista || []).filter(function (p) { return ped.indexOf(String(p.folio || '').trim()) >= 0 || (p.remisionAspelFolio && rem.indexOf(String(p.remisionAspelFolio).trim()) >= 0); });
           var box = q('[data-xped]'); if (!box) return;
           if (!m.length) { box.innerHTML = '<p class="tcm-muted" style="margin:0">No hay pedido de Almacén ligado a esta factura.</p>'; return; }
@@ -292,7 +382,7 @@
         '<h4 style="margin:12px 0 2px">Facturas pendientes</h4><p class="tcm-muted" style="margin:0 0 6px">Anota lo que te dijo el cliente <b>en cada factura</b>, o mándale el recordatorio de esa factura por WhatsApp o correo.</p>' +
         (fs.length ? '<div class="tcm-tw" style="max-height:340px;overflow:auto"><table class="tcm-tb"><thead><tr><th>Factura</th><th>Vence</th><th class="r">Saldo</th><th>Antigüedad</th><th>Última nota</th><th></th></tr></thead><tbody>' + fs.map(function (f) {
           var d = antig(f), doc = pick(f, K.doc) || '';
-          return '<tr><td><a href="javascript:void 0" data-fexp="' + esc(doc) + '" title="Ver de qué se trata la factura, su pedido o servicio y las evidencias" style="color:#1D2E73"><b style="font-family:monospace">' + esc(doc || '—') + '</b></a><small>' + M.fecha(pick(f, K.fDoc)) + ' · ' + M.money(pick(f, K.fImporte)) + '</small></td><td>' + M.fecha(pick(f, K.fVenc)) + '</td><td class="r"><b>' + M.money(pick(f, K.fSaldo)) + '</b></td><td>' +
+          return '<tr><td><a href="javascript:void 0" data-fexp="' + esc(doc) + '" title="Ver de qué se trata la factura, su pedido o servicio y las evidencias" style="color:#1D2E73"><b style="font-family:monospace">' + esc(doc || '—') + '</b></a><small>' + M.fecha(pick(f, K.fDoc)) + ' · ' + M.money(pick(f, K.fImporte)) + '</small><div data-hcad="' + esc(doc) + '" style="margin-top:3px"></div></td><td>' + M.fecha(pick(f, K.fVenc)) + '</td><td class="r"><b>' + M.money(pick(f, K.fSaldo)) + '</b></td><td>' +
             (d == null ? '—' : d > 0 ? M.badge(d + ' días vencida', d > 60 ? 'bad' : 'warn') : M.badge('Vence en ' + (-d) + ' días', 'info')) + '</td>' +
             '<td data-nota="' + esc(doc) + '" style="max-width:220px;font-size:12px;color:#475569">—</td>' +
             '<td class="tcm-ac" style="white-space:nowrap"><button type="button" class="tcm-b pri" data-fan="' + esc(doc) + '" title="Anotar llamada o promesa de esta factura">' + svg(IC.mas, 13) + 'Anotar</button> <button type="button" class="tcm-b" data-fexp="' + esc(doc) + '" title="Ver de qué se trata, su pedido o servicio, evidencias y documentos para mandar">' + svg('M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', 13) + 'Expediente</button> ' +
@@ -304,6 +394,7 @@
         '<button type="button" class="tcm-b" data-x>Cerrar</button><button type="button" class="tcm-b" data-fcsv title="Descarga sus facturas en Excel">' + svg(IC.bajar) + 'Descargar lista</button><button type="button" class="tcm-b" data-fimp title="Abre el estado de cuenta listo para imprimir o guardar en PDF y mandárselo al cliente">' + svg(IC.bajar) + 'Estado de cuenta (PDF)</button><button type="button" class="tcm-b pri" data-fges>' + svg(IC.mas) + 'Anotar algo general</button>', 1000);
       var q = function (s) { return ov.querySelector(s); };
       function recargar() { ov.remove(); fichaCliente(o); }
+      llenarCadenas(ov);
       // Contacto de Aspel. El campo "correo" del sincronizador a veces trae solo "S"; solo se usa si parece correo.
       M.sb().then(function (c) { return c.from('aspel_clientes').select('telefono,correo,nombre_comercial').eq('empresa', C.emp).eq('clave', clave).limit(1); })
         .then(function (r) {
