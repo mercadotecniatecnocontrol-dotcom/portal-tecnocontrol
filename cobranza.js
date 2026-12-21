@@ -39,6 +39,7 @@
   var clientes = [];
   var tabActual = 'activas'; // 'activas' | 'pagadas' | 'incobrables'
   var vistaActual = 'cuentas'; // 'cuentas' | 'pedidos' — vista general del módulo
+  var embebido = false;        // 21-dic-2026: true cuando la vista se pinta como pestaña de la barra única de Cobranza (sin encabezado ni botones propios)
   var filtroTexto = '';
   var filtroAntiguedad = 'todas';
   var detalleId = null;
@@ -368,7 +369,7 @@
       return (c.clienteNombre||'').toLowerCase().indexOf(q)>=0 || (c.concepto||'').toLowerCase().indexOf(q)>=0;
     });
 
-    cont.innerHTML =
+    cont.innerHTML = (embebido ? '' : (
       '<div style="background:#fff;border-radius:14px;padding:20px 22px;margin-bottom:16px;box-shadow:0 1px 3px rgba(10,22,40,.08)">'+
         '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:10px">'+
           '<h2 style="font-size:19px;font-weight:700;margin:0;color:#0A1628">Cobranza</h2>'+
@@ -384,7 +385,7 @@
 
       '<div style="display:flex;gap:6px;margin-bottom:16px">'+
         vistaBtn('cuentas','Cuentas por cobrar')+ vistaBtn('pedidos','Pedidos de Almacén')+ vistaBtn('cierres','Cierres de servicio (Operaciones)')+ vistaBtn('encuestas','Encuesta postventa')+
-      '</div>'+
+      '</div>'))+
 
       (vistaActual==='cuentas' ? (
       '<div style="background:#fff;border-radius:14px;padding:18px 22px;box-shadow:0 1px 3px rgba(10,22,40,.08)">'+
@@ -410,7 +411,7 @@
         : vistaActual==='cierres' ? '<div id="cb-cie"><p style="text-align:center;color:#94A3B8;padding:30px">Cargando cierres de Operaciones…</p></div>'
         : renderVistaPedidos());
 
-    calcularCobradoMes(mesActual);
+    if(!embebido) calcularCobradoMes(mesActual);
     if(vistaActual==='cuentas' && detalleId) window.__cbCargarDetalleAsync(detalleId);
     if(vistaActual==='pedidos') cargarYRenderPedidosGlobal();
     if(vistaActual==='encuestas') encCargar();
@@ -1185,7 +1186,14 @@
   };
 
   // ══════════════════════════ BOOTSTRAP ══════════════════════════
+  // 21-dic-2026: pinta solo una vista (pedidos | cierres | encuestas) dentro de una pestaña de la
+  // barra única de Cobranza (cobranza-cartera.js), sin el encabezado viejo de cuentas manuales.
+  window.abrirCobranzaVista = function(idContenedor, vista){
+    contId = idContenedor; vistaActual = vista || 'pedidos'; embebido = true;
+    render();
+  };
   window.abrirCobranza = function(idContenedor){
+    embebido = false;
     contId = idContenedor || 'vista-cobranza-area';
     var cont = document.getElementById(contId);
     if(cont) cont.innerHTML = '<p style="padding:40px;text-align:center;color:#94A3B8">Cargando módulo de Cobranza…</p>';
