@@ -226,6 +226,8 @@
 
     window.tcRegistrarModulo({ id: 'caja', titulo: 'Caja chica', orden: 35, icono: 'M2 7h20v12H2zM2 11h20M6 15h4', ayuda: 'Fondo de caja chica por empresa: gastos por plaza, préstamos y cortes', areas: ['Administración', 'Pagos'],
       abrir: function (el, ctx) { el.innerHTML = M.skeleton(5); cargar().then(function () { pintar(el, ctx); }); } });
+    // 21-dic-2026: para abrir la caja desde Vales de caja chica (Ale no está en Administración ni Pagos)
+    window.tcCajaChicaAbrir = function (el, ctx) { el.innerHTML = M.skeleton(5); cargar().then(function () { pintar(el, ctx); }); };
   }
   iniciar();
 })();
