@@ -26042,13 +26042,24 @@
     }
     window.opsViaExtraDecidir = async function (id, ok) {
         const x = opsViaExtra.find(v => v.id === id); if (!x) return;
+        // Al autorizar se puede cambiar el monto (21-dic-2026): queda registrado lo solicitado y lo autorizado.
+        let montoAut = Number(x.monto) || 0;
+        if (ok) {
+            const m = prompt(`Monto a autorizar (pidieron ${opsViaDinero(x.monto)}). Cámbialo si se autoriza otra cantidad:`, String(montoAut));
+            if (m === null) return;
+            montoAut = Math.round((Number(String(m).replace(/[$,\s]/g, "")) || 0) * 100) / 100;
+            if (!(montoAut > 0)) { alert("Escribe un monto mayor a cero."); return; }
+        }
         const resp = ok ? (prompt("Nota para el técnico y Pagos (opcional):", "") ?? null) : prompt("¿Por qué se rechaza? (le llega al técnico)", "");
         if (resp === null) return;
         if (!ok && !resp.trim()) { alert("Escribe la razón."); return; }
         try {
             const sb = await opsSb();
-            const { error } = await sb.from("ops_viaticos_extra").update({ estatus: ok ? "Autorizada" : "Rechazada", autorizo: opsNombreActual(), autorizo_en: new Date().toISOString(), respuesta: resp.trim() || null }).eq("id", id);
+            const cambioMonto = ok && montoAut !== Number(x.monto);
+            const nota = [cambioMonto ? `Se pidieron ${opsViaDinero(x.monto)} y se autorizaron ${opsViaDinero(montoAut)}.` : "", resp.trim()].filter(Boolean).join(" ");
+            const { error } = await sb.from("ops_viaticos_extra").update({ estatus: ok ? "Autorizada" : "Rechazada", autorizo: opsNombreActual(), autorizo_en: new Date().toISOString(), respuesta: nota || null, ...(cambioMonto ? { monto: montoAut } : {}) }).eq("id", id);
             if (error) throw error;
+            if (cambioMonto) x.monto = montoAut;
             if (x.tecnico_correo) window.tcNotificar({ tipo: "viatico_extra_respuesta", para: x.tecnico_correo, modulo: "Viáticos", mensaje: ok ? `Se autorizaron ${opsViaDinero(x.monto)} más de viático (${x.concepto}). Pagos te los deposita.` : `No se autorizó el viático extra de ${opsViaDinero(x.monto)}: ${resp.trim()}` }).catch(() => {});
             if (ok && window.tcNotificarEvento) window.tcNotificarEvento("viatico_extra_autorizado", { modulo: "Pagos", mensaje: `Depositar ${opsViaDinero(x.monto)} de viático extra a ${x.tecnico_nombre} (${x.concepto}, ${x.viatico_folio || ""}). Autorizó ${opsNombreActual()}. Márcalo en Operaciones → Viáticos cuando quede depositado.`, voz: "Pagos: hay un viático extra autorizado para depositar." }).catch(() => {});
             await opsViaExtraCargar(); opsViaExtraInyectar();
@@ -26065,6 +26076,110 @@
             if (x.tecnico_correo) window.tcNotificar({ tipo: "viatico_extra_pagado", para: x.tecnico_correo, modulo: "Viáticos", mensaje: `Ya te depositaron ${opsViaDinero(x.monto)} de viático extra (${x.concepto}). Recuerda comprobarlo con su factura.` }).catch(() => {});
             await opsViaExtraCargar(); opsViaExtraInyectar();
         } catch (e) { alert("No se pudo guardar: " + (e.message || e)); }
+    };
+
+    // ═══ Viático extra ligado a un viático (21-dic-2026) ═══
+    // Dinero ADICIONAL por adelantado (ampliar estancia, más comidas u hospedaje, fondo para
+    // imprevistos…) que se pide desde Operaciones. Va en ops_viaticos_extra ligado al viático
+    // original, NO modifica la solicitud original, sale en su propio PDF «VIÁTICO EXTRA» y sigue el
+    // mismo camino: Operaciones autoriza (puede cambiar el monto) → Pagos deposita → se comprueba.
+    const OPS_VEX_CONCEPTOS = ["Alimentos", "Hospedaje", "Transporte", "Gasolina", "Casetas", "Fondo para imprevistos", "Otro"];
+    let opsVexPartidas = [];
+    function opsVexTotal() { return Math.round(opsVexPartidas.reduce((a, p) => a + (Number(p.monto) || 0), 0) * 100) / 100; }
+    function opsVexPintar() {
+        const inp = "border:1px solid #cbd5e1;border-radius:8px;padding:7px 8px;font-size:12.5px;box-sizing:border-box;width:100%;";
+        const box = document.getElementById("ops-vex-filas");
+        if (box) box.innerHTML = opsVexPartidas.map((p, i) => `<div style="display:grid;grid-template-columns:150px 1fr 110px 30px;gap:6px;align-items:center;margin-bottom:6px;">
+            <select onchange="opsVexSet(${i},'concepto',this.value)" style="${inp}">${OPS_VEX_CONCEPTOS.map(c => `<option ${c === p.concepto ? "selected" : ""}>${c}</option>`).join("")}</select>
+            <input value="${opsEsc(p.detalle || "")}" oninput="opsVexSet(${i},'detalle',this.value)" placeholder="Ej. 2 días más en San Luis Potosí" style="${inp}">
+            <input type="number" min="0" step="0.01" value="${p.monto || ""}" oninput="opsVexSet(${i},'monto',this.value)" placeholder="$" style="${inp}text-align:right;">
+            <button type="button" title="Quitar renglón" onclick="opsVexQuitar(${i})" style="background:#fee2e2;border:none;border-radius:7px;height:30px;cursor:pointer;display:flex;align-items:center;justify-content:center;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#b91c1c" stroke-width="2.5" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+        </div>`).join("");
+        const t = document.getElementById("ops-vex-total"); if (t) t.textContent = opsViaDinero(opsVexTotal());
+    }
+    window.opsVexSet = function (i, k, v) { if (!opsVexPartidas[i]) return; opsVexPartidas[i][k] = k === "monto" ? Number(v) || 0 : v; const t = document.getElementById("ops-vex-total"); if (t) t.textContent = opsViaDinero(opsVexTotal()); };
+    window.opsVexQuitar = function (i) { opsVexPartidas.splice(i, 1); if (!opsVexPartidas.length) opsVexPartidas.push({ concepto: "Fondo para imprevistos", detalle: "", monto: 0 }); opsVexPintar(); };
+    window.opsVexAgregar = function () { opsVexPartidas.push({ concepto: "Alimentos", detalle: "", monto: 0 }); opsVexPintar(); };
+    // Ampliar estancia: calcula comidas y hotel de los días extra con las tarifas del portal.
+    window.opsVexAmpliar = function () {
+        const dias = Math.max(0, Number((document.getElementById("ops-vex-dias") || {}).value) || 0);
+        const noches = Math.max(0, Number((document.getElementById("ops-vex-noches") || {}).value) || 0);
+        const tarifa = Math.max(0, Number((document.getElementById("ops-vex-tarifa") || {}).value) || 0);
+        const ciudad = String((document.getElementById("ops-vex-ciudad") || {}).value || "").trim();
+        if (!dias && !noches) { alert("Escribe cuántos días o noches más."); return; }
+        const t = opsViaCfg || {};
+        const porDia = (Number(t.desayuno) || 120) + (Number(t.comida) || 150) + (Number(t.cena) || 110);
+        opsVexPartidas = opsVexPartidas.filter(p => Number(p.monto) > 0 || String(p.detalle || "").trim());
+        if (dias) opsVexPartidas.push({ concepto: "Alimentos", detalle: `${dias} día(s) más${ciudad ? " en " + ciudad : ""} · desayuno, comida y cena (${opsViaDinero(porDia)} por día)`, monto: dias * porDia });
+        if (noches) opsVexPartidas.push({ concepto: "Hospedaje", detalle: `${noches} noche(s) más${ciudad ? " en " + ciudad : ""} · ${opsViaDinero(tarifa)} por noche`, monto: noches * tarifa });
+        opsVexPintar();
+    };
+    window.opsViaExtraNuevoAbrir = function (id) {
+        const s = opsViaLista.find(x => x.id === id); if (!s) return;
+        const persona = String(s.integrantes || "").split(/[,;\n]+/)[0].trim() || s.responsable_nombre || "";
+        opsVexPartidas = [{ concepto: "Fondo para imprevistos", detalle: "", monto: 0 }];
+        const autoriza = opsViaPuedeAutorizar();
+        const inp = "border:1px solid #cbd5e1;border-radius:8px;padding:7px 9px;font-size:12.5px;box-sizing:border-box;width:100%;margin-top:3px;";
+        document.getElementById("ops-modal-wrap").innerHTML = `<div style="position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;">
+            <div style="background:#fff;border-radius:14px;width:700px;max-width:96vw;max-height:92vh;overflow-y:auto;padding:22px;">
+                <div style="font-size:16px;font-weight:800;color:#1D2E73;">Viático extra</div>
+                <div style="font-size:12px;color:#475569;line-height:1.5;margin:4px 0 12px;">Dinero <b>adicional</b> para el mismo viaje (más días, comidas, hotel o un fondo para imprevistos). Queda ligado a <b>${opsEsc(s.folio || "")}</b> · ${opsEsc(s.destino || "")}, sale en su propio PDF y <b>no cambia</b> la solicitud original. Se comprueba con factura igual que el viático.</div>
+                <label style="font-size:12px;font-weight:700;color:#334155;display:block;margin-bottom:10px;">¿A quién se le deposita? *<input id="ops-vex-persona" value="${opsEsc(persona)}" style="${inp}"></label>
+                <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:10px;margin-bottom:12px;">
+                    <div style="font-size:12px;font-weight:700;color:#1D2E73;margin-bottom:6px;">¿Se queda más días? Calcúlalo solo (opcional)</div>
+                    <div style="display:grid;grid-template-columns:90px 90px 120px 1fr auto;gap:6px;align-items:end;">
+                        <label style="font-size:11px;font-weight:600;color:#475569;">Días más<input id="ops-vex-dias" type="number" min="0" value="0" style="${inp}"></label>
+                        <label style="font-size:11px;font-weight:600;color:#475569;">Noches más<input id="ops-vex-noches" type="number" min="0" value="0" style="${inp}"></label>
+                        <label style="font-size:11px;font-weight:600;color:#475569;">Hotel por noche<input id="ops-vex-tarifa" type="number" min="0" value="1500" style="${inp}"></label>
+                        <label style="font-size:11px;font-weight:600;color:#475569;">Ciudad<input id="ops-vex-ciudad" placeholder="Ej. San Luis Potosí" style="${inp}"></label>
+                        <button type="button" onclick="opsVexAmpliar()" style="background:#1D2E73;color:#fff;border:none;border-radius:8px;padding:8px 12px;font-size:12px;font-weight:700;cursor:pointer;">Agregar</button>
+                    </div>
+                    <div style="font-size:10.5px;color:#64748b;margin-top:5px;">Usa las tarifas autorizadas de alimentos. Si solo necesita comida u hotel, deja el otro en 0.</div>
+                </div>
+                <div style="display:grid;grid-template-columns:150px 1fr 110px 30px;gap:6px;font-size:10.5px;font-weight:800;color:#64748b;text-transform:uppercase;margin-bottom:4px;"><span>Concepto</span><span>Detalle</span><span style="text-align:right;">Monto</span><span></span></div>
+                <div id="ops-vex-filas"></div>
+                <button type="button" onclick="opsVexAgregar()" style="background:#E9ECF5;border:none;color:#1D2E73;padding:6px 12px;border-radius:8px;cursor:pointer;font-size:12px;font-weight:700;">+ Agregar concepto</button>
+                <div style="text-align:right;font-size:14px;font-weight:800;color:#c2410c;margin:8px 0 10px;">Total solicitado: <span id="ops-vex-total">$0.00</span></div>
+                <label style="font-size:12px;font-weight:700;color:#334155;display:block;">¿Para qué se necesita? *<textarea id="ops-vex-motivo" rows="2" placeholder="Ej. Se alarga el servicio un día; fondo para cualquier necesidad del viaje" style="${inp}"></textarea></label>
+                <label style="font-size:12px;font-weight:700;color:#334155;display:block;margin-top:8px;">¿Quién lo pidió o lo aprobó fuera del portal? (opcional)<input id="ops-vex-aprobo" placeholder="Ej. Martín de la O, por WhatsApp" style="${inp}"></label>
+                ${autoriza ? `<label style="display:flex;gap:8px;align-items:center;font-size:12px;color:#334155;margin-top:10px;"><input id="ops-vex-autorizar" type="checkbox" checked> Autorizarlo yo de una vez y mandarlo directo a Pagos</label>` : `<div style="font-size:11.5px;color:#64748b;margin-top:10px;">Lo autoriza la gerencia de Operaciones (puede cambiar el monto) y después Pagos lo deposita.</div>`}
+                <div id="ops-vex-msg" style="font-size:12px;color:#b91c1c;font-weight:700;min-height:16px;margin:8px 0 6px;"></div>
+                <div style="display:flex;gap:8px;justify-content:flex-end;"><button onclick="document.getElementById('ops-modal-wrap').innerHTML=''" style="background:#f1f5f9;border:none;color:#475569;padding:9px 14px;border-radius:8px;cursor:pointer;font-size:12.5px;font-weight:600;">Cancelar</button>
+                <button id="ops-vex-btn" onclick="opsViaExtraNuevoEnviar(${id})" style="background:#E7402B;border:none;color:#fff;padding:9px 14px;border-radius:8px;cursor:pointer;font-size:12.5px;font-weight:700;">Enviar viático extra</button></div>
+            </div></div>`;
+        opsVexPintar();
+    };
+    window.opsViaExtraNuevoEnviar = async function (id) {
+        const s = opsViaLista.find(x => x.id === id); if (!s) return;
+        const msg = document.getElementById("ops-vex-msg"), btn = document.getElementById("ops-vex-btn");
+        const persona = (document.getElementById("ops-vex-persona").value || "").trim();
+        const motivo = (document.getElementById("ops-vex-motivo").value || "").trim();
+        const aprobo = (document.getElementById("ops-vex-aprobo").value || "").trim();
+        const autorizarYa = !!(document.getElementById("ops-vex-autorizar") || {}).checked && opsViaPuedeAutorizar();
+        const partidas = opsVexPartidas.filter(p => Number(p.monto) > 0).map(p => ({ fecha: new Date().toISOString().slice(0, 10), concepto: p.concepto, detalle: String(p.detalle || "").trim() || p.concepto, monto: Number(p.monto) }));
+        const total = Math.round(partidas.reduce((a, p) => a + p.monto, 0) * 100) / 100;
+        if (!persona) { msg.textContent = "Escribe a quién se le deposita."; return; }
+        if (!partidas.length) { msg.textContent = "Captura al menos un concepto con monto."; return; }
+        if (motivo.length < 5) { msg.textContent = "Explica para qué se necesita."; return; }
+        btn.disabled = true; btn.textContent = "Enviando…"; msg.textContent = "";
+        try {
+            const sb = await opsSb();
+            const yo = opsNombreActual(), en = new Date().toISOString();
+            const desglose = partidas.map(p => `${p.fecha} · ${p.concepto} · ${p.detalle}: ${opsViaDinero(p.monto)}`).join("\n");
+            const base = { viatico_id: s.id, viatico_folio: s.folio || null, folio_servicio_id: s.folio_servicio || null, servicio_txt: s.destino || null,
+                tecnico_nombre: persona, tecnico_correo: s.responsable_correo || null, monto: total,
+                concepto: "Viático extra: " + Array.from(new Set(partidas.map(p => p.concepto))).join(", "),
+                motivo: motivo + (aprobo ? "\nLo pidió o aprobó: " + aprobo : "") + "\n\nDesglose:\n" + desglose + "\n\nCapturó: " + yo,
+                ...(autorizarYa ? { estatus: "Autorizada", autorizo: yo, autorizo_en: en, respuesta: aprobo ? "Aprobado por " + aprobo + "; autorizado en el portal." : "Autorizado al capturarlo en Operaciones → Viáticos." } : {}) };
+            let r = await sb.from("ops_viaticos_extra").insert({ ...base, tipo: "extra", evidencias: [], partidas }).select().single();
+            if (r.error && /column|schema cache/i.test(r.error.message || "")) r = await sb.from("ops_viaticos_extra").insert(base).select().single();
+            if (r.error) throw r.error;
+            const texto = `Viático extra de ${opsViaDinero(total)} para ${persona} (${base.concepto.replace("Viático extra: ", "")}) ligado a ${s.folio || ""} · ${s.destino || ""}. ${autorizarYa ? "Ya autorizado por " + yo + ". Deposítalo y márcalo en Operaciones → Viáticos." : "Autorízalo en Operaciones → Viáticos."}`;
+            try { if (window.tcNotificarEvento) await window.tcNotificarEvento(autorizarYa ? "viatico_extra_autorizado" : "viatico_extra_urgente", { modulo: autorizarYa ? "Pagos" : "Operaciones", mensaje: texto }); } catch (e) { console.warn("[viático extra] aviso", e); }
+            document.getElementById("ops-modal-wrap").innerHTML = "";
+            await opsViaExtraCargar(); opsViaExtraInyectar();
+            opsViaToast(`Viático extra enviado: ${opsViaDinero(total)} para ${persona}. ${autorizarYa ? "Ya está en Pagos para depositar." : "Falta que lo autorice la gerencia."} Su PDF está en «Ver» del viático y en «Más viático pedido».`, "#15803d");
+        } catch (e) { msg.textContent = "No se pudo enviar: " + (e.message || e); btn.disabled = false; btn.textContent = "Enviar viático extra"; }
     };
 
     // ═══ Reembolso de gastos no contemplados (1-dic-2026) ═══
@@ -26225,15 +26340,15 @@
             estacion: (foServ && foServ.estacion) || s.destino || x.servicio_txt || "",
             plaza: (foServ && foServ.plaza) || opsPlazaDeTexto(s.destino || x.servicio_txt || "", false) || "Chihuahua", aviso: "" });
         // Datos generales
-        titulo("Datos del reembolso");
+        titulo(esReem ? "Datos del reembolso" : "Datos del viático extra");
         const par = (k, v, xx, ww) => { doc.setFont("helvetica", "bold"); doc.setFontSize(8); doc.setTextColor(...GRIS); doc.text(k.toUpperCase(), xx, y);
             doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(...TINTA); const l = doc.splitTextToSize(T(v || "—"), ww); doc.text(l, xx, y + 12); return l.length; };
         const c2 = M + AN / 2;
-        let n = Math.max(par("Se reembolsa a", x.tecnico_nombre, M, AN / 2 - 10), par("Viaje", [s.destino, s.fecha_salida ? fecha(s.fecha_salida) + (s.fecha_regreso && s.fecha_regreso !== s.fecha_salida ? " al " + fecha(s.fecha_regreso) : "") : ""].filter(Boolean).join(" · "), c2, AN / 2)); y += 16 + n * 12;
+        let n = Math.max(par(esReem ? "Se reembolsa a" : "Se deposita a", x.tecnico_nombre, M, AN / 2 - 10), par("Viaje", [s.destino, s.fecha_salida ? fecha(s.fecha_salida) + (s.fecha_regreso && s.fecha_regreso !== s.fecha_salida ? " al " + fecha(s.fecha_regreso) : "") : ""].filter(Boolean).join(" · "), c2, AN / 2)); y += 16 + n * 12;
         n = Math.max(par("Autorizó", x.autorizo ? x.autorizo + (x.autorizo_en ? " · " + fecha(x.autorizo_en) : "") : "Pendiente", M, AN / 2 - 10), par("Pago", x.estatus === "Pagada" ? "Depositado por " + (x.pagado_por || "") + " · " + fecha(x.pagado_en) + (x.referencia_pago ? " · ref. " + x.referencia_pago : "") : estado, c2, AN / 2)); y += 16 + n * 12;
         // Desglose
         const partidas = opsReemPartidasDe(x);
-        titulo("Desglose de gastos");
+        titulo(esReem ? "Desglose de gastos" : "Desglose de lo solicitado");
         const cols = [[M, 70, "Fecha"], [M + 72, 90, "Concepto"], [M + 164, AN - 164 - 80, "Trayecto o detalle"], [W - M - 78, 78, "Monto"]];
         doc.setFillColor(...EMP.color); doc.rect(M, y - 10, AN, 16, "F"); doc.setFont("helvetica", "bold"); doc.setFontSize(8.5); doc.setTextColor(255, 255, 255);
         cols.forEach(([cx, cw, t], i) => doc.text(t, i === 3 ? cx + cw - 4 : cx + 4, y + 1, i === 3 ? { align: "right" } : undefined)); y += 14;
@@ -26246,7 +26361,14 @@
             y += alto;
         });
         doc.setDrawColor(...LINEA); doc.line(M, y, W - M, y); y += 18;
-        doc.setFont("helvetica", "bold"); doc.setFontSize(12); doc.setTextColor(21, 128, 61); doc.text("Total a reembolsar: " + din(x.monto), W - M, y, { align: "right" }); y += 10;
+        doc.setFont("helvetica", "bold"); doc.setFontSize(12); doc.setTextColor(21, 128, 61);
+        const sumaPart = Math.round(partidas.reduce((a, p) => a + (Number(p.monto) || 0), 0) * 100) / 100;
+        if (!esReem && partidas.length && Math.abs(sumaPart - Number(x.monto)) > 0.009) {
+            doc.setTextColor(...GRIS); doc.setFontSize(10); doc.text("Solicitado: " + din(sumaPart), W - M, y, { align: "right" }); y += 15;
+            doc.setTextColor(21, 128, 61); doc.setFontSize(12);
+        }
+        doc.text((esReem ? "Total a reembolsar: " : (x.estatus === "Pendiente" ? "Total solicitado: " : "Total autorizado a depositar: ")) + din(x.monto), W - M, y, { align: "right" }); y += 10;
+        if (!esReem) { y += 6; doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); doc.setTextColor(...GRIS); const lAd = doc.splitTextToSize("Es adicional a lo depositado en " + (x.viatico_folio || "el viático original") + " y se comprueba con factura igual que el viático; lo que no se compruebe se descuenta.", AN); doc.text(lAd, M, y); y += lAd.length * 10 + 2; }
         // Motivo
         const mot = T(opsReemMotivoLimpio(x));
         if (mot) { titulo("Motivo"); doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(...TINTA); const l = doc.splitTextToSize(mot, AN); salto(l.length * 12); doc.text(l, M, y); y += l.length * 12 + 6; }
@@ -26264,7 +26386,7 @@
             const maxW = AN, maxH = H - y - 40, k = Math.min(maxW / im.w, maxH / im.h), w = im.w * k, h = im.h * k;
             doc.addImage(im.dataUrl, "JPEG", M + (AN - w) / 2, y, w, h, undefined, "FAST");
         }
-        if (!evid.length || otros.length) { doc.addPage(); y = encabezado() + 14; titulo("Comprobantes"); doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(...TINTA);
+        if ((!evid.length && esReem) || otros.length) { doc.addPage(); y = encabezado() + 14; titulo("Comprobantes"); doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(...TINTA);
             doc.text(doc.splitTextToSize(!evid.length ? "Este reembolso no tiene comprobantes adjuntos." : "Comprobantes no incluidos como imagen: " + otros.join(", ") + ".", AN), M, y); }
         const pags = doc.getNumberOfPages();
         for (let p = 1; p <= pags; p++) { doc.setPage(p); doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(...GRIS); doc.text("Página " + p + " de " + pags + "  ·  Generado " + fecha(new Date().toISOString()), W - M, H - 20, { align: "right" }); }
@@ -26309,6 +26431,7 @@
                     <button onclick="opsViaVerDetalle(${s.id})" style="background:#E9ECF5;border:none;color:#1D2E73;padding:5px 9px;border-radius:7px;cursor:pointer;font-size:11.5px;font-weight:600;">Ver</button>
                     ${opsViaPuedeCorregir() && !s.cierre ? `<button onclick="opsViaCorregir(${s.id})" title="Corregir montos, fechas, depósito, cobro o empresas (queda en el historial)" style="background:#fff7ed;border:1px solid #fed7aa;color:#c2410c;padding:5px 9px;border-radius:7px;cursor:pointer;font-size:11.5px;font-weight:700;">Corregir</button>` : ""}
                     ${!canc && (opsPuedeCrear() || autoriza) ? `<button onclick="opsViaReembolsoAbrir(${s.id})" title="Reembolsar taxis, Uber u otros gastos que no venían en esta solicitud" style="background:#ecfdf5;border:1px solid #a7f3d0;color:#15803d;padding:5px 9px;border-radius:7px;cursor:pointer;font-size:11.5px;font-weight:700;">Reembolso</button>` : ""}
+                    ${!canc && (opsPuedeCrear() || autoriza) ? `<button onclick="opsViaExtraNuevoAbrir(${s.id})" title="Pedir dinero adicional para este viaje: más días, comidas, hotel o fondo para imprevistos" style="background:#fff7ed;border:1px solid #fdba74;color:#c2410c;padding:5px 9px;border-radius:7px;cursor:pointer;font-size:11.5px;font-weight:700;">Viático extra</button>` : ""}
                     <button onclick="opsViaVerDetalle(${s.id}); opsViaCompartirPDF('descargar')" style="background:#fff;border:1px solid #cbd5e1;color:#334155;padding:5px 9px;border-radius:7px;cursor:pointer;font-size:11.5px;font-weight:600;">PDF</button>
                 </td>
             </tr>`; }).join("");
@@ -28858,6 +28981,24 @@
             opsViaReqPDF(s, tipo).save(nombre);
         } catch (e) { alert(e.message || e); }
     };
+    // ── Viáticos extra y reembolsos ligados a esta solicitud (21-dic-2026) ──
+    function opsViaHTMLExtrasLigados(s) {
+        const lig = (opsViaExtra || []).filter(x => x.viatico_id === s.id && x.estatus !== "Cancelada");
+        const color = e => e === "Pendiente" ? "#c2410c" : e === "Autorizada" ? "#1D2E73" : e === "Pagada" ? "#15803d" : "#64748b";
+        const txt = e => e === "Pendiente" ? "Por autorizar" : e === "Autorizada" ? "Por depositar" : e === "Pagada" ? "Depositado" : e;
+        const puede = !["Cancelada", "Rechazada"].includes(s.estatus) && (opsPuedeCrear() || opsViaPuedeAutorizar());
+        return `<div style="background:#fff;border:1px solid #fed7aa;border-radius:8px;padding:9px 10px;margin-top:10px;">
+            <div style="display:flex;align-items:center;gap:8px;">
+                <div style="font-size:12px;font-weight:700;color:#9a3412;flex:1;">Viáticos extra y reembolsos de este viaje ${lig.length ? `<span style="background:#ea580c;color:#fff;border-radius:999px;padding:1px 8px;font-size:10.5px;">${lig.length}</span>` : ""}</div>
+                ${puede ? `<button onclick="opsViaExtraNuevoAbrir(${s.id})" style="background:#c2410c;color:#fff;border:none;border-radius:8px;padding:6px 11px;font-size:12px;font-weight:700;cursor:pointer;">+ Viático extra</button>` : ""}
+            </div>
+            ${lig.length ? `<div style="display:flex;flex-direction:column;gap:4px;margin-top:6px;">${lig.map(x => `<div style="display:flex;align-items:center;gap:8px;font-size:11.5px;color:#334155;background:#fffbf5;border:1px solid #fde7d0;border-radius:7px;padding:5px 8px;">
+                <span style="flex:1;"><b>${opsViaDinero(x.monto)}</b> · ${opsEsc(x.concepto || "")}</span>
+                <span style="font-size:10.5px;font-weight:800;color:${color(x.estatus)};">${opsEsc(txt(x.estatus))}</span>
+                <button type="button" onclick="opsViaReembolsoPDF(${x.id})" style="background:#fff;border:1px solid #cbd5e1;border-radius:6px;padding:3px 9px;color:#334155;font-weight:700;cursor:pointer;font-size:11px;">PDF</button></div>`).join("")}</div>`
+                : `<div style="font-size:11px;color:#94a3b8;margin-top:4px;">Sin extras. Si el técnico necesita más dinero para este viaje (más días, comidas, hotel o imprevistos), usa «+ Viático extra»: sale en su propio PDF ligado a este folio.</div>`}
+        </div>`;
+    }
     // ── Archivos adjuntos de la solicitud (21-dic-2026) ──
     // Cualquier archivo (INE, boletos, reservación del hotel, cotizaciones…) se adjunta desde la
     // ficha del viático y queda guardado en la solicitud para Compras, Pagos y Contabilidad.
@@ -29143,6 +29284,7 @@
                             ${conVuelo && ine ? `<button onclick="opsViaVerINE()" style="background:#fff;border:1px solid #cbd5e1;color:#334155;padding:7px 12px;border-radius:8px;cursor:pointer;font-size:12px;font-weight:600;">Ver INE (${ine})</button>` : ""}
                         </div></div>`; })()}
                 ${opsViaHTMLFirmas(s)}
+                ${opsViaHTMLExtrasLigados(s)}
                 ${opsViaHTMLAdjuntos(s)}
                 <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:12px;">
                     <button onclick="document.getElementById('ops-modal-wrap').innerHTML=''" style="background:#f1f5f9;border:none;color:#475569;padding:9px 14px;border-radius:8px;cursor:pointer;font-size:12.5px;font-weight:600;">Cerrar</button>
