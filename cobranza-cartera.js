@@ -303,6 +303,37 @@
           });
       }).catch(function () {});
     }
+    /* ── Factura ORIGINAL de Aspel por correo (21-dic-2026): el portal deja la solicitud en cob_envios y el
+          programa enviar-facturas-aspel.js de la PC de Aspel manda el PDF y XML timbrados desde el correo de Cobranza. ── */
+    function enviarOriginal(docs, para, cli, cuerpo) {
+      docs = (docs || []).map(lim).filter(Boolean);
+      if (!docs.length) { alert('No hay facturas para mandar.'); return Promise.resolve(); }
+      para = lim(para);
+      if (!/@/.test(para)) para = lim(prompt('Correo del cliente al que se le manda la factura original:', '') || '');
+      if (!/@/.test(para)) return Promise.resolve();
+      if (cli && cli.clave) guardarContacto(cli.clave, cli.nombre, cli.tel, para).catch(function () {});
+      var u = M.usuario() || {}, emp = EMP_ASPEL[C.emp];
+      var fila = { empresa: C.emp, cliente_clave: (cli && cli.clave) || null, cliente_nombre: (cli && cli.nombre) || null, documentos: docs.join(', '), para: para,
+        asunto: (docs.length === 1 ? 'Factura ' : 'Facturas ') + docs.join(', ') + ' · ' + emp,
+        cuerpo: cuerpo || ('Buen día' + (cli && cli.nombre ? ', ' + cli.nombre : '') + '.\n\nLe compartimos ' + (docs.length === 1 ? 'su factura ' : 'sus facturas ') + docs.join(', ') + ' (PDF y XML).\n\nSi ya realizó el pago, ¿nos puede compartir el comprobante para aplicarlo? Gracias.\n\nCobranza · ' + emp),
+        estado: 'pendiente', creado_por: u.correo || null };
+      return M.sb().then(function (c) { return c.from('cob_envios').insert(fila).select('id').single(); }).then(function (r) {
+        if (r.error) throw r.error;
+        if (window.mostrarPush) window.mostrarPush('Cobranza', 'Factura en cola: se manda en menos de 1 minuto desde el correo de Cobranza.');
+        var id = r.data.id, n = 0;
+        (function revisar() {
+          if (++n > 36) return;
+          setTimeout(function () {
+            M.sb().then(function (c) { return c.from('cob_envios').select('estado,error').eq('id', id).single(); }).then(function (q) {
+              var e = q && q.data; if (!e || e.estado === 'pendiente' || e.estado === 'enviando') return revisar();
+              if (e.estado === 'enviado') { if (window.mostrarPush) window.mostrarPush('Cobranza', 'Factura original enviada a ' + para + (e.error ? ' · ' + e.error : '')); }
+              else alert('No se pudo mandar la factura ' + docs.join(', ') + ':\n' + (e.error || 'error desconocido'));
+            }).catch(revisar);
+          }, 5000);
+        })();
+        if (cli && cli.clave) nuevaGestion({ empresa: emp, cliente_clave: cli.clave, cliente_nombre: cli.nombre, tipo: 'Correo', documentos: docs.join(', ') }, cli.alGuardar);
+      }).catch(function (e) { alert('No se pudo poner en cola: ' + ((e && e.message) || e) + (/cob_envios/.test(String(e && e.message)) ? '\nFalta crear la tabla cob_envios en Supabase.' : '')); });
+    }
     function lineaTiempo(ch, f, ent, oss) {
       var pasos = PASOS.map(function (p) { var d = ch[p[0]]; return { k: p[0], t: p[1], c: p[2], d: d }; });
       pasos.splice(2, 0, { k: 'O', t: 'Orden de servicio', c: '#6D28D9', os: oss || [] });
@@ -327,7 +358,7 @@
       doc = String(doc || '').trim(); if (!doc) return;
       var ICK = 'M20 6L9 17l-5-5';
       var cuerpo = '<p class="tcm-muted" style="margin:0 0 10px">Aquí ves de qué se trata la factura, de qué pedido o servicio salió y las pruebas de que se entregó. <b>Marca</b> lo que le quieras mandar al cliente y usa los botones de abajo.</p>' +
-        '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px"><button type="button" class="tcm-b pri" data-xpdf>' + svg(IC.bajar, 14) + 'Ver la factura y su historial (PDF)</button></div>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px"><button type="button" class="tcm-b pri" data-xpdf>' + svg(IC.bajar, 14) + 'Ver la factura y su historial (PDF)</button><button type="button" class="tcm-b" data-xorig title="Manda el PDF y XML timbrados que guarda Aspel, desde el correo de Cobranza">' + svg('M4 4h16v16H4zM4 6l8 7 8-7', 14) + 'Mandar factura original por correo</button></div>' +
         '<h4 style="margin:4px 0 6px">Historial de documentos</h4><div data-xcad class="tcm-muted" style="margin-bottom:12px">Armando el historial desde la cotización…</div>' +
         '<h4 style="margin:10px 0 6px">Pedido de Almacén</h4><div data-xped>' + M.skeleton(1) + '</div>' +
         '<h4 style="margin:14px 0 6px">Servicio de Operaciones</h4><div data-xos>' + M.skeleton(1) + '</div>';
@@ -349,6 +380,7 @@
       }
       function contar() { var n = ov.querySelectorAll('[data-sel]:checked').length; q('[data-xn]').textContent = n + ' seleccionado' + (n === 1 ? '' : 's'); }
       ov.addEventListener('change', function (e) { if (e.target && e.target.hasAttribute('data-sel')) contar(); });
+      q('[data-xorig]').onclick = function () { enviarOriginal([doc], cli && cli.mail, cli); };
       q('[data-xpdf]').onclick = function () { if (window.tcVerDocAspel) window.tcVerDocAspel(doc, 'F'); else alert('No cargó el visor de Aspel. Recarga con Cmd+Shift+R.'); };
       // 1) Cadena de Aspel: pedido → remisión → factura
       var cadena = Promise.all([cadenasLote([doc]), surtidos(), cierres()]).then(function (r) {
@@ -448,7 +480,7 @@
             '<td data-nota="' + esc(doc) + '" style="max-width:220px;font-size:12px;color:#475569">—</td>' +
             '<td class="tcm-ac" style="white-space:nowrap"><button type="button" class="tcm-b pri" data-fan="' + esc(doc) + '" title="Anotar llamada o promesa de esta factura">' + svg(IC.mas, 13) + 'Anotar</button> <button type="button" class="tcm-b" data-fexp="' + esc(doc) + '" title="Ver de qué se trata, su pedido o servicio, evidencias y documentos para mandar">' + svg('M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', 13) + 'Expediente</button> ' +
               '<button type="button" class="tcm-ib" data-fenv="whatsapp" data-doc="' + esc(doc) + '" title="Mandar recordatorio de esta factura por WhatsApp" style="color:#16A34A">' + svg(IWA, 15) + '</button>' +
-              '<button type="button" class="tcm-ib" data-fenv="correo" data-doc="' + esc(doc) + '" title="Mandar recordatorio de esta factura por correo">' + svg(IMAIL, 15) + '</button></td></tr>';
+              '<button type="button" class="tcm-ib" data-fenv="correo" data-doc="' + esc(doc) + '" title="Mandar la factura original de Aspel (PDF y XML) por correo">' + svg(IMAIL, 15) + '</button></td></tr>';
         }).join('') + '</tbody></table></div>' : M.vacio('Sin facturas en el detalle', 'El saldo viene del estado de cuenta de Aspel (saldos antiguos o notas de cargo).')) +
         '<h4 style="margin:14px 0 6px">Todo lo que se ha hablado con el cliente</h4><div data-hist>' + M.skeleton(2) + '</div>';
       var ov = M.modal('Ficha del cliente · ' + nombre, cuerpo,
@@ -486,7 +518,7 @@
         guardarAhora();
         if (medio === 'llamada') { var t = String(q('#fc-tel').value || '').replace(/\D/g, ''); if (!t) { alert('Escribe el teléfono del cliente.'); q('#fc-tel').focus(); return; } window.open('tel:' + t); }
         else if (medio === 'whatsapp') { var w = telWa(); if (!w) { alert('Escribe el teléfono (WhatsApp) del cliente.'); q('#fc-tel').focus(); return; } window.open('https://wa.me/' + w + '?text=' + encodeURIComponent(texto(docs)), '_blank'); }
-        else { var m = String(q('#fc-mail').value || '').trim(); if (!/@/.test(m)) { alert('Escribe el correo del cliente.'); q('#fc-mail').focus(); return; } window.location.href = 'mailto:' + m + '?subject=' + encodeURIComponent('Facturas pendientes · ' + nombre) + '&body=' + encodeURIComponent(texto(docs)); }
+        else { var m = String(q('#fc-mail').value || '').trim(); if (!/@/.test(m)) { alert('Escribe el correo del cliente.'); q('#fc-mail').focus(); return; } enviarOriginal(docs || fs.map(function (f) { return pick(f, K.doc); }), m, { clave: clave, nombre: nombre, tel: q('#fc-tel').value, alGuardar: recargar }, texto(docs)); return; }
         nuevaGestion({ empresa: emp, cliente_clave: clave, cliente_nombre: nombre, tipo: medio === 'llamada' ? 'Llamada' : medio === 'whatsapp' ? 'WhatsApp' : 'Correo', documentos: docs ? docs.join(', ') : '' }, recargar);
       }
       ov.querySelectorAll('[data-env]').forEach(function (b) { b.onclick = function () { contactar(b.getAttribute('data-env'), null); }; });
