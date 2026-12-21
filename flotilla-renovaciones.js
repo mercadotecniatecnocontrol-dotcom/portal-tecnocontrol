@@ -213,6 +213,7 @@
     ov.innerHTML='<div style="background:#fff;border-radius:14px;max-width:420px;width:100%;padding:18px 20px;font-family:inherit">'+
       '<div style="font-size:15px;font-weight:900;color:'+NAVY+'">'+esc(t.t)+'</div>'+
       '<div style="font-size:12px;color:#64748B;margin-top:2px">ECO '+esc(v.eco)+' · '+esc(v.unidad||'—')+' · '+esc(v.placas||'Sin placas')+'</div>'+
+      '<button type="button" class="frn-b" id="frn-leer" style="margin-top:12px;width:100%;justify-content:center" title="Lee la fecha y los datos directo del PDF, XML o foto del documento">Leer desde el documento (PDF, XML o foto)</button>'+
       '<label class="frn-lb">Fecha de vencimiento</label><input class="frn-fi" type="date" id="frn-f" value="'+(fecha(v[t.campo])||'')+'">'+
       (window.tcEmpresa?'<label class="frn-lb">Empresa a la que pertenece el vehículo</label><select class="frn-fi" id="frn-emp">'+EMP().opcionesHTML(EMP().nombre(v.empresa))+'</select>':'')+
       (t.k==='poliza'?'<label class="frn-lb">Número de póliza</label><input class="frn-fi" id="frn-pol" value="'+esc(v.pol||'')+'">':'')+
@@ -221,6 +222,7 @@
     document.body.appendChild(ov);
     ov.addEventListener('click',e=>{if(e.target===ov)ov.remove();});
     ov.querySelector('[data-c]').onclick=()=>ov.remove();
+    const bl=ov.querySelector('#frn-leer');if(bl)bl.onclick=()=>{if(!window.flLeerDocumento){alert('El lector de documentos no cargó. Recarga la página.');return;}ov.remove();window.flLeerDocumento({tipo:t.k,vehId:ref,alGuardar:p=>{Object.assign(v,p);pintar();}});};
     ov.querySelector('[data-ok]').onclick=async function(){
       const f=ov.querySelector('#frn-f').value||null, patch={};
       patch[t.campo]=f;

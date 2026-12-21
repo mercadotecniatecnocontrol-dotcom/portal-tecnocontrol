@@ -4768,6 +4768,8 @@ window.flDocLoad=async function(inp,tipo,vehId){
       </div>`;
       // Actualizar botón en panel derecho
       if(v) renderRP(vehId);
+      // 21-dic-2026: ofrece leer el documento para llenar los datos del vehículo (flotilla-docs-lector.js)
+      try{window.dispatchEvent(new CustomEvent('tc-fl-doc-subido',{detail:{tipo,vehId,file:f}}));}catch(e){}
     }catch(err){
       if(prev) prev.innerHTML=`<div style="color:#EF4444;font-size:11px;padding:8px">Error al guardar: ${err.message||'intenta de nuevo'}</div>`;
     }
