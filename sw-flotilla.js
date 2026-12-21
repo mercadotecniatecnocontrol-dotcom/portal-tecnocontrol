@@ -1,6 +1,8 @@
 // sw-flotilla.js — Service Worker Tecnocontrol PWA Móvil
-// v6 — Network-first (con fallback a cache) + notificaciones push nativas
-const CACHE = 'tcn-movil-v10'; // v10 (02-dic-2026): HTML/JS propios se piden con cache:'no-cache' para que iPhone no use una copia vieja // ⬅️ v7→v8: app shell más completa para arranque offline (+manifest); precache resiliente a 404 individuales
+// Red primero (con límite de espera y copia guardada) + notificaciones push nativas
+// 21-dic-2026: límite de espera con señal débil, una sola copia de la app y ahorro de datos.
+// El nombre del cache NO cambia a propósito: así no se obliga a los teléfonos a descargar todo otra vez.
+const CACHE = 'tcn-movil-v10';
 const PRECACHE = [
   './flotilla-app.html',
   './flotilla-movil.js',
@@ -8,12 +10,18 @@ const PRECACHE = [
   'https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap',
 ];
 
-//  Instalar — precachear archivos core 
+// Con señal débil la app se quedaba en blanco esperando la red sin límite. Ahora: si la red no entrega
+// el archivo COMPLETO en ESPERA_MS y ya hay copia en el teléfono, abre con la copia y la actualiza por detrás.
+const ESPERA_MS = 3500;
+const ES_BASE = /\/(flotilla-app\.html|flotilla-movil\.js)$/;
+const ES_APOYO = /\/(CSS\/flotilla-app\.css|(material-pdf|surtidos-supabase|operaciones-supabase|sesion-supabase|auth-supabase|flotilla-supabase|flotilla-supervision|flotilla-os|flotilla-ux|notificaciones|ops-alerta-solicitud)\.js)$/;
+
+// ── Instalar — guardar archivos core (solo los que falten, para no gastar datos) ──
 self.addEventListener('install', e => {
   e.waitUntil(
     caches.open(CACHE).then(c =>
       Promise.all(PRECACHE.map(url =>
-        c.add(url).catch(err => console.warn('[SW precache] no se pudo cachear', url, err.message))
+        c.match(url).then(ya => ya || c.add(url)).catch(err => console.warn('[SW precache] no se pudo cachear', url, err.message))
       ))
     ).then(() => self.skipWaiting())
   );
@@ -23,12 +31,51 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil(
     caches.keys().then(keys =>
-      Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))
-    ).then(() => self.clients.claim())
+      // Solo los de esta app; no tocar los de otras páginas (ej. obras-v1)
+      Promise.all(keys.filter(k => k.startsWith('tcn-movil-') && k !== CACHE).map(k => caches.delete(k)))
+    ).then(() => caches.open(CACHE)).then(c => c.keys().then(rs =>
+      // Borrar las copias repetidas flotilla-movil.js?v=<hora> que dejaba la versión anterior
+      Promise.all(rs.filter(q => { const u = new URL(q.url); return ES_BASE.test(u.pathname) && u.search; }).map(q => c.delete(q)))
+    )).catch(() => {}).then(() => self.clients.claim())
   );
 });
 
-//  Fetch — network-first para HTML/JS (siempre lo más nuevo), cache-first solo para fuentes/estáticos 
+// ── Red con límite de espera ──
+async function redConLimite(e, url) {
+  const base  = ES_BASE.test(url.pathname);
+  // Base: una sola copia, sin ?v. Apoyo: la copia debe ser exactamente de la misma versión ?v.
+  const llave = base ? url.origin + url.pathname : e.request.url;
+  const cache = await caches.open(CACHE);
+  const copia = await cache.match(llave);
+  // no-cache = pregunta al servidor; si el archivo no cambió, no lo vuelve a descargar
+  const red = base ? fetch(llave, { cache: 'no-cache' }) : fetch(e.request);
+
+  const guardar = async resp => {
+    await cache.put(llave, resp);
+    if (base) return;
+    const viejas = (await cache.keys()).filter(q => new URL(q.url).pathname === url.pathname && q.url !== llave);
+    await Promise.all(viejas.map(q => cache.delete(q)));
+  };
+
+  if (!copia) { // primera vez en este teléfono: no hay copia, se entrega la red tal cual
+    const resp = await red;
+    if (resp.ok) e.waitUntil(guardar(resp.clone()).catch(() => {}));
+    return resp;
+  }
+
+  const completa = red.then(async resp => {
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    const lista = resp.clone();
+    await resp.arrayBuffer(); // esperar a que llegue entero, no solo el inicio
+    await guardar(lista.clone()).catch(() => {});
+    return lista;
+  });
+  e.waitUntil(completa.catch(() => {}));
+  const limite = new Promise(ok => setTimeout(() => ok(copia), ESPERA_MS));
+  return Promise.race([completa, limite]).catch(() => copia);
+}
+
+// ── Fetch ──
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
 
@@ -54,23 +101,9 @@ self.addEventListener('fetch', e => {
   // Supabase / esm.sh: NUNCA interceptar ni cachear (un GET de folio en caché causó folios 9111… el 29-sep-2026)
   if (url.hostname.endsWith('supabase.co') || url.hostname === 'esm.sh') return;
 
-  // Solo interceptamos peticiones dentro del scope de flotilla (HTML/JS propios).
-  // Si este SW se registró con scope raíz, esto evita que "secuestre" al Portal.
-  const esArchivoPropio = /flotilla-app\.html$|flotilla-movil\.js$/.test(url.pathname);
-
-  if (esArchivoPropio) {
-    // NETWORK-FIRST: intenta red primero, si falla usa cache. Así siempre tienes lo último.
-    e.respondWith(
-      fetch(e.request.url, { cache: 'no-cache' }) // por URL: una petición 'navigate' no acepta opciones extra
-        .then(resp => {
-          if (resp.ok) {
-            const clone = resp.clone();
-            caches.open(CACHE).then(c => c.put(e.request, clone)).catch(()=>{});
-          }
-          return resp;
-        })
-        .catch(() => caches.match(e.request).then(cached => cached || caches.match('./flotilla-app.html')))
-    );
+  // Solo archivos propios de la app de Flotilla: así este SW no "secuestra" al Portal.
+  if (url.origin === self.location.origin && (ES_BASE.test(url.pathname) || ES_APOYO.test(url.pathname))) {
+    e.respondWith(redConLimite(e, url));
     return;
   }
 
@@ -85,7 +118,7 @@ self.addEventListener('fetch', e => {
           caches.open(CACHE).then(c => c.put(e.request, clone)).catch(()=>{});
         }
         return resp;
-      }).catch(() => caches.match('./flotilla-app.html'));
+      }).catch(() => Response.error());
     })
   );
 });
