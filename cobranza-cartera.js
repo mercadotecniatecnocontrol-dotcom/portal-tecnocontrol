@@ -152,7 +152,7 @@
           '<div class="tcm-bar"><input class="tcm-in" style="min-width:260px" placeholder="Buscar cliente o factura…" value="' + esc(C.q) + '" data-q></div>' +
           (C.vista === 'clientes'
             ? '<div class="tcm-tw"><table class="tcm-tb"><thead><tr><th>Cliente</th><th class="r">Saldo</th><th class="r">Vencido</th><th class="r">Días máx.</th><th class="r">Facturas</th><th></th></tr></thead><tbody>' + clientes.map(function (o) {
-              return '<tr><td><b>' + esc(o.nombre || o.clave) + '</b><small>Clave ' + esc(o.clave) + '</small></td><td class="r">' + M.money(o.saldo) + '</td><td class="r" style="color:' + (o.vencido ? '#DC2626' : '#94A3B8') + ';font-weight:700">' + M.money(o.vencido) + '</td><td class="r">' + (o.dias > 0 ? o.dias : '—') + '</td><td class="r">' + (o.n || '—') + '</td>' +
+              return '<tr><td><a href="javascript:void 0" data-fic="' + esc(o.clave) + '" title="Ver todo lo que debe este cliente" style="color:#1D2E73;text-decoration:none"><b>' + esc(o.nombre || o.clave) + '</b></a><small>Clave ' + esc(o.clave) + ' · clic en el nombre para ver su ficha</small></td><td class="r">' + M.money(o.saldo) + '</td><td class="r" style="color:' + (o.vencido ? '#DC2626' : '#94A3B8') + ';font-weight:700">' + M.money(o.vencido) + '</td><td class="r">' + (o.dias > 0 ? o.dias : '—') + '</td><td class="r">' + (o.n || '—') + '</td>' +
                 '<td class="tcm-ac"><button type="button" class="tcm-ib" title="Registrar llamada o promesa de este cliente" data-gest="' + esc(o.clave) + '" data-nom="' + esc(o.nombre) + '">' + svg('M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z', 15) + '</button></td></tr>';
             }).join('') + '</tbody></table></div>'
             : '<div class="tcm-tw"><table class="tcm-tb"><thead><tr><th>Factura</th><th>Cliente</th><th>Fecha</th><th>Vence</th><th class="r">Importe</th><th class="r">Saldo</th><th>Antigüedad</th></tr></thead><tbody>' + facts.map(function (f) {
@@ -164,8 +164,68 @@
       el.querySelectorAll('[data-v]').forEach(function (b) { b.onclick = function () { C.vista = b.getAttribute('data-v'); pintarCartera(el, ctx); }; });
       var qi = el.querySelector('[data-q]'); if (qi) qi.oninput = function () { C.q = qi.value; clearTimeout(qi._t); qi._t = setTimeout(function () { pintarCartera(el, ctx); var n = el.querySelector('[data-q]'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 250); };
       el.querySelectorAll('[data-gest]').forEach(function (b) { b.onclick = function () { nuevaGestion({ empresa: EMP_ASPEL[C.emp], cliente_clave: b.getAttribute('data-gest'), cliente_nombre: b.getAttribute('data-nom') }, null); }; });
+      el.querySelectorAll('[data-fic]').forEach(function (a) { a.onclick = function () { var k = a.getAttribute('data-fic'); fichaCliente(porCli[k] || { clave: k, nombre: k }); }; });
       el.querySelector('[data-csv]').onclick = function () {
         M.csv('cartera_aspel_' + C.emp, [['Factura', 'Clave cliente', 'Cliente', 'Plaza', 'Fecha', 'Vence', 'Importe', 'Saldo', 'Días vencida']].concat(facts.map(function (f) { return [pick(f, K.doc), pick(f, K.clave), pick(f, K.nombre), pick(f, K.plaza), pick(f, K.fDoc), pick(f, K.fVenc), pick(f, K.fImporte), pick(f, K.fSaldo), antig(f)]; })));
+      };
+    }
+
+    /* ── Ficha del cliente (21-dic-2026, junta de cobranza): todo lo que debe un cliente en una sola
+          ventana — facturas pendientes con antigüedad, datos de contacto, problemas de captura en Aspel
+          e historial de llamadas/promesas — para no brincar entre pantallas. ── */
+    var KC = { correo: ['correo', 'email', 'mail', 'emailpred', 'correo_cliente'], tel: ['telefono', 'tel', 'telefono_cliente'], vend: ['vendedor', 'nombre_vendedor', 'cve_vend'], est: ['estatus_cobro', 'estatus'] };
+    function fichaCliente(o) {
+      var clave = String(o.clave || '').trim(), emp = EMP_ASPEL[C.emp];
+      var fs = (C.facts || []).filter(function (f) { return String(pick(f, K.clave) || '').trim() === clave && Number(pick(f, K.fSaldo) || 0) > 0.5; })
+        .sort(function (a, b) { return (antig(b) || -999) - (antig(a) || -999); });
+      var nombre = o.nombre || (fs[0] && pick(fs[0], K.nombre)) || clave;
+      var dato = function (ks) { for (var i = 0; i < fs.length; i++) { var v = pick(fs[i], ks); if (v) return v; } return null; };
+      var correo = dato(KC.correo), tel = dato(KC.tel), vend = dato(KC.vend);
+      var saldo = fs.reduce(function (t, f) { return t + Number(pick(f, K.fSaldo) || 0); }, 0) || Number(o.saldo || 0);
+      var venc = fs.filter(function (f) { return (antig(f) || 0) > 0; }).reduce(function (t, f) { return t + Number(pick(f, K.fSaldo) || 0); }, 0);
+      var mas90 = fs.filter(function (f) { return (antig(f) || 0) > 90; }).reduce(function (t, f) { return t + Number(pick(f, K.fSaldo) || 0); }, 0);
+      var cuerpo = '<div class="tcm-kpis"><div class="tcm-kpi"><small>Debe en total</small><b>' + M.money(saldo) + '</b><span>' + fs.length + ' facturas con saldo</span></div>' +
+        '<div class="tcm-kpi"><small>Vencido</small><b style="color:#DC2626">' + M.money(venc) + '</b><span>' + (saldo ? Math.round(venc / saldo * 100) : 0) + '% de lo que debe</span></div>' +
+        '<div class="tcm-kpi"><small>Más de 90 días</small><b style="color:#7F1D1D">' + M.money(mas90) + '</b><span>Revisar si se puede cobrar</span></div></div>' +
+        '<p class="tcm-muted" style="margin:0 0 10px">Clave Aspel <b>' + esc(clave) + '</b> · ' + esc(emp) +
+          ' · Correo: ' + (correo ? '<b>' + esc(correo) + '</b>' : '<b style="color:#DC2626">sin correo en Aspel</b>') +
+          (tel ? ' · Tel. ' + esc(tel) : '') + (vend ? ' · Vendedor: <b>' + esc(vend) + '</b>' : '') + '</p>' +
+        '<div data-cal></div>' +
+        '<h4 style="margin:12px 0 6px">Facturas pendientes</h4>' +
+        (fs.length ? '<div class="tcm-tw" style="max-height:300px;overflow:auto"><table class="tcm-tb"><thead><tr><th>Factura</th><th>Fecha</th><th>Vence</th><th class="r">Importe</th><th class="r">Saldo</th><th>Antigüedad</th></tr></thead><tbody>' + fs.map(function (f) {
+          var d = antig(f), est = pick(f, KC.est);
+          return '<tr><td><b style="font-family:monospace">' + esc(pick(f, K.doc) || '—') + '</b>' + (est ? '<small>' + esc(est) + '</small>' : '') + '</td><td>' + M.fecha(pick(f, K.fDoc)) + '</td><td>' + M.fecha(pick(f, K.fVenc)) + '</td><td class="r">' + M.money(pick(f, K.fImporte)) + '</td><td class="r"><b>' + M.money(pick(f, K.fSaldo)) + '</b></td><td>' +
+            (d == null ? '—' : d > 0 ? M.badge(d + ' días vencida', d > 60 ? 'bad' : 'warn') : M.badge('Vence en ' + (-d) + ' días', 'info')) + '</td></tr>';
+        }).join('') + '</tbody></table></div>' : M.vacio('Sin facturas en el detalle', 'El saldo viene del estado de cuenta de Aspel (saldos antiguos o notas de cargo).')) +
+        '<h4 style="margin:14px 0 6px">Llamadas y promesas de pago</h4><div data-hist>' + M.skeleton(2) + '</div>';
+      var ov = M.modal('Ficha del cliente · ' + nombre, cuerpo,
+        '<button type="button" class="tcm-b" data-x>Cerrar</button><button type="button" class="tcm-b" data-fcsv>' + svg(IC.bajar) + 'Exportar</button><button type="button" class="tcm-b" data-fimp title="Abre el estado de cuenta listo para imprimir o guardar en PDF">' + svg(IC.bajar) + 'Estado de cuenta (PDF)</button><button type="button" class="tcm-b pri" data-fges>' + svg(IC.mas) + 'Registrar llamada o promesa</button>', 900);
+      // Historial de gestiones de este cliente (por clave, o por nombre si se capturó sin clave)
+      (G.lista ? Promise.resolve() : cargarGest()).then(function () {
+        var n = M.norm(nombre), h = (G.lista || []).filter(function (x) { return (x.cliente_clave && String(x.cliente_clave).trim() === clave) || (!x.cliente_clave && M.norm(x.cliente_nombre) === n); });
+        var box = ov.querySelector('[data-hist]'); if (!box) return;
+        box.innerHTML = h.length ? '<div class="tcm-tw" style="max-height:220px;overflow:auto"><table class="tcm-tb"><thead><tr><th>Fecha</th><th>Qué se hizo</th><th>Resultado</th><th>Promesa</th><th>Notas</th><th>Quién</th></tr></thead><tbody>' + h.map(function (x) {
+          return '<tr><td>' + M.fecha(x.creado_en) + '</td><td>' + esc(x.tipo || '') + '</td><td>' + esc(x.resultado || '') + '</td><td>' + (x.monto_prometido ? M.money(x.monto_prometido) + '<small>' + M.fecha(x.fecha_promesa) + ' · ' + esc(x.estado_promesa || '') + '</small>' : '—') + '</td><td>' + esc(x.nota || '') + '</td><td>' + esc(x.usuario_nombre || x.usuario_email || '') + '</td></tr>';
+        }).join('') + '</tbody></table></div>' : M.vacio('Todavía no hay llamadas registradas', 'Usa "Registrar llamada o promesa" para dejar constancia.');
+      });
+      // Problemas de captura del cliente en Aspel (correo, RFC, etc.), si la vista existe
+      if (window.tcAspel && window.tcAspel.calidadClientes) window.tcAspel.calidadClientes(C.emp).then(function (l) {
+        var x = (l || []).filter(function (c) { return String(pick(c, K.clave) || '').trim() === clave; })[0], box = ov.querySelector('[data-cal]');
+        if (x && box) box.innerHTML = '<div class="tcm-err" style="margin-bottom:8px"><b>Datos por corregir en Aspel</b>' + (x.problemas || []).map(function (p) { return esc(p); }).join(' · ') + ' — avisa a Ale para que lo cambie.</div>';
+      }).catch(function () {});
+      ov.querySelector('[data-fges]').onclick = function () { nuevaGestion({ empresa: emp, cliente_clave: clave, cliente_nombre: nombre }, function () { ov.remove(); fichaCliente(o); }); };
+      ov.querySelector('[data-fcsv]').onclick = function () {
+        M.csv('estado_cuenta_' + clave, [['Factura', 'Fecha', 'Vence', 'Importe', 'Saldo', 'Días vencida']].concat(fs.map(function (f) { return [pick(f, K.doc), pick(f, K.fDoc), pick(f, K.fVenc), pick(f, K.fImporte), pick(f, K.fSaldo), antig(f)]; })));
+      };
+      ov.querySelector('[data-fimp]').onclick = function () {
+        var w = window.open('', '_blank'); if (!w) { alert('Permite las ventanas emergentes para generar el estado de cuenta.'); return; }
+        w.document.write('<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Estado de cuenta ' + esc(nombre) + '</title><style>body{font-family:Arial,sans-serif;color:#0A1628;margin:32px}h1{color:#1D2E73;font-size:22px;margin:0}h2{font-size:15px;margin:4px 0 18px;color:#475569}table{width:100%;border-collapse:collapse;font-size:12px}th{background:#1D2E73;color:#fff;text-align:left;padding:7px}td{border-bottom:1px solid #E2E8F0;padding:6px 7px}.r{text-align:right}.tot td{font-weight:bold;border-top:2px solid #1D2E73}.venc{color:#DC2626}footer{margin-top:26px;font-size:11px;color:#64748B}</style></head><body>' +
+          '<h1>Estado de cuenta</h1><h2>' + esc(emp) + ' · al ' + M.fecha(M.hoy()) + '</h2>' +
+          '<p><b>Cliente:</b> ' + esc(nombre) + ' &nbsp; <b>Clave:</b> ' + esc(clave) + '</p>' +
+          '<table><thead><tr><th>Factura</th><th>Fecha</th><th>Vence</th><th class="r">Importe</th><th class="r">Saldo</th><th class="r">Días vencida</th></tr></thead><tbody>' + fs.map(function (f) { var d = antig(f); return '<tr><td>' + esc(pick(f, K.doc) || '') + '</td><td>' + M.fecha(pick(f, K.fDoc)) + '</td><td>' + M.fecha(pick(f, K.fVenc)) + '</td><td class="r">' + M.money(pick(f, K.fImporte)) + '</td><td class="r">' + M.money(pick(f, K.fSaldo)) + '</td><td class="r' + (d > 0 ? ' venc' : '') + '">' + (d > 0 ? d : '—') + '</td></tr>'; }).join('') +
+          '<tr class="tot"><td colspan="4">Total pendiente</td><td class="r">' + M.money(saldo) + '</td><td></td></tr><tr class="tot venc"><td colspan="4">De eso, vencido</td><td class="r">' + M.money(venc) + '</td><td></td></tr></tbody></table>' +
+          '<footer>Si ya realizó alguno de estos pagos, por favor envíenos el comprobante para aplicarlo. Gracias.</footer><script>setTimeout(function(){window.print()},300)<\/script></body></html>');
+        w.document.close();
       };
     }
 
