@@ -28845,6 +28845,58 @@
             opsViaReqPDF(s, tipo).save(nombre);
         } catch (e) { alert(e.message || e); }
     };
+    // ── Archivos adjuntos de la solicitud (21-dic-2026) ──
+    // Cualquier archivo (INE, boletos, reservación del hotel, cotizaciones…) se adjunta desde la
+    // ficha del viático y queda guardado en la solicitud para Compras, Pagos y Contabilidad.
+    function opsViaHTMLAdjuntos(s) {
+        const adj = ((s.tarifas || {}).adjuntos) || [];
+        return `<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:9px 10px;margin-top:10px;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <div style="font-size:12px;font-weight:700;color:#1D2E73;flex:1;">Archivos adjuntos ${adj.length ? `<span style="background:#1D2E73;color:#fff;border-radius:999px;padding:1px 8px;font-size:10.5px;">${adj.length}</span>` : ""}</div>
+                <label title="Adjuntar INE, boletos, reservación del hotel o cualquier otro archivo" style="background:#1D2E73;color:#fff;border-radius:8px;padding:6px 12px;font-size:12px;font-weight:700;cursor:pointer;">
+                    Adjuntar archivo<input type="file" multiple style="display:none;" onchange="opsViaAdjuntar(this)"></label>
+            </div>
+            <div id="ops-via-adj-msg" style="font-size:11px;color:#64748b;margin-top:4px;"></div>
+            ${adj.length ? `<div style="display:flex;flex-direction:column;gap:4px;margin-top:6px;">${adj.map((a, i) => `<div style="display:flex;align-items:center;gap:8px;font-size:11.5px;color:#334155;background:#fff;border:1px solid #e2e8f0;border-radius:7px;padding:5px 8px;">
+                <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${opsEsc(a.nombre || "")}">${opsEsc(a.nombre || "archivo")}</span>
+                <span style="color:#94a3b8;font-size:10.5px;">${opsEsc(a.por || "")}${a.en ? " · " + opsEsc(new Date(a.en).toLocaleDateString("es-MX")) : ""}</span>
+                <button type="button" onclick="opsViaAbrirAdjunto(${i})" style="background:none;border:1px solid #cbd5e1;border-radius:6px;padding:3px 9px;color:#1D2E73;font-weight:700;cursor:pointer;font-size:11px;">Abrir</button></div>`).join("")}</div>`
+                : `<div style="font-size:11px;color:#94a3b8;margin-top:4px;">Todavía no hay archivos. Aquí se pueden subir la INE, los boletos, la reservación del hotel o lo que haga falta.</div>`}
+        </div>`;
+    }
+    window.opsViaAdjuntar = async function (input) {
+        const s = opsViaUltima; if (!s || !input || !input.files || !input.files.length) return;
+        const msg = document.getElementById("ops-via-adj-msg"); if (msg) msg.textContent = "Subiendo…";
+        try {
+            const sb = await opsSb();
+            const nuevos = [];
+            for (const a of Array.from(input.files)) {
+                if (a.size > 25 * 1024 * 1024) { alert(`"${a.name}" pesa más de 25 MB y no se subió.`); continue; }
+                const ext = (String(a.name).split(".").pop() || "bin").toLowerCase().replace(/[^a-z0-9]/g, "") || "bin";
+                const ruta = "adjuntos-viaticos/" + s.id + "/" + Date.now() + "_" + Math.random().toString(36).slice(2, 7) + "." + ext;
+                const up = await sb.storage.from("viaticos-comprobantes").upload(ruta, a, { contentType: a.type || "application/octet-stream", upsert: false });
+                if (up.error) throw up.error;
+                nuevos.push({ nombre: a.name, ruta, tipo: a.type || "", por: opsNombreActual(), correo: opsUsuarioActual(), en: new Date().toISOString() });
+            }
+            if (!nuevos.length) { if (msg) msg.textContent = ""; return; }
+            // Se vuelve a leer la solicitud para no perder adjuntos que otra persona haya subido.
+            const { data: act } = await sb.from("ops_solicitudes_viaticos").select("tarifas").eq("id", s.id).single();
+            const tar = { ...((act && act.tarifas) || s.tarifas || {}) };
+            tar.adjuntos = (tar.adjuntos || []).concat(nuevos);
+            const { error } = await sb.from("ops_solicitudes_viaticos").update({ tarifas: tar, actualizado_en: new Date().toISOString(), actualizado_por: opsUsuarioActual() }).eq("id", s.id);
+            if (error) throw error;
+            s.tarifas = tar;
+            const enLista = (opsViaLista || []).find(x => x.id === s.id); if (enLista && enLista !== s) enLista.tarifas = tar;
+            opsViaMostrarEnviada(s, opsViaResumenTexto(s));
+            opsViaToast(nuevos.length === 1 ? "Se adjuntó " + nuevos[0].nombre + "." : "Se adjuntaron " + nuevos.length + " archivos.", "#15803d");
+        } catch (e) { if (msg) msg.textContent = ""; alert("No se pudo adjuntar: " + (e.message || e)); }
+    };
+    window.opsViaAbrirAdjunto = async function (i) {
+        const a = ((((opsViaUltima || {}).tarifas) || {}).adjuntos || [])[i]; if (!a) return;
+        const w = window.open("", "_blank");
+        try { const sb = await opsSb(); const r = await sb.storage.from("viaticos-comprobantes").createSignedUrl(a.ruta, 900); if (r.error) throw r.error; if (w) w.location.href = r.data.signedUrl; else window.open(r.data.signedUrl, "_blank"); }
+        catch (e) { if (w) w.close(); alert("No se pudo abrir: " + (e.message || e)); }
+    };
     // Abre las INE adjuntas (enlace temporal, el bucket es privado).
     window.opsViaVerINE = async function () {
         const s = opsViaUltima; const ine = (((s || {}).tarifas || {}).vuelo || {}).ine || [];
@@ -28889,6 +28941,7 @@
                             ${rq.map(r => `<button onclick="opsViaDescargarReq('${r.tipo}')" style="background:#fff;border:1px solid #c2410c;color:#c2410c;padding:7px 12px;border-radius:8px;cursor:pointer;font-size:12px;font-weight:700;">Requisición de ${r.tipo === "hotel" ? "hospedaje" : (((s.tarifas || {}).vuelo || {}).medio === "autobus" ? "autobús" : "vuelo")} (PDF)</button>`).join("")}
                             ${conVuelo && ine ? `<button onclick="opsViaVerINE()" style="background:#fff;border:1px solid #cbd5e1;color:#334155;padding:7px 12px;border-radius:8px;cursor:pointer;font-size:12px;font-weight:600;">Ver INE (${ine})</button>` : ""}
                         </div></div>`; })()}
+                ${opsViaHTMLAdjuntos(s)}
                 <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:12px;">
                     <button onclick="document.getElementById('ops-modal-wrap').innerHTML=''" style="background:#f1f5f9;border:none;color:#475569;padding:9px 14px;border-radius:8px;cursor:pointer;font-size:12.5px;font-weight:600;">Cerrar</button>
                     <button onclick="opsViaCompartirPDF('descargar')" style="background:#fff;border:1px solid #cbd5e1;color:#334155;padding:9px 14px;border-radius:8px;cursor:pointer;font-size:12.5px;font-weight:600;">Descargar PDF</button>
