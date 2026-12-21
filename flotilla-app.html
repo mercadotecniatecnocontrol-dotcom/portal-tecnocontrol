@@ -13,6 +13,7 @@
   <!-- Ícono para pantalla de inicio (iOS y Android) -->
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
   <link rel="manifest" href="./manifest-flotilla.json">
+  <style>html,body{background:#0A1628}</style>
   <link rel="stylesheet" href="CSS/flotilla-app.css">
 
 </head>
@@ -176,11 +177,23 @@ function cargarAppMovil(){
   return new Promise((resolve)=>{
     if(typeof initFlotillaMovil === 'function'){resolve();return;}
     const script=document.createElement('script');
-    script.src='./flotilla-movil.js?v='+Date.now();
+    // 21-dic-2026: sin ?v=hora, que obligaba a bajar la app completa en cada apertura.
+    // El service worker pregunta si cambió y solo entonces la descarga.
+    script.src='./flotilla-movil.js';
     script.onload=()=>resolve();
-    script.onerror=()=>{console.error('Error cargando flotilla-movil.js');resolve();};
+    script.onerror=()=>{console.error('Error cargando flotilla-movil.js');script.remove();resolve();};
     document.head.appendChild(script);
   });
+}
+
+// Si la app no pudo cargar, avisar con botón en vez de dejar la pantalla vacía
+function mostrarSinConexion(){
+  document.getElementById('fl-movil-root').innerHTML=
+    '<div style="height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:32px;text-align:center;background:#0A1628;color:#fff;font-family:-apple-system,sans-serif">'+
+      '<div style="font-size:18px;font-weight:800">No se pudo cargar la app</div>'+
+      '<div style="font-size:14px;color:rgba(255,255,255,.7);margin:8px 0 20px;line-height:1.5">La señal está débil. Busca un lugar con mejor señal y vuelve a intentar.</div>'+
+      '<button onclick="location.reload()" style="padding:14px 28px;border:none;border-radius:12px;background:#2563EB;color:#fff;font-size:15px;font-weight:800">Reintentar</button>'+
+    '</div>';
 }
 
 auth.onAuthStateChanged(async (user) => {
@@ -188,7 +201,7 @@ auth.onAuthStateChanged(async (user) => {
   bar.style.width = '100%';
 
   await new Promise(r => setTimeout(r, 300));
-  document.getElementById('splash').classList.add('hide');
+  const quitarSplash = () => document.getElementById('splash').classList.add('hide');
 
   if (user) {
     // Hay sesión → cargar y mostrar app
@@ -198,8 +211,12 @@ auth.onAuthStateChanged(async (user) => {
     window.auth = auth;
     window.db   = db;
     await cargarAppMovil();
+    // El logo de carga se quita hasta que la app ya está lista (antes quedaba una pantalla vacía)
+    quitarSplash();
     if (typeof initFlotillaMovil === 'function') initFlotillaMovil();
+    else mostrarSinConexion();
   } else {
+    quitarSplash();
     // Sin sesión → mostrar login
     document.getElementById('fl-login').style.display  = 'flex';
     document.getElementById('fl-movil-root').style.display = 'none';
