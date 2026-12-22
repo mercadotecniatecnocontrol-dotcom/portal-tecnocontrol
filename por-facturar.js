@@ -58,11 +58,18 @@
           z[1].forEach(function (q) { (q.data || []).forEach(function (x) { (inf[x.documento] = inf[x.documento] || []).push(x); }); });
           (z[2] || []).forEach(function (p) { if (p.remisionAspelFolio) (sur[String(p.remisionAspelFolio).trim().toUpperCase()] = sur[String(p.remisionAspelFolio).trim().toUpperCase()] || []).push(p); });
           (z[3] || []).forEach(function (x) { (x.remisiones || []).forEach(function (m) { if (m.folio) (cieM[m.folio] = cieM[m.folio] || []).push(x); }); });
-          var ids = []; cves.forEach(function (k) { (sur[k] || []).forEach(function (p) { ids.push(p.id); }); });
+          // El pedido de Ventas/Almacén se liga por la remisión que anotó Almacén o por el pedido de Aspel del que sale la remisión
+          var surPed = {}; (z[2] || []).forEach(function (p) { if (p.folio && !p.eliminada) (surPed[String(p.folio).trim().toUpperCase()] = surPed[String(p.folio).trim().toUpperCase()] || []).push(p); });
+          var psDe = {}, ids = [];
+          docs.forEach(function (d) {
+            var k = d.cve_doc, ped = String((rem[k] && rem[k].pedido_folio) || (d.tip_doc_ant === 'P' ? d.doc_ant : '') || '').trim().toUpperCase(), vis = {}, a = [];
+            (sur[k] || []).concat(ped ? surPed[ped] || [] : []).forEach(function (p) { if (!vis[p.id]) { vis[p.id] = 1; a.push(p); ids.push(p.id); } });
+            psDe[k] = a;
+          });
           var resumen = ids.length && window.tcSbResumenEvidenciasDocs ? window.tcSbResumenEvidenciasDocs(ids).catch(function () { return { evidencias: {}, documentos: {} }; }) : Promise.resolve({ evidencias: {}, documentos: {} });
           return resumen.then(function (rs) {
             S.lista = docs.map(function (d) {
-              var k = d.cve_doc, ps = sur[k] || [], cs = cieM[k] || [], is = inf[k] || [], m = man[k] || null, rr = rem[k] || {};
+              var k = d.cve_doc, ps = psDe[k] || [], cs = cieM[k] || [], is = inf[k] || [], m = man[k] || null, rr = rem[k] || {};
               var entrega = ps.filter(function (p) { var e = (rs.evidencias || {})[p.id] || {}; return e.salida || e.general || e.remision; });
               var infPend = is.filter(function (i) { return i.estatus === 'pendiente'; });
               var subidos = m && (m.adjuntos || []).length;
