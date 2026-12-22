@@ -15,7 +15,7 @@
  *
  * Se guarda dentro de cada partida (items[i].asignacion), así no hace falta
  * tocar la tabla de Supabase:
- *   { tipo:'almacen'|'tecnico'|'responsable', nombre, correo, detalle,
+ *   { tipo:'almacen'|'departamento'|'tecnico'|'responsable', nombre, correo, detalle,
  *     por, porEmail, fecha, desde:'compras'|'operaciones'|'requisicion' }
  * ============================================================================*/
 (function(){
@@ -24,6 +24,8 @@
   var TIPOS = {
     almacen:     { label:'Almacenes',    uno:'Almacén',     color:'#0F766E', fondo:'#CCFBF1',
                    ico:'<path d="M3 9l9-6 9 6v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M9 21V12h6v9"/>' },
+    departamento:{ label:'Departamentos', uno:'Departamento', color:'#6D28D9', fondo:'#EDE9FE',
+                   ico:'<rect x="4" y="3" width="16" height="18" rx="1"/><path d="M9 21v-4h6v4M8 7h2M14 7h2M8 11h2M14 11h2"/>' },
     tecnico:     { label:'Técnicos',     uno:'Técnico',     color:'#1D2E73', fondo:'#E0E7FF',
                    ico:'<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>' },
     responsable: { label:'Responsables', uno:'Responsable', color:'#B45309', fondo:'#FEF3C7',
@@ -70,6 +72,7 @@
   }
 
   var _cache = null, _cacheEn = 0;
+  var _correosDepto = {}; // departamento → correos de su gente (para avisarle a todos)
   window.tcAsigDestinos = function(forzar){
     if (!forzar && _cache && (Date.now()-_cacheEn) < 5*60*1000) return Promise.resolve(_cache);
     return cliente().then(function(c){
@@ -86,11 +89,11 @@
         todasLasFilas(c, function(){ return c.from('ops_tecnicos').select('*'); }),
       ]);
     }).then(function(r){
-      var lista = [], vistos = {};
+      var lista = [], vistos = {}, correosDepto = {};
       function meter(tipo, nombre, correo, detalle){
         nombre = titulo(nombre); if (!nombre) return;
         correo = String(correo||'').toLowerCase().trim() || null;
-        var llave = tipo === 'almacen' ? 'a|'+norm(nombre) : 'p|'+(correo || norm(nombre));
+        var llave = tipo === 'almacen' ? 'a|'+norm(nombre) : tipo === 'departamento' ? 'd|'+norm(nombre) : 'p|'+(correo || norm(nombre));
         if (vistos[llave]){
           // Si ya estaba como responsable y resulta técnico, se pasa a técnicos.
           if (tipo === 'tecnico' && vistos[llave].tipo === 'responsable') vistos[llave].tipo = 'tecnico';
@@ -99,7 +102,7 @@
         }
         var d = { tipo:tipo, nombre:nombre, correo:correo, detalle:detalle||'' };
         vistos[llave] = d; lista.push(d);
-        if (tipo !== 'almacen' && correo) vistos['p|'+norm(nombre)] = d;
+        if (tipo !== 'almacen' && tipo !== 'departamento' && correo) vistos['p|'+norm(nombre)] = d;
       }
       // Almacenes
       (r[0]||[]).forEach(function(n){ meter('almacen', n, null, ''); });
@@ -116,10 +119,18 @@
       });
       (r[2]||[]).forEach(function(f){
         var x = f.datos || {}; if (!activo(x)) return;
+        var dep = String(x.departamento||'').trim();
+        if (dep){
+          meter('departamento', dep, null, 'Todo el departamento');
+          var cd = String(x.correo || f.doc_id || '').toLowerCase().trim(), kd = norm(dep);
+          correosDepto[kd] = correosDepto[kd] || [];
+          if (cd.indexOf('@') > 0 && correosDepto[kd].indexOf(cd) < 0) correosDepto[kd].push(cd);
+        }
         var esTec = /t[eé]cnic/i.test(String(x.puesto||'')) ;
         meter(esTec ? 'tecnico' : 'responsable', x.nombre, x.correo || f.doc_id, [x.puesto, x.departamento].filter(Boolean).join(' · '));
       });
       lista.sort(function(a, b){ return a.nombre.localeCompare(b.nombre, 'es', {sensitivity:'base'}); });
+      _correosDepto = correosDepto;
       _cache = lista; _cacheEn = Date.now();
       return lista;
     }).catch(function(e){
@@ -150,11 +161,17 @@
 
   // Aviso a la persona (técnico, responsable o encargado del almacén con correo)
   window.tcAsigNotificar = function(a, datos){
+    if (a && a.tipo === 'departamento' && !a.correo){
+      // Al departamento completo: un aviso para cada persona.
+      return window.tcAsigDestinos().then(function(){
+        return Promise.all((_correosDepto[norm(a.nombre)]||[]).map(function(c){ return window.tcAsigNotificar(Object.assign({}, a, {correo:c}), datos); }));
+      });
+    }
     if (!a || !a.correo) return Promise.resolve();
     var u = yo(); if (u.correo && u.correo === a.correo) return Promise.resolve();
     var fn = window.tcNotificar || window.tcCpNotificar; if (!fn) return Promise.resolve();
     datos = datos || {};
-    var msg = 'Te asignaron material de la requisición '+(datos.folio||'')+': '+(datos.partidas||'')+'. Cuando llegue, es para ti'+(a.tipo==='almacen'?' (almacén '+a.nombre+')':'')+'.';
+    var msg = 'Te asignaron material de la requisición '+(datos.folio||'')+': '+(datos.partidas||'')+'. Cuando llegue, es para ti'+(a.tipo==='almacen'?' (almacén '+a.nombre+')':a.tipo==='departamento'?' (departamento '+a.nombre+')':'')+'.';
     try { return Promise.resolve(fn({ tipo:'requisicion_asignada', para:a.correo, mensaje:msg, requisicionId:datos.requisicionId||null })).catch(function(e){ console.warn('[asignación] aviso:', e); }); }
     catch(e){ console.warn('[asignación] aviso:', e); return Promise.resolve(); }
   };
@@ -189,7 +206,7 @@
       var ov = document.createElement('div'); ov.id = 'tc-asig-ov';
       ov.innerHTML = '<div class="pn" role="dialog" aria-modal="true" aria-labelledby="tc-asig-t">' +
         '<div class="hd"><h3 id="tc-asig-t">'+esc(opciones.titulo || '¿Para quién o a dónde va?')+'</h3>' +
-          '<p class="sub">'+esc(opciones.subtitulo || 'Elige el almacén, el técnico o la persona responsable que va a recibir este material cuando llegue.')+'</p>' +
+          '<p class="sub">'+esc(opciones.subtitulo || 'Elige el almacén, el departamento, el técnico o la persona responsable que va a recibir este material cuando llegue.')+'</p>' +
           '<input class="bus" id="tc-asig-bus" type="search" placeholder="Buscar por nombre, puesto o departamento…" aria-label="Buscar" autocomplete="off">' +
           '<div class="tabs" id="tc-asig-tabs"></div></div>' +
         '<div class="ls" id="tc-asig-ls"><div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div></div>' +
