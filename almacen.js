@@ -57,13 +57,6 @@
   var NEXT       = { esperando_autorizacion:'pendiente' };
   var PREV       = { pendiente:'esperando_autorizacion' };
 
-  // Tablero: Nuevos → En preparación → Entrega Parcial Pendiente → Faltan papeles. Sale del tablero al estar entregado Y con todos sus papeles.
-  var COLUMNAS = [
-    { estados:['esperando_autorizacion','pendiente'], titulo:'Nuevos', sub:'Por atender', color:COLORS.azul },
-    { estados:['en_preparacion'], titulo:'En preparación', sub:'Listos para entregar', color:'#1473E6' },
-    { estados:['parcial'], titulo:'Entrega Parcial Pendiente', sub:'Falta completar', color:COLORS.naranja },
-    { papeles:true, estados:['entregado','finalizado'], titulo:'Faltan papeles', sub:'Ya se entregó · no sale hasta completar', color:'#b45309' }
-  ];
   var ACCION = {
     esperando_autorizacion:'Autorizar'
   };
@@ -72,7 +65,7 @@
   var contId    = 'vista-almacen';
   var pedidos   = [];
   var expandido = {};                 // {id:true}
-  var filtro    = { q:'', prio:'', tipo:'', area:'', kpi:'', canal:null };   // kpi = tarjeta de arriba elegida; canal = plaza / Tecnoalmacén que se está viendo   // búsqueda, prioridad, tipo y área (''=Todo, almacen, servicios, pro)
+  var filtro    = { q:'', prio:'', tipo:'', area:'', kpi:'', canal:null, paso:'' };   // kpi = tarjeta de arriba elegida; canal = plaza / Tecnoalmacén que se está viendo   // búsqueda, prioridad, tipo y área (''=Todo, almacen, servicios, pro)
 
   // ── Clasificación del pedido (la pone almacen-pdf.js al subirlo, oct-2026) ──
   // Servicios → Operaciones; PRO (sobre pedido) → Compras. Solo los pedidos que
@@ -995,21 +988,8 @@
     + '.alm-mover-lb{display:block;font-size:10.5px;font-weight:800;color:#64748b;text-transform:uppercase;letter-spacing:.4px;margin:12px 0 4px;}'
     + '#alm-mover-nota{width:100%;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:9px;padding:8px 10px;font-family:inherit;font-size:12.5px;}'
     + '.alm-mover-acc{display:flex;justify-content:flex-end;gap:8px;margin-top:14px;}'
-    + '.alm-area.hit{border-color:var(--ac);box-shadow:0 0 0 3px rgba(250,204,21,.55);}'
     + '.alm-busq-aviso{grid-column:1/-1;background:#fffbeb;border:1px solid #fde68a;color:#78350f;border-radius:12px;padding:10px 14px;font-size:12.5px;margin-bottom:4px;}'
-    + '.alm-areas{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:0 0 12px;}'
-    + '.alm-area{display:flex;align-items:center;gap:10px;text-align:left;background:#fff;border:1px solid #e6ebf2;border-radius:14px;padding:10px 12px;cursor:pointer;font-family:inherit;position:relative;overflow:hidden;transition:box-shadow .15s,border-color .15s,transform .15s;box-shadow:0 1px 2px rgba(15,23,42,.04);}'
-    + '.alm-area:hover{border-color:var(--ac);box-shadow:0 4px 14px rgba(15,23,42,.08);}'
-    + '.alm-area::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--ac);opacity:.25;}'
-    + '.alm-area .ic{width:34px;height:34px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;color:var(--ac);background:#f1f5f9;}'
-    + '.alm-area .tx{display:flex;flex-direction:column;min-width:0;flex:1;}'
-    + '.alm-area .t{font-size:13px;font-weight:800;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}'
-    + '.alm-area .d{font-size:10.5px;font-weight:600;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}'
-    + '.alm-area .n{font-size:18px;font-weight:800;color:var(--ac);min-width:26px;text-align:right;}'
-    + '.alm-area.on{background:var(--ac);border-color:var(--ac);box-shadow:0 6px 18px rgba(15,23,42,.16);}'
-    + '.alm-area.on::after{opacity:0;}'
-    + '.alm-area.on .ic{background:rgba(255,255,255,.18);color:#fff;} .alm-area.on .t,.alm-area.on .n{color:#fff;} .alm-area.on .d{color:rgba(255,255,255,.8);}'
-    + '@media (max-width:1100px){.alm-areas{grid-template-columns:repeat(2,minmax(0,1fr));}}'
+    + '.alm-areas{display:flex;flex-wrap:wrap;gap:6px;}'
     + '.alm-fchip{cursor:pointer;border:1px solid #e6ebf2;background:#fff;color:#475569;border-radius:99px;font-size:11.5px;font-weight:800;padding:6px 12px;}'
     + '.alm-fchip.on{background:#0f172a;color:#fff;border-color:#0f172a;}'
     + '.alm-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:14px;margin:0 0 22px;}'
@@ -1028,9 +1008,7 @@
     + '.alm-kpi .n{font-size:27px;font-weight:800;line-height:1;color:#0f172a;}'
     + '.alm-kpi .l{font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#64748b;margin-top:8px;}'
     + '.alm-kpi .bar{height:4px;border-radius:99px;margin-bottom:12px;width:32px;}'
-    + '.alm-board{display:grid;grid-template-columns:repeat(4,minmax(238px,1fr));gap:16px;align-items:start;}'
-    + '@media(max-width:1100px){.alm-board{grid-template-columns:repeat(2,1fr);}}'
-    + '@media(max-width:640px){.alm-board{grid-template-columns:1fr;}}'
+    + '.alm-board{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:16px;align-items:start;}'
     + '.alm-col{background:#f6f8fb;border:1px solid #e6ebf2;border-radius:var(--r);padding:12px;min-height:120px;}'
     + '.alm-col-h{display:flex;align-items:center;justify-content:space-between;margin:2px 4px 12px;}'
     + '.alm-col-h .t{display:flex;flex-direction:column;gap:1px;}'
@@ -1144,11 +1122,32 @@
     + '.alm-doc-row .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#334155;font-weight:600;}'
     + '@keyframes almPulse{0%{box-shadow:0 0 0 0 rgba(18,161,80,.5);}70%{box-shadow:0 0 0 8px rgba(18,161,80,0);}100%{box-shadow:0 0 0 0 rgba(18,161,80,0);}}'
     + '@keyframes almBlink{0%,100%{opacity:1;}50%{opacity:.55;}}'
-    + '.alm-card.porvencer{animation:almBlinkWarn 1.3s infinite;}'
-    + '.alm-card.vencido{animation:almBlinkDanger 1s infinite;}'
-    + '@keyframes almBlinkWarn{0%,100%{box-shadow:0 0 0 0 rgba(217,144,0,0);}50%{box-shadow:0 0 0 4px rgba(217,144,0,.4);}}'
-    + '@keyframes almBlinkDanger{0%,100%{box-shadow:0 0 0 0 rgba(226,59,59,0);}50%{box-shadow:0 0 0 5px rgba(226,59,59,.45);}}';
-    var st=document.createElement('style'); st.id='alm-css'; st.textContent=css; document.head.appendChild(st);
+    + '.alm-top{min-height:44px;border:1px solid #cbd5e1;background:#fff;color:#334155;border-radius:11px;padding:0 16px;font-family:inherit;font-size:13.5px;font-weight:700;cursor:pointer;}.alm-top:hover{border-color:#1D2E73;}.alm-top.on{border-color:#1D2E73;color:#1D2E73;background:#eef2ff;}'
+    + '.alm-bar .alm-search{min-height:44px;box-sizing:border-box;}.alm-bar .alm-search input{font-size:15px;}'
+    + '.alm-mas{position:relative;}.alm-menu{position:absolute;right:0;top:50px;z-index:50;background:#fff;border:1px solid #e2e8f0;border-radius:12px;box-shadow:0 12px 32px rgba(15,23,42,.18);padding:6px;min-width:210px;}'
+    + '.alm-menu button{display:flex;align-items:center;gap:8px;width:100%;min-height:42px;border:none;background:none;text-align:left;font-family:inherit;font-size:13.5px;font-weight:600;color:#1e293b;border-radius:8px;padding:0 12px;cursor:pointer;}.alm-menu button:hover{background:#f1f5f9;}.alm-menu[hidden],.alm-filtros[hidden]{display:none;}'
+    + '.alm-filtros{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:14px 16px;margin:-6px 0 18px;display:flex;flex-direction:column;gap:12px;}.alm-filtros .alm-canales{margin:0;}.alm-filtro-r{display:flex;flex-wrap:wrap;align-items:center;gap:8px;}.alm-area{font-family:inherit;}'
+    + '.alm-pasos{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0 0 22px;}'
+    + '.alm-paso{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;min-height:64px;border:1.5px solid #dbe2ec;background:#fff;border-radius:14px;padding:10px 14px;font-family:inherit;text-align:left;color:#334155;cursor:pointer;}'
+    + '.alm-paso:hover{border-color:#1D2E73;}.alm-paso .num{width:26px;height:26px;border-radius:99px;background:#e8ecf3;color:#475569;font-size:13px;font-weight:800;display:flex;align-items:center;justify-content:center;}.alm-paso .tx{font-size:14px;font-weight:700;line-height:1.2;}.alm-paso .n{font-size:24px;font-weight:800;color:#0f172a;}'
+    + '.alm-paso.on{background:#1D2E73;border-color:#1D2E73;color:#fff;}.alm-paso.on .n{color:#fff;}.alm-paso.on .num{background:#fff;color:#1D2E73;}'
+    + '.alm-volver{grid-column:1/-1;justify-self:start;min-height:44px;border:1px solid #cbd5e1;background:#fff;border-radius:11px;padding:0 16px;font-family:inherit;font-size:13.5px;font-weight:700;color:#1D2E73;cursor:pointer;}'
+    + '.alm-tit{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin:0 0 14px;}.alm-tit b{display:block;font-size:19px;color:#0f172a;}.alm-tit span{font-size:13.5px;color:#475569;}.alm-tit-c{display:flex;gap:8px;}'
+    + '.alm-aviso-chip{min-height:38px;border:1.5px solid #e7b4b4;background:#fff;color:#b42318;border-radius:99px;padding:0 14px;font-family:inherit;font-size:13px;font-weight:700;cursor:pointer;}.alm-aviso-chip.on{background:#b42318;border-color:#b42318;color:#fff;}'
+    + '.alm-lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:14px;}.alm-col .alm-mini{margin-bottom:10px;}'
+    + '.alm-mini{display:flex;flex-direction:column;background:#fff;border:1px solid #dfe5ee;border-radius:14px;padding:16px;cursor:pointer;}.alm-mini:hover{border-color:#94a3b8;}.alm-mini.urg{border-color:#e08a84;}'
+    + '.alm-mini .r1{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:12.5px;color:#475569;font-weight:600;}.alm-mini .ur{background:#b42318;color:#fff;font-size:11px;font-weight:700;border-radius:99px;padding:2px 9px;}.alm-mini .ti{margin-left:auto;white-space:nowrap;}.alm-mini .ti.tarde{color:#b42318;font-weight:700;}'
+    + '.alm-mini .cl{font-size:16px;font-weight:700;line-height:1.3;color:#0f172a;margin:7px 0 4px;}.alm-mini .da{font-size:13px;line-height:1.5;color:#475569;}.alm-mini .no{font-size:13px;font-weight:600;color:#9a4a06;margin-top:6px;}'
+    + '.alm-mini .ac{display:flex;gap:8px;margin-top:auto;padding-top:14px;}.alm-hacer{flex:1;min-height:46px;border:none;border-radius:11px;background:#1D2E73;color:#fff;font-family:inherit;font-size:14.5px;font-weight:700;padding:0 12px;cursor:pointer;}.alm-hacer.sec{background:#fff;border:1.5px solid #e7b4b4;color:#b42318;}'
+    + '.alm-ver{min-height:46px;border:1px solid #cbd5e1;background:#fff;color:#334155;border-radius:11px;font-family:inherit;font-size:13.5px;font-weight:600;padding:0 14px;cursor:pointer;}'
+    + '.alm-nada{padding:36px 16px;text-align:center;color:#475569;font-size:14px;background:#f6f8fb;border-radius:14px;}'
+    + '.alm-det{display:none;position:fixed;inset:0;z-index:9980;background:rgba(15,23,42,.5);justify-content:flex-end;}.alm-det.show{display:flex;}.alm-det-box{background:#fff;width:min(520px,100%);height:100%;overflow:auto;padding:18px 20px 28px;box-sizing:border-box;}'
+    + '.alm-det-x{display:block;margin-left:auto;min-height:44px;border:1px solid #cbd5e1;background:#fff;color:#334155;border-radius:11px;padding:0 16px;font-family:inherit;font-size:13.5px;font-weight:700;cursor:pointer;}'
+    + '.alm-det .alm-card{border:none!important;box-shadow:none;padding:4px 0;margin:0;}.alm-det .alm-card .folio{font-size:15px;}.alm-det .alm-card .cli{font-size:19px;line-height:1.4;}.alm-det .alm-card .vend,.alm-det .alm-meta,.alm-det .alm-destino-sub{font-size:13.5px;color:#475569;}.alm-det .alm-chip.urg{animation:none;}'
+    + '.alm-det .alm-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));}.alm-det .alm-btn{width:auto;height:auto;min-height:44px;justify-content:flex-start;padding:8px 12px;font-size:12.5px;font-weight:600;text-align:left;}.alm-det .alm-btn svg{flex-shrink:0;}.alm-det .alm-btn-icon::after{content:attr(title);}.alm-det .alm-hacer{width:100%;margin-top:14px;min-height:50px;}'
+    + '.alm-wrap button:focus-visible,.alm-det button:focus-visible{outline:3px solid #7aa2ff;outline-offset:2px;}'
+    + '@media(max-width:900px){.alm-pasos{grid-template-columns:repeat(2,minmax(0,1fr));}}';
+        var st=document.createElement('style'); st.id='alm-css'; st.textContent=css; document.head.appendChild(st);
   }
 
   // =====================================================================
@@ -1481,30 +1480,43 @@
   function construirShell(){
     var cont=contenedor(); if(!cont) return;
     if (cont.querySelector('#alm-toolbar')) return; // ya construido → no perder foco del buscador
-    var chips = '<span class="alm-fchip alm-fchip-prio on" data-prio="" onclick="window.__almPrio(\'\')">Todas</span>'
-      + '<span class="alm-fchip alm-fchip-prio" data-prio="urgente" onclick="window.__almPrio(\'urgente\')">Urgentes</span>';
     var chipsTipo = '<span class="alm-fchip alm-fchip-tipo on" data-tipo="" onclick="window.__almTipo(\'\')">Todos</span>'
       + '<span class="alm-fchip alm-fchip-tipo" data-tipo="venta" onclick="window.__almTipo(\'venta\')">Venta</span>'
       + '<span class="alm-fchip alm-fchip-tipo" data-tipo="material" onclick="window.__almTipo(\'material\')">Material</span>';
+    function op(txt, js){ return '<button type="button" role="menuitem" onclick="window.__almMenu(\'\');'+js+'">'+txt+'</button>'; }
+    // 22-dic-2026: vista sencilla. Arriba solo buscar, filtros y más; abajo los 4 pasos
+    // y únicamente los pedidos del paso elegido. El detalle se abre al tocar el pedido.
     cont.innerHTML = '<div class="alm-wrap">'
       + '<div class="alm-bar" id="alm-toolbar">'
-      +   '<span class="alm-live"><span class="p"></span>En vivo</span>'
-      +   '<div class="alm-search"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>'
-      +     '<input id="alm-q" type="text" placeholder="Buscar folio, cliente o vendedor…" oninput="window.__almBuscar(this.value)"></div>'
-      +   '<div class="alm-fchips">'+chipsTipo+'</div>'
-      +   '<div class="alm-fchips">'+chips+'</div>'
-      +   '<button id="alm-notif-btn" class="alm-notif-btn" title="Notificación sonora de pedidos nuevos" onclick="window.__almNotifToggle()">'+iconoCampana()+'</button>'
-      +   (esAdminActual()?'<button class="alm-notif-btn" title="Fotos de catálogo (solo admin)" onclick="window.__almAbrirFotos()"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></button>':'')
-      +   '<button class="alm-notif-btn" title="Historial de entregas" onclick="window.__almAbrirHistorialEntregas()"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11H3v10h6"/><path d="M9 21h12V8l-5-5H9v6"/><line x1="13" y1="12" x2="17" y2="12"/><line x1="13" y1="16" x2="17" y2="16"/></svg></button>'
-      +   '<button class="alm-notif-btn" title="Logística y Rutas (Chihuahua)" onclick="window.__logAbrirLogistica && window.__logAbrirLogistica()"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13"/><path d="M16 8h4l3 3v5h-7V8z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg></button>'
-      +   '<button class="alm-notif-btn" title="Catálogo de paqueterías" onclick="window.__almAbrirPaqueterias()">📦</button>'
-      +   '<button class="alm-notif-btn" title="KPIs de tiempos de surtido" onclick="window.__almAbrirKPIs()"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg></button>'
+      +   '<div class="alm-search"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>'
+      +     '<input id="alm-q" type="text" placeholder="Buscar folio, cliente o vendedor…" aria-label="Buscar pedido" oninput="window.__almBuscar(this.value)"></div>'
+      +   '<button type="button" class="alm-top" id="alm-b-filtros" aria-expanded="false" onclick="window.__almMenu(\'filtros\')">Filtros</button>'
+      +   '<button type="button" class="alm-top" onclick="window.__almAbrirHistorialEntregas()">Historial</button>'
+      +   '<div class="alm-mas"><button type="button" class="alm-top" id="alm-b-mas" aria-expanded="false" onclick="window.__almMenu(\'mas\')">Más</button>'
+      +     '<div class="alm-menu" id="alm-menu-mas" role="menu" hidden>'
+      +       op('Logística y rutas','window.__logAbrirLogistica && window.__logAbrirLogistica()')
+      +       op('Paqueterías','window.__almAbrirPaqueterias()')
+      +       op('Tiempos de surtido','window.__almAbrirKPIs()')
+      +       (esAdminActual() ? op('Fotos del catálogo','window.__almAbrirFotos()') : '')
+      +       '<button type="button" role="menuitem" onclick="window.__almNotifToggle()"><span id="alm-notif-btn">'+iconoCampana()+'</span>Sonido de avisos</button>'
+      +     '</div></div>'
       + '</div>'
-      + '<div class="alm-canales" id="alm-canales"></div>'
-      + '<div class="alm-kpis" id="alm-kpis"></div>'
-      + '<div id="alm-areas" class="alm-areas"></div><div class="alm-board" id="alm-board"></div>'
+      + '<div class="alm-filtros" id="alm-menu-filtros" hidden>'
+      +   '<div class="alm-canales" id="alm-canales"></div>'
+      +   '<div class="alm-filtro-r"><span class="alm-canal-lbl">Ver:</span><div id="alm-areas" class="alm-areas"></div></div>'
+      +   '<div class="alm-filtro-r"><span class="alm-canal-lbl">Tipo:</span><div class="alm-fchips">'+chipsTipo+'</div></div>'
+      + '</div>'
+      + '<div class="alm-pasos" id="alm-kpis"></div>'
+      + '<div id="alm-board"></div>'
       + '</div>';
   }
+  window.__almMenu = function(cual){
+    ['filtros','mas'].forEach(function(k){
+      var m=document.getElementById('alm-menu-'+k), b=document.getElementById('alm-b-'+k); if(!m||!b) return;
+      m.hidden = k===cual ? !m.hidden : (k==='mas' || !!cual);
+      b.setAttribute('aria-expanded', String(!m.hidden));
+    });
+  };
 
   // 12-nov-2026: se quitó el mapa "Rutas pendientes" de la pantalla principal
   // (sigue disponible en el botón del camión: Logística y Rutas).
@@ -1524,7 +1536,7 @@
     var base = vistaPedidos();
     var todosActivos = base.filter(enTablero);
     var visiblesSinKpi = todosActivos.filter(function(p){ return pasaFiltro(p, true); });
-    var visibles = todosActivos.filter(function(p){ return pasaFiltro(p, false); });
+    var visibles = visiblesSinKpi;
     var nServ = colsServicios().reduce(function(a,c){ return a+c.lista.length; },0);
     var nPro = todosActivos.filter(esPro).length;
     var nAlm = todosActivos.filter(vaEnAlmacen).length;
@@ -1540,50 +1552,64 @@
       pintarAreas({ '': todosActivos.filter(function(p){ return clasif(p)!=='servicio'; }).length, almacen: nAlm, servicios: nServ, pro: nPro, stock: todosActivos.filter(esStock).length });
     }
 
-    // 12-nov-2026: las tarjetas de arriba cuentan exactamente lo que se ve en el tablero
-    // (mismo almacén, pestaña y filtros) y al darles clic filtran el tablero.
-    var h0=inicioDeHoy();
-    var kNuevos  = visiblesSinKpi.filter(function(p){ return pasaKpi(p,'nuevos'); }).length;
-    var kPrep    = visiblesSinKpi.filter(function(p){ return pasaKpi(p,'prep'); }).length;
-    var kParcial = visiblesSinKpi.filter(function(p){ return pasaKpi(p,'parcial'); }).length;
-    var kPapeles = visiblesSinKpi.filter(function(p){ return pasaKpi(p,'papeles'); }).length;
-    var kRetras  = visiblesSinKpi.filter(function(p){ return pasaKpi(p,'retrasados'); }).length;
-    var kUrg     = visiblesSinKpi.filter(function(p){ return pasaKpi(p,'urgentes'); }).length;
-    var kEntregadosHoy = base.filter(function(p){ return (p.estado==='entregado'||p.estado==='finalizado') && !!p.entregadoEn && toMs(p.entregadoEn)>=h0; }).length;
+    var bF=document.getElementById('alm-b-filtros');
+    if (bF){
+      var act=[]; if(!canalFijo() && canalActual()!=='todas') act.push(CANAL_INFO[canalActual()].t);
+      if(filtro.area) act.push(AREAS.filter(function(a){ return a.k===filtro.area; })[0].t);
+      if(filtro.tipo) act.push(filtro.tipo==='venta'?'Venta':'Material');
+      bF.textContent = act.length ? 'Filtros: '+act.join(', ') : 'Filtros';
+      bF.classList.toggle('on', act.length>0);
+    }
 
-    kpisEl.innerHTML =
-        kpi(COLORS.azul,    kNuevos,  'Nuevos', 'nuevos', 'Pedidos que acaban de llegar y nadie ha empezado')
-      + kpi('#1473E6',      kPrep,    'En preparación', 'prep', 'Ya se imprimieron y se están surtiendo')
-      + kpi(COLORS.naranja, kParcial, 'Entrega parcial', 'parcial', 'Se entregó una parte, falta completar')
-      + kpi('#b45309',      kPapeles, 'Faltan papeles', 'papeles', 'Ya se entregaron, pero les falta algún papel o foto')
-      + kpi(COLORS.rojo,    kRetras,  'Retrasados', 'retrasados', 'Ya pasó el tiempo límite según su prioridad')
-      + kpi('#9f1239',      kUrg,     'Urgentes', 'urgentes', 'Pedidos marcados como urgentes')
-      + kpi(COLORS.teal,    kEntregadosHoy, 'Entregados hoy', 'hoy', 'Abre el historial de entregas');
-
-    var html='';
+    // Servicios / PRO / Sobre stock: sus propias columnas (se llega desde Filtros)
     if (filtro.area==='servicios' || filtro.area==='pro' || filtro.area==='stock'){
-      var cols = filtro.area==='servicios' ? colsServicios() : (filtro.area==='stock' ? colsStock(visibles) : colsPro(visibles));
+      var html='', cols = filtro.area==='servicios' ? colsServicios() : (filtro.area==='stock' ? colsStock(visibles) : colsPro(visibles));
       cols.forEach(function(col){
-        var lista = ordenar(col.lista.filter(function(p){ return pasaBusqueda(p) && pasaKpi(p, filtro.kpi); }));
+        var lista = ordenar(col.lista.filter(pasaBusqueda));
         html += '<div class="alm-col"><div class="alm-col-h">'
           + '<span class="t"><span class="a"><span class="dot" style="background:'+col.color+'"></span>'+col.titulo+'</span><span class="b">'+col.sub+'</span></span>'
-          + '<span class="c">'+lista.length+'</span></div>';
-        html += lista.length ? lista.map(col.card).join('') : '<div class="alm-empty">Sin pedidos</div>';
-        html += '</div>';
+          + '<span class="c">'+lista.length+'</span></div>'
+          + (lista.length ? lista.map(col.card).join('') : '<div class="alm-nada">Sin pedidos</div>') + '</div>';
       });
-      boardEl.innerHTML=avisoKpi() + html;
-      return;
+      kpisEl.innerHTML='<button type="button" class="alm-volver" onclick="window.__almArea(\'\')">Volver a todos los pedidos</button>';
+      boardEl.className='alm-board'; boardEl.innerHTML=html;
+      pintarDetalle(); return;
     }
-    COLUMNAS.forEach(function(col){
-      var lista=ordenar(visibles.filter(function(p){return col.estados.indexOf(p.estado)!==-1;}));
-      html += '<div class="alm-col"><div class="alm-col-h">'
-        + '<span class="t"><span class="a"><span class="dot" style="background:'+col.color+'"></span>'+col.titulo+'</span><span class="b">'+col.sub+'</span></span>'
-        + '<span class="c">'+lista.length+'</span></div>';
-      html += lista.length ? lista.map(col.papeles ? window.tcExpediente.tarjeta : tarjeta).join('') : '<div class="alm-empty">Sin pedidos</div>';
-      html += '</div>';
-    });
-    boardEl.innerHTML=avisoKpi() + avisoBusqueda(visibles) + html;
+
+    // Los 4 pasos: cada uno dice cuántos pedidos tiene; abajo solo se ve el elegido.
+    var porPaso={}; PASOS.forEach(function(x){ porPaso[x.k]=visiblesSinKpi.filter(function(p){ return pasaKpi(p,x.k); }); });
+    var paso = filtro.paso || (PASOS.filter(function(x){ return porPaso[x.k].length; })[0]||PASOS[0]).k;
+    var buscando = !!filtro.q;
+    kpisEl.innerHTML = PASOS.map(function(x,i){
+      var on=!buscando && x.k===paso;
+      return '<button type="button" class="alm-paso'+(on?' on':'')+'" aria-pressed="'+on+'" title="'+esc(x.d)+'" onclick="window.__almPaso(\''+x.k+'\')">'
+        + '<span class="num">'+(i+1)+'</span><span class="tx">'+x.t+'</span><span class="n">'+porPaso[x.k].length+'</span></button>';
+    }).join('');
+
+    var info=PASOS.filter(function(x){ return x.k===paso; })[0];
+    var base2 = buscando ? visiblesSinKpi : porPaso[paso];
+    var nRet=base2.filter(function(p){ return pasaKpi(p,'retrasados'); }).length, nUrg=base2.filter(function(p){ return pasaKpi(p,'urgentes'); }).length;
+    if ((filtro.kpi==='retrasados' && !nRet) || (filtro.kpi==='urgentes' && !nUrg)) filtro.kpi='';
+    var lista2=ordenar(base2.filter(function(p){ return pasaKpi(p, filtro.kpi); }));
+    function chip(k,t,n){ return n ? '<button type="button" class="alm-aviso-chip '+k+(filtro.kpi===k?' on':'')+'" aria-pressed="'+(filtro.kpi===k)+'" onclick="window.__almKpi(\''+k+'\')">'+t+' '+n+'</button>' : ''; }
+    boardEl.className='';
+    boardEl.innerHTML='<div class="alm-tit"><div><b>'+(buscando?'Resultados de la búsqueda':info.t)+'</b><span>'+(buscando?'En todos los pasos':info.d)+'</span></div>'
+      +   '<div class="alm-tit-c">'+chip('urgentes','Urgentes',nUrg)+chip('retrasados','Retrasados',nRet)+'</div></div>'
+      + (buscando ? avisoBusqueda(lista2) : '')
+      + (lista2.length ? '<div class="alm-lista">'+lista2.map(tarjeta).join('')+'</div>' : (buscando ? '' : '<div class="alm-nada">No hay pedidos en este paso.</div>'));
+    pintarDetalle();
   }
+  var PASOS = [
+    { k:'nuevos',  t:'Nuevos',         d:'Acaban de llegar. Toca “Empezar” para surtirlos.' },
+    { k:'prep',    t:'En preparación', d:'Ya se están surtiendo. Al salir, toca “Entregar”.' },
+    { k:'parcial', t:'Entrega parcial', d:'Se entregó una parte. Falta completar.' },
+    { k:'papeles', t:'Faltan papeles', d:'Ya se entregaron. Sube lo que falta para terminar.' }
+  ];
+  window.__almPaso = function(k){
+    filtro.paso=k; filtro.kpi=''; filtro.q='';
+    var i=document.getElementById('alm-q'); if(i) i.value='';
+    render();
+  };
   // Si lo buscado no está activo en el tablero, dice dónde está (entregado, cancelado, en otra pestaña).
   function avisoBusqueda(visibles){
     if (!filtro.q || visibles.length) return '';
@@ -1617,10 +1643,7 @@
     if (soyTecnoalmacen()){ el.innerHTML=''; el.style.display='none'; filtro.area=''; return; }
     el.innerHTML = AREAS.map(function(a){
       var on = filtro.area===a.k, n = cuentas[a.k]||0;
-      return '<button type="button" class="alm-area'+(on?' on':'')+(buscando&&n&&!on?' hit':'')+'" style="--ac:'+a.c+'" onclick="window.__almArea(\''+a.k+'\')">'
-        + '<span class="ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+a.i+'</svg></span>'
-        + '<span class="tx"><span class="t">'+a.t+'</span><span class="d">'+a.d+'</span></span>'
-        + '<span class="n">'+n+'</span></button>';
+      return '<button type="button" class="alm-fchip alm-area'+(on?' on':'')+'" title="'+a.d+'" onclick="window.__almArea(\''+a.k+'\')">'+(a.k?a.t:'Todos')+' '+n+'</button>';
     }).join('');
   }
 
@@ -1665,7 +1688,7 @@
   function colPapeles(lista){
     if (!window.tcExpediente) return [];
     return [{ titulo:'Faltan papeles', sub:'Ya se entregó · no sale hasta completar', color:'#b45309',
-      lista: lista.filter(function(p){ return cerrado(p) && faltanPapeles(p); }), card: window.tcExpediente.tarjeta }];
+      lista: lista.filter(function(p){ return cerrado(p) && faltanPapeles(p); }), card: tarjeta }];
   }
   function lineasPartidas(p, tipos){
     var prods = Array.isArray(p.productos)?p.productos:[];
@@ -1713,10 +1736,6 @@
       + '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="5 9 2 12 5 15"/><polyline points="9 5 12 2 15 5"/><polyline points="15 19 12 22 9 19"/><polyline points="19 9 22 12 19 15"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="12" y1="2" x2="12" y2="22"/></svg></button>';
   }
 
-  function kpi(color,n,label,clave,ayuda){
-    var on = clave && filtro.kpi===clave;
-    return '<button type="button" class="alm-kpi'+(on?' on':'')+'" style="--kc:'+color+'" title="'+esc(ayuda||'')+(clave==='hoy'?'':' · clic para ver solo estos')+'" onclick="window.__almKpi(\''+clave+'\')"><div class="bar" style="background:'+color+'"></div><div class="n">'+n+'</div><div class="l">'+label+'</div></button>';
-  }
   function pasaKpi(p, k){
     if (!k) return true;
     if (k==='nuevos')     return p.estado==='esperando_autorizacion' || p.estado==='pendiente';
@@ -1727,19 +1746,85 @@
     if (k==='urgentes')   return p.prioridad==='urgente';
     return true;
   }
-  var KPI_NOMBRE = { nuevos:'Nuevos', prep:'En preparación', parcial:'Entrega parcial', papeles:'Faltan papeles', retrasados:'Retrasados', urgentes:'Urgentes' };
-  function avisoKpi(){
-    if (!filtro.kpi) return '';
-    return '<div class="alm-busq-aviso" style="display:flex;justify-content:space-between;align-items:center;gap:10px;"><span>Mostrando solo: <b>'+KPI_NOMBRE[filtro.kpi]+'</b></span>'
-      + '<button type="button" class="alm-btn alm-btn-ghost" onclick="window.__almKpi(\'\')">Ver todo</button></div>';
-  }
   window.__almKpi = function(k){
-    if (k==='hoy'){ if (window.__almAbrirHistorialEntregas) window.__almAbrirHistorialEntregas(); return; }
     filtro.kpi = (!k || filtro.kpi===k) ? '' : k;
     render();
   };
 
+  function haceTxt(ms){
+    var m=Math.max(0,Math.floor((now()-ms)/60000)), h=Math.floor(m/60), d=Math.floor(h/24);
+    if (d) return 'hace '+d+(d===1?' día':' días');
+    if (h) return 'hace '+h+(h===1?' hora':' horas');
+    return m<1 ? 'ahora' : 'hace '+m+' min';
+  }
+  function hace(ms){ return '<span class="alm-hace" data-ms="'+ms+'">'+haceTxt(ms)+'</span>'; }
+  // Lo único que hay que hacer con el pedido ahora mismo (un solo botón).
+  function accion(p){
+    var id=esc(p.id);
+    function b(t,js,ayuda){ return '<button type="button" class="alm-hacer" title="'+esc(ayuda||t)+'" onclick="'+js+'(\''+id+'\')">'+t+'</button>'; }
+    if (p.entregaPendienteFirma) return '<button type="button" class="alm-hacer sec" onclick="window.__almCancelarFirmaEntrega(\''+id+'\')">Esperando firma · cancelar</button>';
+    if (p.estado==='esperando_autorizacion') return b('Autorizar','window.__almGo');
+    if (p.estado==='pendiente') return b('Empezar','window.__almDescargarPDF', p.tienePdfOriginal?'Abre el PDF y pasa el pedido a En preparación':'Pasa el pedido a En preparación');
+    if (p.estado==='en_preparacion') return b('Entregar','window.__almAbrirEntrega');
+    if (p.estado==='parcial') return b('Completar entrega','window.__almAbrirEntrega');
+    if (cerrado(p) && faltanPapeles(p)) return b('Completar papeles','window.tcExpediente.abrir');
+    return '';
+  }
+  // Tarjeta sencilla: quién, qué tanto, cuánto lleva y un botón. Lo demás, al tocarla.
   function tarjeta(p){
+    var prods=Array.isArray(p.productos)?p.productos:[], n=prods.length, pz=piezas(p), fin=cerrado(p);
+    var tarde=estadoSLA(p)==='retrasado', id=esc(p.id);
+    var nota = (esStock(p) && p.compraEstado!=='recibido') ? 'Sin existencia, esperando reabasto'
+      : (esPro(p) && p.compraEstado!=='recibido') ? 'Esperando material de Compras' : '';
+    // Íconos de documentos y evidencias: verde = ya está, gris = falta. Al tocarlos se abre el panel.
+    var pap = window.tcExpediente ? window.tcExpediente.tira(p) : '';
+    return '<div class="alm-mini'+(p.prioridad==='urgente'?' urg':'')+'" data-id="'+id+'" onclick="if(!event.target.closest(\'button\'))window.__almDetalle(\''+id+'\')">'
+      + '<div class="r1"><span class="fo">'+esc(p.folio||'—')+'</span>'+(p.prioridad==='urgente'?'<span class="ur">Urgente</span>':'')
+      +   '<span class="ti'+(tarde?' tarde':'')+'">'+hace(fin ? (toMs(p.entregadoEn)||p.createdAt) : p.createdAt)+'</span></div>'
+      + '<div class="cl">'+esc(p.cliente||'Sin cliente')+'</div>'
+      + '<div class="da">'+(p.tipo==='material'?'Material':'Venta')+(n?(' · '+n+(n===1?' artículo':' artículos')+' · '+pz+' pzas'):'')
+      +   (p.destinoTipo && DESTINO_TIPOS[p.destinoTipo] ? '<br>'+esc(DESTINO_TIPOS[p.destinoTipo]) : '')+'</div>'
+      + (nota ? '<div class="no">'+nota+'</div>' : '')
+      + pap
+      + '<div class="ac">'+accion(p)+'<button type="button" class="alm-ver" onclick="window.__almDetalle(\''+id+'\')">Ver detalle</button></div>'
+      + '</div>';
+  }
+
+  // ── Detalle del pedido: aquí vive todo lo que antes llenaba el tablero ──
+  var _detalleId=null, _detalleHtml='';
+  function pintarDetalle(){
+    if (!_detalleId) return;
+    var p=buscarP(_detalleId), box=document.getElementById('alm-det-c');
+    if (!p || !box || p.estado==='cancelado' || (cerrado(p) && !faltanPapeles(p) && clasif(p)!=='servicio_piezas')){ window.__almCerrarDetalle(); return; }
+    var h=tarjetaCompleta(p);
+    if (h!==_detalleHtml){ _detalleHtml=h; box.innerHTML=h; }
+  }
+  window.__almDetalle = function(id){
+    if (_detalleId) window.__almCerrarDetalle();
+    _detalleId=id; _detalleHtml='';
+    var ov=document.getElementById('alm-det');
+    if (!ov){
+      ov=document.createElement('div'); ov.id='alm-det'; ov.className='alm-det';
+      ov.innerHTML='<div class="alm-det-box" role="dialog" aria-modal="true" aria-label="Detalle del pedido"><button type="button" class="alm-det-x" onclick="window.__almCerrarDetalle()">Cerrar</button><div id="alm-det-c"></div></div>';
+      ov.addEventListener('click', function(e){ if(e.target===ov) window.__almCerrarDetalle(); });
+      document.addEventListener('keydown', function(e){
+        if (e.key!=='Escape' || !_detalleId) return;
+        var m=document.getElementById('alm-modal-hist'), x=document.getElementById('exp-ov');
+        if ((m && m.classList.contains('show')) || (x && x.classList.contains('show')) || document.querySelector('.alm-mover-ov')) return;
+        window.__almCerrarDetalle();
+      });
+      document.body.appendChild(ov);
+    }
+    ov.classList.add('show'); ov.firstChild.scrollTop=0;
+    expandido[id]=false; window.__almToggle(id);   // carga fotos y las escucha en vivo
+  };
+  window.__almCerrarDetalle = function(){
+    var id=_detalleId; _detalleId=null; _detalleHtml='';
+    var ov=document.getElementById('alm-det'); if (ov) ov.classList.remove('show');
+    if (id && expandido[id]) window.__almToggle(id);
+  };
+
+  function tarjetaCompleta(p){
     var ac=acento(p), pc=PRIO_COLOR[p.prioridad]||COLORS.azul;
     var urg=(p.prioridad==='urgente');
     var abierta=!!expandido[p.id];
@@ -1780,24 +1865,10 @@
         + '</div>';
     }
 
-    var goCls='alm-btn alm-btn-go';
     var tipoTag='<span class="alm-tipo-tag '+(p.tipo==='material'?'mat':'ven')+'">'+(p.tipo==='material'?'Material':'Venta')+'</span>';
     var esperandoFirma = !!p.entregaPendienteFirma;
-    var accionHtml = '';
-    if (esperandoFirma){
-      accionHtml = '<button class="alm-btn alm-btn-ghost" title="Cancelar solicitud de firma" onclick="window.__almCancelarFirmaEntrega(\''+p.id+'\')" style="color:#dc2626;">✍️ Esperando firma… ✕</button>';
-    } else if (p.estado==='esperando_autorizacion'){
-      accionHtml = '<button class="'+goCls+'" onclick="window.__almGo(\''+p.id+'\')">Autorizar ›</button>';
-    } else if (p.estado==='pendiente'){
-      accionHtml = '<button class="'+goCls+'" onclick="window.__almDescargarPDF(\''+p.id+'\')">'+(p.tienePdfOriginal?'📥 Descargar PDF':'▶️ Iniciar preparación')+'</button>';
-    } else if (p.estado==='en_preparacion'){
-      accionHtml = '<button class="'+goCls+'" onclick="window.__almAbrirEntrega(\''+p.id+'\')">✅ Entregar pedido</button>';
-    } else if (p.estado==='parcial'){
-      accionHtml = '<button class="'+goCls+'" onclick="window.__almAbrirEntrega(\''+p.id+'\')">✅ Completar entrega</button>';
-    }
     var badgePrep = (p.estado==='en_preparacion') ? '<span class="alm-tipo-tag" style="background:#eff6ff;color:#1473E6;">En preparación</span>' : '';
-    var slaCls = estadoSLA(p)==='retrasado' ? ' vencido' : (estadoSLA(p)==='porvencer' ? ' porvencer' : '');
-    return '<div class="alm-card'+(urg?' urg':'')+slaCls+'" data-id="'+p.id+'" style="border-left-color:'+ac+'">'
+    return '<div class="alm-card'+(urg?' urg':'')+'" data-id="'+p.id+'" style="border-left-color:'+ac+'">'
       + '<div class="top"><span class="folio">'+esc(p.folio||'—')+'</span>'
       +   '<span class="alm-chip'+(urg?' urg':'')+'" style="background:'+pc+'">'+esc(PRIO_LABEL[p.prioridad]||p.prioridad||'Normal')+'</span></div>'
       + '<div class="cli">'+esc(p.cliente||'Sin cliente')+' '+tipoTag+tagClasif(p)+tagEmpresa(p)+tagCanal(p)+badgePrep+'</div>'
@@ -1812,13 +1883,12 @@
       +   '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>'
       +   'Ver '+p.evidenciasCliente.length+' archivo(s) de Ventas</button></div>') : '')
       + (p.entregaObservaciones ? ('<div class="alm-destino"><span class="alm-destino-chip" style="background:#F26B211c;color:#F26B21;border-color:#F26B2155;">⚠ '+esc(p.entregaObservaciones)+'</span></div>') : '')
-      + '<div class="alm-meta"><span>⏱ <span class="alm-timer" data-id="'+p.id+'" style="color:'+ac+'">'+fmt(now()-p.createdAt)+'</span></span>'
+      + '<div class="alm-meta"><span style="color:'+ac+'">Llegó '+hace(p.createdAt)+'</span>'
       +   (total?('<span><b>'+piezas(p)+'</b> pzas</span>'):'')+'</div>'
       + prodHtml
       + (window.tcExpediente ? window.tcExpediente.tira(p) : '')
       + '<div class="alm-actions">'
-      +   (PREV[p.estado]?'<button class="alm-btn alm-btn-back" title="Regresar etapa" onclick="window.__almBack(\''+p.id+'\')">‹</button>':'')
-      +   '<button class="alm-btn alm-btn-ghost" onclick="window.__almToggle(\''+p.id+'\')">'+(abierta?'Ocultar':'Ver')+'</button>'
+      +   (PREV[p.estado]?'<button class="alm-btn alm-btn-back" title="Regresar etapa" onclick="window.__almBack(\''+p.id+'\')">Regresar etapa</button>':'')
       +   botonMover(p) + '<button class="alm-btn alm-btn-ghost alm-btn-icon" title="Ver historial" onclick="window.__almVerHistorial(\''+p.id+'\')">'
       +     '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg></button>'
       +   (!esperandoFirma?'<button class="alm-btn alm-btn-ghost alm-btn-icon" title="Cancelar pedido" onclick="window.__almAbrirCancelar(\''+p.id+'\')" style="color:#dc2626;">'
@@ -1835,18 +1905,12 @@
       +     '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M17.6 6.32A7.85 7.85 0 0 0 12.05 4a7.94 7.94 0 0 0-6.9 11.9L4 20l4.2-1.1a7.9 7.9 0 0 0 3.85 1h.005a7.94 7.94 0 0 0 5.55-13.6zm-5.55 12.2h-.003a6.6 6.6 0 0 1-3.37-.92l-.24-.14-2.5.65.67-2.44-.16-.25a6.58 6.58 0 0 1 10.2-8.18 6.55 6.55 0 0 1 1.94 4.66 6.6 6.6 0 0 1-6.53 6.62zm3.6-4.93c-.2-.1-1.17-.58-1.35-.64s-.31-.1-.44.1-.5.64-.62.77-.23.15-.43.05a5.4 5.4 0 0 1-1.59-.98 6 6 0 0 1-1.1-1.37c-.12-.2 0-.3.09-.4s.2-.23.29-.35a1.3 1.3 0 0 0 .2-.33.37.37 0 0 0 0-.35c0-.1-.44-1.06-.6-1.45-.16-.38-.32-.33-.44-.33h-.37a.72.72 0 0 0-.52.24 2.2 2.2 0 0 0-.68 1.63 3.8 3.8 0 0 0 .8 2.02 8.7 8.7 0 0 0 3.33 2.95c.46.2.82.32 1.1.4.46.15.88.13 1.21.08.37-.06 1.17-.48 1.33-.94s.16-.86.11-.94-.18-.13-.38-.23z"/></svg></button>'):'')
       +   '<button class="alm-btn alm-btn-ghost alm-btn-icon" title="Subir evidencia (archivo, QR o enlace)" onclick="window.__almAbrirModalEvidencia(\''+p.id+'\')" style="color:#0e7490;">'
       +     '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2"/><line x1="11" y1="18" x2="13" y2="18"/></svg></button>'
-      +   accionHtml
-      + '</div></div>';
+      + '</div>'+accion(p)+'</div>';
   }
 
   function tickTimers(){
     revisarAlertasSLA();
-    var cont=contenedor(); if(!cont) return;
-    pedidos.forEach(function(p){
-      if(p.estado==='finalizado') return;
-      var el=cont.querySelector('.alm-timer[data-id="'+p.id+'"]');
-      if(el) el.textContent=fmt(now()-p.createdAt);
-    });
+    document.querySelectorAll('.alm-hace').forEach(function(el){ var t=haceTxt(Number(el.getAttribute('data-ms'))); if (el.textContent!==t) el.textContent=t; });
   }
 
   // =====================================================================
