@@ -34,7 +34,19 @@
     '.fm-user-btn{width:38px!important;height:38px!important}',
     '.fm-btn-sm{min-height:38px}',
     '.fos-tab{padding:13px 12px!important;font-size:14px!important}',
-    '.fos-app-ic{width:38px!important;height:38px!important}'
+    '.fos-app-ic{width:38px!important;height:38px!important}',
+    /* 5) Encabezado: todos los botones iguales, claros y completos en cualquier celular */
+    '#fl-m-root .fm-header-inner{gap:8px}',
+    '#fl-m-root .fm-header-brand svg{flex-shrink:0}',
+    '#fl-m-root .fm-status{flex-shrink:0;gap:6px;margin-left:auto}',
+    '#fl-m-root .fm-status>*{flex-shrink:0;margin:0!important}',
+    '#fl-m-root .fm-status>button{width:38px!important;height:38px!important;padding:0;border-radius:50%;color:#fff!important}',
+    '#fl-m-root .fm-status>button:not(.fm-user-btn){background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.45)}',
+    '#fl-m-root .fm-status>button:not(.fm-user-btn) svg{width:19px;height:19px;stroke:#fff}',
+    /* Si no hay espacio se queda solo el logo, nunca se cortan los botones */
+    '@media(max-width:375px){#fl-m-root .fm-header-brand-txt{display:none}}',
+    '@media(max-width:480px){#fl-m-root .fm-header-inner:has(.fm-checador-btn) .fm-header-brand-txt{display:none}}',
+    '@media(max-width:350px){#fl-m-root .fm-checador-btn{font-size:0;gap:0;width:38px;height:38px;padding:0;justify-content:center;border-radius:50%}}'
   ].join('\n');
   var st = document.createElement('style'); st.id = 'flux-css'; st.textContent = css;
   (document.head || document.documentElement).appendChild(st);
