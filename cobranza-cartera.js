@@ -713,9 +713,70 @@
     var G = { lista: null, err: null, tab: 'hoy', q: '', cli: '' };
     function cargarGest() {
       return M.sb().then(function (c) { return c.from('cob_gestiones').select('*').order('creado_en', { ascending: false }).limit(3000); })
-        .then(function (r) { if (r.error) throw r.error; G.lista = r.data || []; G.err = null; }).catch(function (e) { G.err = e; G.lista = []; });
+        .then(function (r) { if (r.error) throw r.error; G.lista = r.data || []; G.err = null; return cargarSaldosProm(); }).catch(function (e) { G.err = e; G.lista = []; });
     }
     function promVencida(x) { return x.monto_prometido > 0 && x.estado_promesa === 'Pendiente' && x.fecha_promesa && x.fecha_promesa < M.hoy(); }
+    /* 22-dic-2026: promesas ligadas a Aspel — cuánto falta de lo prometido (pagos y notas de crédito ya aplicados en Aspel),
+       cuándo vence y avisos a Cobranza y a quien la anotó: un día antes, el día que vence, al vencer y a los 7 días.
+       Si Aspel ya muestra pagado lo prometido, la promesa se cierra sola como Cumplida. */
+    var CORREO_COBRANZA = 'cobranza@tecnocontrol.com.mx';
+    var SP = { docs: {}, cli: {} };
+    function codEmp(nombre) { for (var k in EMP_ASPEL) if (EMP_ASPEL[k] === nombre) return k; return '01'; }
+    function docsDe(t) {
+      var out = [], pre = 'CHH', re = /([A-Z]{2,4})?\s*-?\s*0*(\d{2,10})/g, m, s = String(t || '').toUpperCase();
+      while ((m = re.exec(s))) { if (m[1]) pre = m[1]; out.push(pre + ('0000000000' + m[2]).slice(-10)); }
+      return out;
+    }
+    function cargarSaldosProm() {
+      var pend = (G.lista || []).filter(function (x) { return x.monto_prometido > 0 && x.estado_promesa === 'Pendiente'; });
+      if (!pend.length) return Promise.resolve();
+      var docs = [], cl = {};
+      pend.forEach(function (x) { docs = docs.concat(docsDe(x.documentos)); if (x.cliente_clave) { var e = codEmp(x.empresa); (cl[e] = cl[e] || []).push(String(x.cliente_clave)); } });
+      return M.sb().then(function (c) {
+        return Promise.all([
+          docs.length ? c.from('v_aspel_facturas').select('empresa,cve_doc,saldo').in('cve_doc', docs) : Promise.resolve({ data: [] }),
+          Promise.all(Object.keys(cl).map(function (e) { return c.from('v_aspel_estado_cuenta').select('empresa,clave,saldo_total').eq('empresa', e).in('clave', cl[e]).then(function (q) { if (q.error) throw q.error; return { e: e, data: q.data || [] }; }); }))
+        ]);
+      }).then(function (r) {
+        SP.docs = {}; SP.cli = {};
+        (r[0].data || []).forEach(function (d) { SP.docs[d.cve_doc] = Number(d.saldo) || 0; });
+        r[1].forEach(function (q) { cl[q.e].forEach(function (k) { SP.cli[q.e + '|' + k] = 0; }); q.data.forEach(function (d) { SP.cli[q.e + '|' + d.clave] = Number(d.saldo_total) || 0; }); });
+      }).catch(function (e) { console.warn('[cobranza] saldos de promesas', e); });
+    }
+    function infoProm(x) {
+      var monto = Number(x.monto_prometido) || 0, docs = docsDe(x.documentos).filter(function (d) { return d in SP.docs; });
+      var kc = codEmp(x.empresa) + '|' + x.cliente_clave, falta = null;
+      if (docs.length) falta = Math.min(monto, docs.reduce(function (t, d) { return t + SP.docs[d]; }, 0));
+      else if (x.cliente_clave && kc in SP.cli) {
+        var ahora = SP.cli[kc];
+        falta = x.saldo_al_prometer != null ? Math.max(0, monto - Math.max(0, Number(x.saldo_al_prometer) - ahora)) : Math.min(monto, ahora);
+      }
+      var dias = M.diasEntre(x.fecha_promesa);
+      var cuando = dias == null ? '' : dias > 0 ? 'Vencida hace ' + dias + (dias === 1 ? ' día' : ' días') : dias === 0 ? 'Vence hoy' : dias === -1 ? 'Vence mañana' : 'Vence en ' + (-dias) + ' días';
+      return { falta: falta, pagada: falta !== null && falta <= 1, dias: dias, cuando: cuando, abonado: falta === null ? null : Math.max(0, monto - falta) };
+    }
+    function revisarAvisos() {
+      var pend = (G.lista || []).filter(function (x) { return x.monto_prometido > 0 && x.estado_promesa === 'Pendiente'; });
+      return Promise.all(pend.map(function (x) {
+        var p = infoProm(x), av = Array.isArray(x.avisos) ? x.avisos : [], k = null, msg = null, cerrar = false;
+        var quien = x.cliente_nombre + ' (' + M.money(x.monto_prometido) + ' para el ' + M.fecha(x.fecha_promesa) + ')';
+        var falta = p.falta != null ? ' Falta ' + M.money(p.falta) + (p.abonado > 0 ? ' (ya abonó ' + M.money(p.abonado) + ')' : '') + '.' : '';
+        if (p.pagada) { k = 'pagada'; cerrar = true; msg = 'Promesa cumplida: ' + quien + '. Aspel ya muestra el pago.'; }
+        else if (p.dias === -1) { k = 'manana'; msg = 'Mañana vence la promesa de pago de ' + quien + '.' + falta; }
+        else if (p.dias === 0) { k = 'hoy'; msg = 'Hoy vence la promesa de pago de ' + quien + '.' + falta; }
+        else if (p.dias >= 7) { k = 'vencida7'; msg = 'Promesa vencida hace ' + p.dias + ' días: ' + quien + '.' + falta + ' Llama al cliente o márcala como incumplida.'; }
+        else if (p.dias >= 1) { k = 'vencida'; msg = 'Promesa vencida: ' + quien + '.' + falta + ' Llama al cliente o márcala como incumplida.'; }
+        if (!k || av.indexOf(k) >= 0) return null;
+        var cambios = { avisos: av.concat([k]) };
+        if (cerrar) { cambios.estado_promesa = 'Cumplida'; cambios.promesa_cerrada_en = new Date().toISOString(); cambios.promesa_cerrada_por = 'Aspel (automático)'; cambios.nota = [x.nota, 'Se cerró sola: Aspel ya muestra pagado lo prometido.'].filter(Boolean).join('\n'); }
+        return M.sb().then(function (c) { return c.from('cob_gestiones').update(cambios).eq('id', x.id).eq('estado_promesa', 'Pendiente').not('avisos', 'cs', JSON.stringify([k])).select('id'); }).then(function (r) {
+          if (r.error || !(r.data || []).length) return;
+          Object.assign(x, cambios);
+          var para = [CORREO_COBRANZA]; if (x.usuario_email && para.indexOf(x.usuario_email) < 0) para.push(x.usuario_email);
+          return Promise.all(para.map(function (d) { return M.notificarA(d, msg, { tipo: 'promesa_cobranza', modulo: 'Cobranza' }); }));
+        }).catch(function (e) { console.warn('[cobranza] aviso de promesa', e); });
+      }));
+    }
     function nuevaGestion(pre, alGuardar) {
       pre = pre || {};
       var cli = Array.from(new Set((G.lista || []).map(function (x) { return x.cliente_nombre; }).filter(Boolean))).sort();
@@ -736,7 +797,7 @@
         var fila = { empresa: g('cg-emp'), cliente_nombre: g('cg-cli'), cliente_clave: g('cg-cve') || null, tipo: monto > 0 ? 'Promesa de pago' : g('cg-tipo'), resultado: g('cg-res'), contacto: g('cg-con') || null,
           monto_prometido: monto || null, fecha_promesa: g('cg-fprom') || null, estado_promesa: monto > 0 ? 'Pendiente' : null, documentos: g('cg-docs') || null, nota: g('cg-nota') || null, proximo_contacto: g('cg-prox') || null, usuario_email: u.correo, usuario_nombre: u.nombre };
         var b = this; b.disabled = true;
-        M.sb().then(function (c) { return c.from('cob_gestiones').insert(fila); }).then(function (r) { if (r.error) throw r.error; ov.remove(); avisarVendedor(fila); return cargarGest(); })
+        M.sb().then(function (c) { return (monto > 0 && fila.cliente_clave ? c.from('v_aspel_estado_cuenta').select('saldo_total').eq('empresa', codEmp(fila.empresa)).eq('clave', fila.cliente_clave).maybeSingle().then(function (s) { fila.saldo_al_prometer = s.data ? Number(s.data.saldo_total) || 0 : null; }) : Promise.resolve()).then(function () { return c.from('cob_gestiones').insert(fila); }); }).then(function (r) { if (r.error) throw r.error; ov.remove(); avisarVendedor(fila); return cargarGest(); })
           .then(function () { if (alGuardar) alGuardar(); }).catch(function (e) { b.disabled = false; alert('No se guardó: ' + (e.message || e)); });
       };
     }
@@ -760,13 +821,17 @@
         '<div class="tcm-hd"><div><h3>Llamadas y promesas</h3><p>Aquí ves a quién te toca llamar hoy y qué clientes prometieron pagar. Si un cliente promete pagar, anota cuánto y para cuándo; el portal te avisa si no cumple.</p></div>' +
         '<div class="tcm-acc"><button type="button" class="tcm-b" data-csv>' + svg(IC.bajar) + 'Exportar</button><button type="button" class="tcm-b pri" data-nueva>' + svg(IC.mas) + 'Anotar llamada</button></div></div>' +
         '<div class="tcm-kpis"><button type="button" class="tcm-kpi" data-tab="hoy"><small>Por contactar hoy</small><b>' + agenda.length + '</b><span>Clientes con contacto programado</span></button><button type="button" class="tcm-kpi" data-tab="prom"><small>Prometido por cobrar</small><b>' + M.money(pend.reduce(function (t, x) { return t + Number(x.monto_prometido || 0); }, 0)) + '</b><span>' + pend.length + ' promesas abiertas</span></button><button type="button" class="tcm-kpi" data-tab="venc"><small>Promesas vencidas</small><b style="color:#DC2626">' + venc.length + '</b><span>' + M.money(venc.reduce(function (t, x) { return t + Number(x.monto_prometido || 0); }, 0)) + '</span></button><div class="tcm-kpi"><small>Cumplidas este mes</small><b>' + M.money(cumpl.reduce(function (t, x) { return t + Number(x.monto_prometido || 0); }, 0)) + '</b><span>' + (efect == null ? 'Sin historial' : efect + '% de promesas se cumplen') + '</span></div></div>' +
+        (function () {
+          var al = pend.map(function (x) { return [x, infoProm(x)]; }).filter(function (a) { return a[1].dias != null && a[1].dias >= -1; }).sort(function (a, b) { return b[1].dias - a[1].dias; });
+          return al.length ? '<div class="tcm-note" style="border-left:4px solid #DC2626;margin-bottom:10px"><b>Promesas que necesitan atención</b>' + al.map(function (a) { var x = a[0], p = a[1]; return '<div style="margin-top:5px">' + M.badge(p.cuando, p.dias > 0 ? 'bad' : 'warn') + ' <b>' + esc(x.cliente_nombre) + '</b> prometió ' + M.money(x.monto_prometido) + (p.falta != null ? ' · <b>falta ' + M.money(p.falta) + '</b>' + (p.abonado > 0 ? ' (ya abonó ' + M.money(p.abonado) + ' según Aspel)' : '') : '') + '</div>'; }).join('') + '</div>' : '';
+        })() +
         '<div class="tcm-tabs">' + tabs.map(function (t) { return '<button type="button" class="tcm-tab' + (!G.cli && G.tab === t[0] ? ' on' : '') + '" data-tab="' + t[0] + '">' + t[1] + '<em>' + t[2] + '</em></button>'; }).join('') + (G.cli ? '<button type="button" class="tcm-tab on" data-tab="' + G.tab + '">Historial: ' + esc(G.cli) + ' ✕</button>' : '') + '</div>' +
         '<div class="tcm-bar"><input class="tcm-in" style="min-width:260px" placeholder="Buscar cliente, nota, contacto…" value="' + esc(G.q) + '" data-q></div>' +
         (l.length ? '<div class="tcm-tw"><table class="tcm-tb"><thead><tr><th>Fecha</th><th>Cliente</th><th>Gestión</th><th>Promesa</th><th>Próximo contacto</th><th>Registró</th><th></th></tr></thead><tbody>' + l.map(function (x) {
           var pv = promVencida(x);
           return '<tr><td>' + M.fechaHora(x.creado_en) + '</td><td><a href="javascript:void(0)" data-cli="' + esc(x.cliente_nombre) + '" style="font-weight:700;color:#1D2E73">' + esc(x.cliente_nombre) + '</a><small>' + esc(x.empresa || '') + '</small></td>' +
             '<td><b>' + esc(x.tipo) + '</b> · ' + esc(x.resultado || '') + (x.contacto ? '<small>Con ' + esc(x.contacto) + '</small>' : '') + (x.nota ? '<small style="color:#475569;max-width:360px;white-space:normal">' + esc(x.nota) + '</small>' : '') + '</td>' +
-            '<td>' + (x.monto_prometido ? '<b>' + M.money(x.monto_prometido) + '</b><small>para el ' + M.fecha(x.fecha_promesa) + '</small>' + M.badge(pv ? 'Vencida' : x.estado_promesa, x.estado_promesa === 'Cumplida' ? 'ok' : x.estado_promesa === 'Incumplida' || pv ? 'bad' : 'warn') : '—') + '</td>' +
+            '<td>' + (x.monto_prometido ? '<b>' + M.money(x.monto_prometido) + '</b><small>para el ' + M.fecha(x.fecha_promesa) + '</small>' + M.badge(pv ? 'Vencida' : x.estado_promesa, x.estado_promesa === 'Cumplida' ? 'ok' : x.estado_promesa === 'Incumplida' || pv ? 'bad' : 'warn') + (x.estado_promesa === 'Pendiente' ? (function (p) { return '<small>' + esc(p.cuando) + (p.falta != null ? ' · falta ' + M.money(p.falta) : '') + '</small>'; })(infoProm(x)) : '') : '—') + '</td>' +
             '<td>' + (x.proximo_contacto ? M.fecha(x.proximo_contacto) : '—') + '</td><td>' + esc(x.usuario_nombre || '') + '</td>' +
             '<td class="tcm-ac">' + (x.estado_promesa === 'Pendiente' ? '<button type="button" class="tcm-ib" title="Ya pagó: marcar cumplida" data-cum="' + x.id + '">' + svg(IC.ok, 15) + '</button><button type="button" class="tcm-ib" title="No pagó: marcar incumplida" data-inc="' + x.id + '">' + svg(IC.no, 15) + '</button>' : '') + '<button type="button" class="tcm-ib" title="Nueva gestión con este cliente" data-otra="' + x.id + '">' + svg(IC.mas, 15) + '</button></td></tr>';
         }).join('') + '</tbody></table></div>' : M.vacio(G.tab === 'hoy' ? 'Nadie por contactar hoy' : 'Sin registros', 'Registra cada llamada, mensaje o promesa para tener el historial completo del cliente.'));
@@ -818,8 +883,8 @@
     window.tcRegistrarModulo({ id: 'cob-cartera', titulo: 'Quién nos debe', orden: 10, icono: 'M3 3v18h18M7 14l4-4 4 4 5-5', ayuda: 'Paso 1: los clientes que deben dinero, del más urgente al menos urgente', areas: ['Cobranza', 'Contraloría', 'Ingresos', 'Administración'],
       abrir: function (el, ctx) { el.innerHTML = M.skeleton(5); cargarCartera().then(function () { pintarCartera(el, ctx); }); } });
     window.tcRegistrarModulo({ id: 'cob-gest', titulo: 'Llamadas y promesas', orden: 11, icono: 'M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z', ayuda: 'Paso 2: a quién toca llamar hoy y qué prometió pagar cada cliente', areas: ['Cobranza', 'Administración'],
-      abrir: function (el, ctx) { el.innerHTML = M.skeleton(5); cargarGest().then(function () { pintarGest(el, ctx); }); },
-      contar: function () { return cargarGest().then(function () { var hoy = M.hoy(), u = {}; (G.lista || []).forEach(function (x) { var k = M.norm(x.cliente_nombre); if (!u[k]) u[k] = x; }); return Object.keys(u).filter(function (k) { return u[k].proximo_contacto && u[k].proximo_contacto <= hoy; }).length + (G.lista || []).filter(promVencida).length; }); } });
+      abrir: function (el, ctx) { el.innerHTML = M.skeleton(5); cargarGest().then(function () { pintarGest(el, ctx); revisarAvisos(); }); },
+      contar: function () { return cargarGest().then(revisarAvisos).then(function () { var hoy = M.hoy(), u = {}; (G.lista || []).forEach(function (x) { var k = M.norm(x.cliente_nombre); if (!u[k]) u[k] = x; }); return Object.keys(u).filter(function (k) { return u[k].proximo_contacto && u[k].proximo_contacto <= hoy; }).length + (G.lista || []).filter(promVencida).length; }); } });
     window.tcRegistrarModulo({ id: 'cob-com', titulo: 'Comisiones', orden: 30, icono: 'M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6', ayuda: 'Archivo base y cálculo de comisiones de cobranza', areas: ['Cobranza', 'Administración'],
       abrir: function (el, ctx) { el.innerHTML = M.skeleton(3); cargarCom().then(function () { pintarCom(el, ctx); }); },
       contar: function () { return cargarCom().then(function () { return (CM.lista || []).length ? 0 : 1; }); } });
