@@ -216,7 +216,7 @@
       if (!SURT) SURT = (window.tcSbListarTodosSurtidos ? window.tcSbListarTodosSurtidos() : Promise.resolve([])).then(function (l) {
         l = l || [];
         if (window.tcSbResumenEvidenciasDocs && l.length) return window.tcSbResumenEvidenciasDocs(l.map(function (p) { return p.id; })).then(function (r) {
-          l.forEach(function (p) { var ev = (r.evidencias || {})[p.id] || {}; RESEV[p.id] = { salida: !!(ev.salida || ev.general), remision: !!ev.remision, docs: ((r.documentos || {})[p.id] || 0) > 0 }; }); return l;
+          l.forEach(function (p) { var ev = (r.evidencias || {})[p.id] || {}, alguna = Object.keys(ev).some(function (k) { return !!ev[k]; }); RESEV[p.id] = { salida: alguna, remision: !!ev.remision, docs: ((r.documentos || {})[p.id] || 0) > 0 }; }); return l;
         }).catch(function () { return l; });
         return l;
       }).catch(function () { return []; });
@@ -334,6 +334,41 @@
         if (cli && cli.clave) nuevaGestion({ empresa: emp, cliente_clave: cli.clave, cliente_nombre: cli.nombre, tipo: 'Correo', documentos: docs.join(', ') }, cli.alGuardar);
       }).catch(function (e) { alert('No se pudo poner en cola: ' + ((e && e.message) || e) + (/cob_envios/.test(String(e && e.message)) ? '\nFalta crear la tabla cob_envios en Supabase.' : '')); });
     }
+    /* ── Ver la factura ORIGINAL de Aspel (21-dic-2026): si ya está en cob_cfdi se abre; si no, se le pide al
+          programa de la PC de Aspel (cob_envios con para='portal') y se espera a que la suba. ── */
+    function abrirOriginal(cve, btn) {
+      cve = lim(cve); var txt = btn ? btn.innerHTML : '';
+      function abrir(r) {
+        if (r.pdf_b64) {
+          var bin = atob(r.pdf_b64), arr = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+          window.open(URL.createObjectURL(new Blob([arr], { type: 'application/pdf' })), '_blank');
+        } else if (r.xml) {
+          var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([r.xml], { type: 'application/xml' })); a.download = cve + '.xml'; document.body.appendChild(a); a.click(); a.remove();
+          alert('Esta factura nunca se imprimió en Aspel, así que no tiene PDF original. Se descargó su XML timbrado (el original). Si necesitas el PDF de Aspel, imprímela una vez en Aspel y vuelve a abrirla aquí.');
+        }
+      }
+      function leer() { return M.sb().then(function (c) { return c.from('cob_cfdi').select('xml,pdf_b64,actualizado_en').eq('empresa', C.emp).eq('cve_doc', cve).maybeSingle(); }).then(function (r) { if (r.error) throw r.error; return r.data; }); }
+      if (btn) { btn.disabled = true; btn.innerHTML = 'Buscando en Aspel…'; }
+      var fin = function () { if (btn) { btn.disabled = false; btn.innerHTML = txt; } };
+      return leer().then(function (r) {
+        if (r && r.pdf_b64) { fin(); return abrir(r); }
+        // No está (o está sin PDF): se le pide a la PC de Aspel que la traiga
+        return M.sb().then(function (c) { return c.from('cob_envios').insert({ empresa: C.emp, documentos: cve, para: 'portal', asunto: 'Traer factura original al portal', estado: 'pendiente', creado_por: (M.usuario() || {}).correo || null }); }).then(function (q) {
+          if (q.error) throw q.error;
+          var n = 0;
+          (function esperar() {
+            setTimeout(function () {
+              leer().then(function (x) {
+                if (x && (x.pdf_b64 || x.xml) && (!r || x.actualizado_en !== r.actualizado_en)) { fin(); return abrir(x); }
+                if (++n < 25) return esperar();
+                fin(); if (r && r.xml) return abrir(r);
+                alert('La PC de Aspel no contestó. Revisa que esté abierto "iniciar-envio-facturas.bat" en TECNOSERVER.');
+              }).catch(function () { if (++n < 25) esperar(); else fin(); });
+            }, 4000);
+          })();
+        });
+      }).catch(function (e) { fin(); alert('No se pudo abrir la factura original: ' + ((e && e.message) || e) + (/cob_cfdi/.test(String(e && e.message)) ? '\nFalta crear la tabla cob_cfdi en Supabase.' : '')); });
+    }
     function lineaTiempo(ch, f, ent, oss) {
       var pasos = PASOS.map(function (p) { var d = ch[p[0]]; return { k: p[0], t: p[1], c: p[2], d: d }; });
       pasos.splice(2, 0, { k: 'O', t: 'Orden de servicio', c: '#6D28D9', os: oss || [] });
@@ -358,7 +393,7 @@
       doc = String(doc || '').trim(); if (!doc) return;
       var ICK = 'M20 6L9 17l-5-5';
       var cuerpo = '<p class="tcm-muted" style="margin:0 0 10px">Aquí ves de qué se trata la factura, de qué pedido o servicio salió y las pruebas de que se entregó. <b>Marca</b> lo que le quieras mandar al cliente y usa los botones de abajo.</p>' +
-        '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px"><button type="button" class="tcm-b pri" data-xpdf>' + svg(IC.bajar, 14) + 'Ver la factura y su historial (PDF)</button><button type="button" class="tcm-b" data-xorig title="Manda el PDF y XML timbrados que guarda Aspel, desde el correo de Cobranza">' + svg('M4 4h16v16H4zM4 6l8 7 8-7', 14) + 'Mandar factura original por correo</button></div>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px"><button type="button" class="tcm-b pri" data-xpdf>' + svg(IC.bajar, 14) + 'Ver la factura y su historial (PDF)</button><button type="button" class="tcm-b pri" data-xver title="Abre el PDF original que imprimió Aspel (o su XML timbrado)">' + svg('M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6', 14) + 'Ver factura original (Aspel)</button><button type="button" class="tcm-b" data-xorig title="Manda el PDF y XML timbrados que guarda Aspel, desde el correo de Cobranza">' + svg('M4 4h16v16H4zM4 6l8 7 8-7', 14) + 'Mandar factura original por correo</button></div>' +
         '<h4 style="margin:4px 0 6px">Historial de documentos</h4><div data-xcad class="tcm-muted" style="margin-bottom:12px">Armando el historial desde la cotización…</div>' +
         '<h4 style="margin:10px 0 6px">Pedido de Almacén</h4><div data-xped>' + M.skeleton(1) + '</div>' +
         '<h4 style="margin:14px 0 6px">Servicio de Operaciones</h4><div data-xos>' + M.skeleton(1) + '</div>';
@@ -380,13 +415,14 @@
       }
       function contar() { var n = ov.querySelectorAll('[data-sel]:checked').length; q('[data-xn]').textContent = n + ' seleccionado' + (n === 1 ? '' : 's'); }
       ov.addEventListener('change', function (e) { if (e.target && e.target.hasAttribute('data-sel')) contar(); });
+      q('[data-xver]').onclick = function () { abrirOriginal(doc, this); };
       q('[data-xorig]').onclick = function () { enviarOriginal([doc], cli && cli.mail, cli); };
       q('[data-xpdf]').onclick = function () { if (window.tcVerDocAspel) window.tcVerDocAspel(doc, 'F'); else alert('No cargó el visor de Aspel. Recarga con Cmd+Shift+R.'); };
       // 1) Cadena de Aspel: pedido → remisión → factura
       var cadena = Promise.all([cadenasLote([doc]), surtidos(), cierres()]).then(function (r) {
         var ch = CAD[doc] || {}, l = PASOS.filter(function (p) { return ch[p[0]]; }).map(function (p) { return { tip: p[0], cve: ch[p[0]].cve }; });
         q('[data-xcad]').innerHTML = lineaTiempo(ch, f, entregaDe(pedidoDe(r[1], ch)), osDe(r[2], ch, doc)) + (ch.P || ch.R || ch.C ? '' : '<p style="margin:6px 0 0;color:#B45309;font-size:12px">Esta factura se capturó en Aspel sin ligarla a su pedido o remisión. Para que el historial salga completo, en Aspel se debe facturar desde la remisión o el pedido.</p>');
-        ov.querySelectorAll('[data-xdoc]').forEach(function (b) { b.onclick = function () { if (window.tcVerDocAspel) window.tcVerDocAspel(b.getAttribute('data-xdoc'), b.getAttribute('data-xtip')); }; });
+        ov.querySelectorAll('[data-xdoc]').forEach(function (b) { b.onclick = function () { var d = b.getAttribute('data-xdoc'), t = b.getAttribute('data-xtip'); if (d === doc && (!t || t === 'F')) abrirOriginal(d); else if (window.tcVerDocAspel) window.tcVerDocAspel(d, t); }; });
         return l;
       });
       cadena.then(function (l) {
