@@ -745,15 +745,15 @@
     }
     function infoProm(x) {
       var monto = Number(x.monto_prometido) || 0, docs = docsDe(x.documentos).filter(function (d) { return d in SP.docs; });
-      var kc = codEmp(x.empresa) + '|' + x.cliente_clave, falta = null;
-      if (docs.length) falta = Math.min(monto, docs.reduce(function (t, d) { return t + SP.docs[d]; }, 0));
-      else if (x.cliente_clave && kc in SP.cli) {
-        var ahora = SP.cli[kc];
-        falta = x.saldo_al_prometer != null ? Math.max(0, monto - Math.max(0, Number(x.saldo_al_prometer) - ahora)) : Math.min(monto, ahora);
-      }
+      var kc = codEmp(x.empresa) + '|' + x.cliente_clave, falta = null, ahora = x.cliente_clave && kc in SP.cli ? SP.cli[kc] : null;
+      // Lo que falta se mide con el saldo del cliente en Aspel (pagos y notas de crédito); las facturas anotadas solo confirman cuando ya están todas en cero.
+      if (ahora !== null) falta = x.saldo_al_prometer != null ? Math.max(0, monto - Math.max(0, Number(x.saldo_al_prometer) - ahora)) : Math.min(monto, ahora);
+      if (docs.length && docs.every(function (d) { return SP.docs[d] <= 0.5; })) falta = 0;
+      else if (falta === null && docs.length) falta = Math.min(monto, docs.reduce(function (t, d) { return t + SP.docs[d]; }, 0));
+      if (falta !== null) falta = Math.round(falta * 100) / 100;
       var dias = M.diasEntre(x.fecha_promesa);
       var cuando = dias == null ? '' : dias > 0 ? 'Vencida hace ' + dias + (dias === 1 ? ' día' : ' días') : dias === 0 ? 'Vence hoy' : dias === -1 ? 'Vence mañana' : 'Vence en ' + (-dias) + ' días';
-      return { falta: falta, pagada: falta !== null && falta <= 1, dias: dias, cuando: cuando, abonado: falta === null ? null : Math.max(0, monto - falta) };
+      return { falta: falta, pagada: falta !== null && monto >= 1 && falta <= 0.5, dias: dias, cuando: cuando, abonado: falta === null ? null : Math.round(Math.max(0, monto - falta) * 100) / 100 };
     }
     function revisarAvisos() {
       var pend = (G.lista || []).filter(function (x) { return x.monto_prometido > 0 && x.estado_promesa === 'Pendiente'; });
