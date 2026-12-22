@@ -180,11 +180,20 @@
       var qi = box.querySelector('[data-q]'); qi.oninput = function () { estado.q = qi.value; estado.pag = 0; clearTimeout(qi._t); qi._t = setTimeout(function () { pintar(box, ctx); var x = box.querySelector('[data-q]'); x.focus(); x.setSelectionRange(x.value.length, x.value.length); }, 250); };
       box.querySelector('[data-sync]').onclick = function () { var b = this; b.disabled = true; b.textContent = 'Buscando…'; sincronizar(true).then(function (k) { return cargar().then(function (f) { return ligarOS(f); }).then(function () { pintar(box, ctx); if (k) alert('Se agregaron ' + k + ' informes nuevos por entregar.'); }); }).catch(function (e) { b.disabled = false; alert((e && e.message) || e); }); };
       box.querySelectorAll('[data-subir]').forEach(function (b) { b.onclick = function () { subir(porId(b.getAttribute('data-subir')), box, ctx); }; });
-      box.querySelectorAll('[data-ver]').forEach(function (b) { b.onclick = function () { var f = porId(b.getAttribute('data-ver')); if (f && f.archivo && f.archivo.path) M.abrirArchivo(f.archivo.path); }; });
+      box.querySelectorAll('[data-ver]').forEach(function (b) { b.onclick = function () { abrirInf(porId(b.getAttribute('data-ver'))); }; });
       box.querySelectorAll('[data-na]').forEach(function (b) { b.onclick = function () { noAplica(porId(b.getAttribute('data-na')), box, ctx); }; });
       box.querySelectorAll('[data-os]').forEach(function (b) { b.onclick = function () { editarOS(porId(b.getAttribute('data-os')), box, ctx); }; });
     }
     function porId(id) { return estado.filas.find(function (f) { return f.id === id; }); }
+    // El PDF puede venir de la oficina (finanzas-docs) o de la app de técnicos (ops-evidencias)
+    function abrirInf(f) {
+      var a = f && f.archivo; if (!a || !a.path) return;
+      if (!a.bucket || a.bucket === 'finanzas-docs') return M.abrirArchivo(a.path);
+      var w = window.open('', '_blank');
+      M.sb().then(function (c) { return c.storage.from(a.bucket).createSignedUrl(a.path, 600); }).then(function (r) {
+        if (r.error) throw r.error; if (w) w.location = r.data.signedUrl; else window.open(r.data.signedUrl, '_blank');
+      }).catch(function (e) { if (w) w.close(); alert('No pude abrir el informe: ' + ((e && e.message) || e)); });
+    }
 
     function fila(f) {
       var s = ST[f.estatus] || ST.pendiente;
@@ -242,7 +251,7 @@
         docs = (docs || []).map(lim).filter(Boolean); if (!docs.length) return Promise.resolve([]);
         return M.sb().then(function (c) { return c.from('ops_informes').select('*').in('documento', docs); }).then(function (r) { return r.error ? [] : (r.data || []); }).catch(function () { return []; });
       },
-      abrirArchivo: function (f) { if (f && f.archivo && f.archivo.path) M.abrirArchivo(f.archivo.path); }
+      abrirArchivo: abrirInf
     };
 
     window.tcRegistrarModulo({
