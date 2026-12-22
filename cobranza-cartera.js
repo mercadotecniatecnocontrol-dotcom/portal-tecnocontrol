@@ -336,6 +336,36 @@
     }
     /* ── Ver la factura ORIGINAL de Aspel (21-dic-2026): si ya está en cob_cfdi se abre; si no, se le pide al
           programa de la PC de Aspel (cob_envios con para='portal') y se espera a que la suba. ── */
+    /* ── Ligas públicas de la factura original (22-dic-2026): el cliente abre factura.html y ve/descarga el PDF y XML de Aspel.
+          Antes de mandar la liga se asegura que la factura ya esté en el portal (si no, se le pide a la PC de Aspel). ── */
+    var URL_FACT = 'https://mercadotecniatecnocontrol-dotcom.github.io/portal-tecnocontrol/factura.html';
+    function ligasOriginales(docs, aviso) {
+      docs = (docs || []).map(lim).filter(Boolean);
+      var listos = {}, pedidos = false, n = 0;
+      function revisar() {
+        return M.sb().then(function (c) { return c.from('cob_cfdi').select('cve_doc,uuid').eq('empresa', C.emp).in('cve_doc', docs).not('pdf_b64', 'is', null); }).then(function (r) {
+          if (r.error) throw r.error;
+          (r.data || []).forEach(function (x) { listos[lim(x.cve_doc)] = x.uuid || ''; });
+          var faltan = docs.filter(function (d) { return !(d in listos); });
+          if (!faltan.length) return true;
+          if (!pedidos) {
+            pedidos = true;
+            return M.sb().then(function (c) { return c.from('cob_envios').insert(faltan.map(function (d) { return { empresa: C.emp, documentos: d, para: 'portal', asunto: 'Traer factura original al portal', estado: 'pendiente', creado_por: (M.usuario() || {}).correo || null }; })); }).then(function () { return false; });
+          }
+          return false;
+        });
+      }
+      return new Promise(function (ok, ko) {
+        (function ciclo() {
+          revisar().then(function (todo) {
+            if (aviso) aviso(Object.keys(listos).length, docs.length);
+            if (todo) return ok(docs.map(function (d) { return { cve: d, url: URL_FACT + '?f=' + encodeURIComponent(d) + (listos[d] ? '&u=' + encodeURIComponent(listos[d]) : '') }; }));
+            if (++n > 30) return ko(new Error('La PC de Aspel no contestó. Revisa que esté abierto "iniciar-envio-facturas.bat" en TECNOSERVER.'));
+            setTimeout(ciclo, 4000);
+          }).catch(ko);
+        })();
+      });
+    }
     function abrirOriginal(cve, btn, modo) {
       cve = lim(cve); var txt = btn ? btn.innerHTML : '';
       function bajar(blob, nom) { var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nom; document.body.appendChild(a); a.click(); a.remove(); }
@@ -475,18 +505,28 @@
       function seleccion() { return Array.prototype.map.call(ov.querySelectorAll('[data-sel]:checked'), function (c) { return { url: c.getAttribute('data-url'), nom: c.getAttribute('data-nom') }; }); }
       function mensaje(sel) {
         var lig = sel.filter(function (s) { return /^https?:/.test(s.url); }); var orig = sel.some(function (s) { return /^orig:/.test(s.url); });
-        return 'Buen día' + (cli && cli.nombre ? ', ' + cli.nombre : '') + '. Le compartimos los documentos de la factura ' + doc + (f ? ' por ' + M.money(pick(f, K.fSaldo)) : '') + (orig ? ' (le adjunto la factura original)' : '') + ':\n' + lig.map(function (s) { return '• ' + s.nom + ': ' + s.url; }).join('\n') + '\nQuedamos atentos. Gracias.';
+        return 'Buen día' + (cli && cli.nombre ? ', ' + cli.nombre : '') + '. Le compartimos los documentos de la factura ' + doc + (f ? ' por ' + M.money(pick(f, K.fSaldo)) : '') + ':\n' + lig.map(function (s) { return '• ' + s.nom + ': ' + s.url; }).join('\n') + '\nQuedamos atentos. Gracias.';
       }
       q('[data-xdes]').onclick = function () { var s = seleccion(); if (!s.length) { alert('Marca primero los documentos.'); return; } s.forEach(function (x) { if (/^orig:/.test(x.url)) return abrirOriginal(doc); if (/^data:/.test(x.url) && window.__cbAbrirArchivo) window.__cbAbrirArchivo(x.url); else window.open(x.url, '_blank'); }); };
       function enviar(medio) {
         var s = seleccion(); if (!s.length) { alert('Marca primero los documentos que le quieres mandar.'); return; }
         var orig = s.some(function (x) { return /^orig:/.test(x.url); });
         var internos = s.filter(function (x) { return !/^https?:/.test(x.url) && !/^orig:/.test(x.url); }).length;
-        if (orig) { alert('La factura original de Aspel se va a abrir para que la descargues y la adjuntes en el ' + (medio === 'wa' ? 'WhatsApp' : 'correo') + '.'); abrirOriginal(doc); }
         if (internos) alert(internos + ' de los documentos marcados están guardados dentro del portal y no tienen liga pública: usa "Abrir seleccionados", descárgalos y adjúntalos a mano.');
+        if (orig) {
+          // La factura original viaja como liga (factura.html); se asegura que ya esté en el portal antes de mandar
+          var ven = medio === 'wa' ? window.open('', '_blank') : null;
+          if (ven) ven.document.write('<p style="font-family:sans-serif;padding:20px">Preparando la factura…</p>');
+          return ligasOriginales([doc]).then(function (l) {
+            enviarYa(medio, s.filter(function (x) { return !/^orig:/.test(x.url); }).concat([{ url: l[0].url, nom: 'Factura original ' + doc + ' (PDF y XML)' }]), ven);
+          }).catch(function (e) { if (ven) ven.close(); alert((e && e.message) || e); });
+        }
+        enviarYa(medio, s, null);
+      }
+      function enviarYa(medio, s, ven) {
         var t = mensaje(s);
-        if (medio === 'wa') { var tel = String((cli && cli.tel) || prompt('Teléfono (WhatsApp) del cliente:', '') || '').replace(/\D/g, ''); if (!tel) return; if (cli && cli.clave && !cli.tel) { cli.tel = tel; guardarContacto(cli.clave, cli.nombre, tel, cli.mail).catch(function () {}); } if (tel.length === 10) tel = '52' + tel; window.open('https://wa.me/' + tel + '?text=' + encodeURIComponent(t), '_blank'); }
-        else { var m = String((cli && cli.mail) || prompt('Correo del cliente:', '') || '').trim(); if (!/@/.test(m)) return; if (cli && cli.clave && !cli.mail) { cli.mail = m; guardarContacto(cli.clave, cli.nombre, cli.tel, m).catch(function () {}); } window.location.href = 'mailto:' + m + '?subject=' + encodeURIComponent('Documentos de la factura ' + doc) + '&body=' + encodeURIComponent(t); }
+        if (medio === 'wa') { var tel = String((cli && cli.tel) || prompt('Teléfono (WhatsApp) del cliente:', '') || '').replace(/\D/g, ''); if (!tel) { if (ven) ven.close(); return; } if (cli && cli.clave && !cli.tel) { cli.tel = tel; guardarContacto(cli.clave, cli.nombre, tel, cli.mail).catch(function () {}); } if (tel.length === 10) tel = '52' + tel; var u = 'https://wa.me/' + tel + '?text=' + encodeURIComponent(t); if (ven) ven.location.href = u; else window.open(u, '_blank'); }
+        else { var m = String((cli && cli.mail) || prompt('Correo del cliente:', '') || '').trim(); if (!/@/.test(m)) { if (ven) ven.close(); return; } if (cli && cli.clave && !cli.mail) { cli.mail = m; guardarContacto(cli.clave, cli.nombre, cli.tel, m).catch(function () {}); } window.location.href = 'mailto:' + m + '?subject=' + encodeURIComponent('Documentos de la factura ' + doc) + '&body=' + encodeURIComponent(t); }
         if (cli && cli.clave) nuevaGestion({ empresa: EMP_ASPEL[C.emp], cliente_clave: cli.clave, cliente_nombre: cli.nombre, tipo: medio === 'wa' ? 'WhatsApp' : 'Correo', documentos: doc }, cli.alGuardar);
       }
       q('[data-xwa]').onclick = function () { enviar('wa'); };
@@ -587,7 +627,7 @@
             var d = pick(f, K.doc); return '<tr><td><b style="font-family:monospace">' + esc(d) + '</b></td><td>' + M.fecha(pick(f, K.fDoc)) + '</td><td>' + M.fecha(pick(f, K.fVenc)) + '</td><td class="r">' + M.money(pick(f, K.fSaldo)) + '</td><td class="tcm-ac"><button type="button" class="tcm-b" data-pv="' + esc(d) + '">Ver original</button></td></tr>';
           }).join('') + '<tr><td colspan="3"><b>Total</b></td><td class="r"><b>' + M.money(tot) + '</b></td><td></td></tr></tbody></table></div>' +
           '<label class="tcm-lb" style="margin-top:12px">Mensaje que le va a llegar (lo puedes cambiar)<textarea class="tcm-in" data-ptxt rows="7" style="font-family:inherit"></textarea></label>' +
-          '<p class="tcm-muted" style="margin:8px 0 0;font-size:12px">WhatsApp: <b>' + esc(tel || 'falta') + '</b> · Correo: <b>' + esc(/@/.test(mail) ? mail : 'falta') + '</b>. Por <b>correo</b> se mandan solas las facturas originales (PDF y XML) desde el correo de Cobranza. Por <b>WhatsApp</b> se manda el mensaje; usa "Descargar las facturas" para adjuntar los PDF.</p>';
+          '<p class="tcm-muted" style="margin:8px 0 0;font-size:12px">WhatsApp: <b>' + esc(tel || 'falta') + '</b> · Correo: <b>' + esc(/@/.test(mail) ? mail : 'falta') + '</b>. Por <b>correo</b> se mandan solas las facturas originales (PDF y XML) desde el correo de Cobranza. Por <b>WhatsApp</b> se manda el mensaje con una <b>liga de cada factura</b> para que el cliente vea y descargue su PDF y XML.</p>';
         var m2 = M.modal('Revisar antes de mandar · ' + nombre, b,
           '<button type="button" class="tcm-b" data-x>Cancelar</button><button type="button" class="tcm-b" data-pbaj style="margin-right:auto">' + svg(IC.bajar, 14) + 'Descargar las facturas</button>' +
           '<button type="button" class="tcm-b" data-pwa style="border-color:#16A34A;color:#16A34A">' + svg(IWA, 14) + 'Mandar por WhatsApp</button><button type="button" class="tcm-b pri" data-pmail>' + svg(IMAIL, 14) + 'Mandar por correo</button>', 820);
@@ -597,8 +637,16 @@
         p('[data-pbaj]').onclick = function () { var bt = this; bt.disabled = true; bt.textContent = 'Descargando…'; Promise.all(docs.map(function (d) { return abrirOriginal(d, null, 'bajar'); })).then(function () { setTimeout(function () { bt.disabled = false; bt.innerHTML = svg(IC.bajar, 14) + 'Descargar las facturas'; }, 3000); }); };
         p('[data-pwa]').onclick = function () {
           var w = telWa(); if (!w) { alert('Escribe el teléfono (WhatsApp) del cliente en la ficha.'); return; }
-          window.open('https://wa.me/' + w + '?text=' + encodeURIComponent(p('[data-ptxt]').value), '_blank'); m2.remove();
-          nuevaGestion({ empresa: emp, cliente_clave: clave, cliente_nombre: nombre, tipo: 'WhatsApp', documentos: docs.join(', ') }, recargar);
+          var bt = this, txt0 = bt.innerHTML, ven = window.open('', '_blank'); // se abre ya para que el navegador no la bloquee
+          if (ven) ven.document.write('<p style="font-family:sans-serif;padding:20px">Preparando las facturas para WhatsApp…</p>');
+          bt.disabled = true; bt.textContent = 'Preparando facturas…';
+          ligasOriginales(docs, function (a, b) { bt.textContent = 'Preparando facturas ' + a + ' de ' + b + '…'; }).then(function (l) {
+            var t = p('[data-ptxt]').value + '\n\n' + (l.length === 1 ? 'Su factura (PDF y XML):' : 'Sus facturas (PDF y XML):') + '\n' + l.map(function (x) { return '• ' + x.cve + ': ' + x.url; }).join('\n');
+            var u = 'https://wa.me/' + w + '?text=' + encodeURIComponent(t);
+            if (ven) ven.location.href = u; else window.open(u, '_blank');
+            m2.remove();
+            nuevaGestion({ empresa: emp, cliente_clave: clave, cliente_nombre: nombre, tipo: 'WhatsApp', documentos: docs.join(', ') }, recargar);
+          }).catch(function (e) { if (ven) ven.close(); bt.disabled = false; bt.innerHTML = txt0; alert((e && e.message) || e); });
         };
         p('[data-pmail]').onclick = function () {
           var m = String(q('#fc-mail').value || '').trim(); if (!/@/.test(m)) { m = lim(prompt('Correo del cliente:', '') || ''); if (!/@/.test(m)) return; q('#fc-mail').value = m; guardarAhora(); }
