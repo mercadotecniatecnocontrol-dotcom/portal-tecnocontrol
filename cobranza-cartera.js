@@ -336,9 +336,15 @@
     }
     /* ── Ver la factura ORIGINAL de Aspel (21-dic-2026): si ya está en cob_cfdi se abre; si no, se le pide al
           programa de la PC de Aspel (cob_envios con para='portal') y se espera a que la suba. ── */
-    function abrirOriginal(cve, btn) {
+    function abrirOriginal(cve, btn, modo) {
       cve = lim(cve); var txt = btn ? btn.innerHTML : '';
+      function bajar(blob, nom) { var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nom; document.body.appendChild(a); a.click(); a.remove(); }
       function abrir(r) {
+        if (modo === 'bajar') {
+          if (r.pdf_b64) { var b = atob(r.pdf_b64), u = new Uint8Array(b.length); for (var j = 0; j < b.length; j++) u[j] = b.charCodeAt(j); bajar(new Blob([u], { type: 'application/pdf' }), cve + '.pdf'); }
+          if (r.xml) bajar(new Blob([r.xml], { type: 'application/xml' }), cve + '.xml');
+          return;
+        }
         if (r.pdf_b64) {
           var bin = atob(r.pdf_b64), arr = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
           window.open(URL.createObjectURL(new Blob([arr], { type: 'application/pdf' })), '_blank');
@@ -511,16 +517,17 @@
           '<small class="tcm-muted" data-fcsrc style="display:block;margin-top:6px">Buscando el contacto en Aspel…</small></div>' +
         '<p class="tcm-muted" style="margin:0 0 10px">Clave Aspel <b>' + esc(clave) + '</b> · ' + esc(emp) + (vend ? ' · Vendedor: <b>' + (/^\d+$/.test(String(vend)) ? 'núm. ' : '') + esc(vend) + '</b>' : '') + '</p>' +
         '<div data-cal></div>' +
-        '<h4 style="margin:12px 0 2px">Facturas pendientes</h4><p class="tcm-muted" style="margin:0 0 6px">Anota lo que te dijo el cliente <b>en cada factura</b>, o mándale el recordatorio de esa factura por WhatsApp o correo.</p>' +
-        (fs.length ? '<div class="tcm-tw" style="max-height:340px;overflow:auto"><table class="tcm-tb"><thead><tr><th>Factura</th><th>Vence</th><th class="r">Saldo</th><th>Antigüedad</th><th>Última nota</th><th></th></tr></thead><tbody>' + fs.map(function (f) {
+        '<h4 style="margin:12px 0 2px">Facturas pendientes</h4><p class="tcm-muted" style="margin:0 0 6px">Anota lo que te dijo el cliente <b>en cada factura</b>, o <b>marca la casilla ☑</b> de las facturas que le quieras mandar (o la de arriba para todas) y toca <b>Revisar y mandar</b>.</p>' +
+        (fs.length ? '<div class="tcm-tw" style="max-height:340px;overflow:auto"><table class="tcm-tb"><thead><tr><th style="width:28px"><input type="checkbox" data-fall title="Marcar todas" style="width:17px;height:17px"></th><th>Factura</th><th>Vence</th><th class="r">Saldo</th><th>Antigüedad</th><th>Última nota</th><th></th></tr></thead><tbody>' + fs.map(function (f) {
           var d = antig(f), doc = pick(f, K.doc) || '';
-          return '<tr><td><a href="javascript:void 0" data-fexp="' + esc(doc) + '" title="Ver de qué se trata la factura, su pedido o servicio y las evidencias" style="color:#1D2E73"><b style="font-family:monospace">' + esc(doc || '—') + '</b></a><small>' + M.fecha(pick(f, K.fDoc)) + ' · ' + M.money(pick(f, K.fImporte)) + '</small><div data-hcad="' + esc(doc) + '" style="margin-top:3px"></div></td><td>' + M.fecha(pick(f, K.fVenc)) + '</td><td class="r"><b>' + M.money(pick(f, K.fSaldo)) + '</b></td><td>' +
+          return '<tr><td><input type="checkbox" data-fsel value="' + esc(doc) + '" title="Marcar para mandar" style="width:17px;height:17px"></td><td><a href="javascript:void 0" data-fexp="' + esc(doc) + '" title="Ver de qué se trata la factura, su pedido o servicio y las evidencias" style="color:#1D2E73"><b style="font-family:monospace">' + esc(doc || '—') + '</b></a><small>' + M.fecha(pick(f, K.fDoc)) + ' · ' + M.money(pick(f, K.fImporte)) + '</small><div data-hcad="' + esc(doc) + '" style="margin-top:3px"></div></td><td>' + M.fecha(pick(f, K.fVenc)) + '</td><td class="r"><b>' + M.money(pick(f, K.fSaldo)) + '</b></td><td>' +
             (d == null ? '—' : d > 0 ? M.badge(d + ' días vencida', d > 60 ? 'bad' : 'warn') : M.badge('Vence en ' + (-d) + ' días', 'info')) + '</td>' +
             '<td data-nota="' + esc(doc) + '" style="max-width:220px;font-size:12px;color:#475569">—</td>' +
             '<td class="tcm-ac" style="white-space:nowrap"><button type="button" class="tcm-b pri" data-fan="' + esc(doc) + '" title="Anotar llamada o promesa de esta factura">' + svg(IC.mas, 13) + 'Anotar</button> <button type="button" class="tcm-b" data-fexp="' + esc(doc) + '" title="Ver de qué se trata, su pedido o servicio, evidencias y documentos para mandar">' + svg('M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', 13) + 'Expediente</button> ' +
               '<button type="button" class="tcm-ib" data-fenv="whatsapp" data-doc="' + esc(doc) + '" title="Mandar recordatorio de esta factura por WhatsApp" style="color:#16A34A">' + svg(IWA, 15) + '</button>' +
               '<button type="button" class="tcm-ib" data-fenv="correo" data-doc="' + esc(doc) + '" title="Mandar la factura original de Aspel (PDF y XML) por correo">' + svg(IMAIL, 15) + '</button></td></tr>';
-        }).join('') + '</tbody></table></div>' : M.vacio('Sin facturas en el detalle', 'El saldo viene del estado de cuenta de Aspel (saldos antiguos o notas de cargo).')) +
+        }).join('') + '</tbody></table></div>' +
+          '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px;padding:10px 12px;border:1px solid #CBD5E1;border-radius:10px;background:#F8FAFC"><span data-fbar style="margin-right:auto;font-size:13px;color:#334155">Ninguna factura marcada</span><button type="button" class="tcm-b pri" data-fprev>Revisar y mandar las marcadas</button></div>' : M.vacio('Sin facturas en el detalle', 'El saldo viene del estado de cuenta de Aspel (saldos antiguos o notas de cargo).')) +
         '<h4 style="margin:14px 0 6px">Todo lo que se ha hablado con el cliente</h4><div data-hist>' + M.skeleton(2) + '</div>';
       var ov = M.modal('Ficha del cliente · ' + nombre, cuerpo,
         '<button type="button" class="tcm-b" data-x>Cerrar</button><button type="button" class="tcm-b" data-fcsv title="Descarga sus facturas en Excel">' + svg(IC.bajar) + 'Descargar lista</button><button type="button" class="tcm-b" data-fimp title="Abre el estado de cuenta listo para imprimir o guardar en PDF y mandárselo al cliente">' + svg(IC.bajar) + 'Estado de cuenta (PDF)</button><button type="button" class="tcm-b pri" data-fges>' + svg(IC.mas) + 'Anotar algo general</button>', 1000);
@@ -560,7 +567,47 @@
         else { var m = String(q('#fc-mail').value || '').trim(); if (!/@/.test(m)) { alert('Escribe el correo del cliente.'); q('#fc-mail').focus(); return; } enviarOriginal(docs || fs.map(function (f) { return pick(f, K.doc); }), m, { clave: clave, nombre: nombre, tel: q('#fc-tel').value, alGuardar: recargar }, texto(docs)); return; }
         nuevaGestion({ empresa: emp, cliente_clave: clave, cliente_nombre: nombre, tipo: medio === 'llamada' ? 'Llamada' : medio === 'whatsapp' ? 'WhatsApp' : 'Correo', documentos: docs ? docs.join(', ') : '' }, recargar);
       }
-      ov.querySelectorAll('[data-env]').forEach(function (b) { b.onclick = function () { contactar(b.getAttribute('data-env'), null); }; });
+      // Varias facturas: se marcan, se revisan (se puede abrir cada original) y se mandan juntas
+      function selDocs() { return Array.prototype.map.call(ov.querySelectorAll('[data-fsel]:checked'), function (c) { return c.value; }); }
+      function pintarBar() {
+        var d = selDocs(), el = q('[data-fbar]'); if (!el) return;
+        var tot = fs.filter(function (f) { return d.indexOf(pick(f, K.doc)) >= 0; }).reduce(function (t, f) { return t + Number(pick(f, K.fSaldo) || 0); }, 0);
+        el.innerHTML = d.length ? '<b>' + d.length + (d.length === 1 ? ' factura marcada' : ' facturas marcadas') + '</b> · ' + M.money(tot) : 'Ninguna factura marcada';
+        var all = q('[data-fall]'); if (all) all.checked = d.length && d.length === ov.querySelectorAll('[data-fsel]').length;
+      }
+      ov.querySelectorAll('[data-fsel]').forEach(function (c) { c.onchange = pintarBar; });
+      if (q('[data-fall]')) q('[data-fall]').onchange = function () { var v = this.checked; ov.querySelectorAll('[data-fsel]').forEach(function (c) { c.checked = v; }); pintarBar(); };
+      function revisar(docs) {
+        guardarAhora();
+        var l = fs.filter(function (f) { return docs.indexOf(pick(f, K.doc)) >= 0; });
+        var tot = l.reduce(function (t, f) { return t + Number(pick(f, K.fSaldo) || 0); }, 0);
+        var tel = q('#fc-tel').value, mail = q('#fc-mail').value;
+        var b = '<p class="tcm-muted" style="margin:0 0 10px">Estas son las <b>' + l.length + '</b> facturas que le vas a mandar a <b>' + esc(nombre) + '</b>. Toca <b>Ver original</b> para abrir la factura de Aspel y confirmar que es la correcta.</p>' +
+          '<div class="tcm-tw"><table class="tcm-tb"><thead><tr><th>Factura</th><th>Fecha</th><th>Vence</th><th class="r">Saldo</th><th></th></tr></thead><tbody>' + l.map(function (f) {
+            var d = pick(f, K.doc); return '<tr><td><b style="font-family:monospace">' + esc(d) + '</b></td><td>' + M.fecha(pick(f, K.fDoc)) + '</td><td>' + M.fecha(pick(f, K.fVenc)) + '</td><td class="r">' + M.money(pick(f, K.fSaldo)) + '</td><td class="tcm-ac"><button type="button" class="tcm-b" data-pv="' + esc(d) + '">Ver original</button></td></tr>';
+          }).join('') + '<tr><td colspan="3"><b>Total</b></td><td class="r"><b>' + M.money(tot) + '</b></td><td></td></tr></tbody></table></div>' +
+          '<label class="tcm-lb" style="margin-top:12px">Mensaje que le va a llegar (lo puedes cambiar)<textarea class="tcm-in" data-ptxt rows="7" style="font-family:inherit"></textarea></label>' +
+          '<p class="tcm-muted" style="margin:8px 0 0;font-size:12px">WhatsApp: <b>' + esc(tel || 'falta') + '</b> · Correo: <b>' + esc(/@/.test(mail) ? mail : 'falta') + '</b>. Por <b>correo</b> se mandan solas las facturas originales (PDF y XML) desde el correo de Cobranza. Por <b>WhatsApp</b> se manda el mensaje; usa "Descargar las facturas" para adjuntar los PDF.</p>';
+        var m2 = M.modal('Revisar antes de mandar · ' + nombre, b,
+          '<button type="button" class="tcm-b" data-x>Cancelar</button><button type="button" class="tcm-b" data-pbaj style="margin-right:auto">' + svg(IC.bajar, 14) + 'Descargar las facturas</button>' +
+          '<button type="button" class="tcm-b" data-pwa style="border-color:#16A34A;color:#16A34A">' + svg(IWA, 14) + 'Mandar por WhatsApp</button><button type="button" class="tcm-b pri" data-pmail>' + svg(IMAIL, 14) + 'Mandar por correo</button>', 820);
+        var p = function (s) { return m2.querySelector(s); };
+        p('[data-ptxt]').value = texto(docs);
+        m2.querySelectorAll('[data-pv]').forEach(function (x) { x.onclick = function () { abrirOriginal(x.getAttribute('data-pv'), x); }; });
+        p('[data-pbaj]').onclick = function () { var bt = this; bt.disabled = true; bt.textContent = 'Descargando…'; Promise.all(docs.map(function (d) { return abrirOriginal(d, null, 'bajar'); })).then(function () { setTimeout(function () { bt.disabled = false; bt.innerHTML = svg(IC.bajar, 14) + 'Descargar las facturas'; }, 3000); }); };
+        p('[data-pwa]').onclick = function () {
+          var w = telWa(); if (!w) { alert('Escribe el teléfono (WhatsApp) del cliente en la ficha.'); return; }
+          window.open('https://wa.me/' + w + '?text=' + encodeURIComponent(p('[data-ptxt]').value), '_blank'); m2.remove();
+          nuevaGestion({ empresa: emp, cliente_clave: clave, cliente_nombre: nombre, tipo: 'WhatsApp', documentos: docs.join(', ') }, recargar);
+        };
+        p('[data-pmail]').onclick = function () {
+          var m = String(q('#fc-mail').value || '').trim(); if (!/@/.test(m)) { m = lim(prompt('Correo del cliente:', '') || ''); if (!/@/.test(m)) return; q('#fc-mail').value = m; guardarAhora(); }
+          m2.remove(); enviarOriginal(docs, m, { clave: clave, nombre: nombre, tel: q('#fc-tel').value, alGuardar: recargar }, p('[data-ptxt]').value);
+        };
+      }
+      if (q('[data-fprev]')) q('[data-fprev]').onclick = function () { var d = selDocs(); if (!d.length) { alert('Marca la casilla ☑ de las facturas que le quieres mandar (o la de arriba para todas).'); return; } revisar(d); };
+      // Botones de arriba: llamar directo; WhatsApp/Correo pasan por la revisión (las marcadas, o todas si no hay ninguna marcada)
+      ov.querySelectorAll('[data-env]').forEach(function (b) { b.onclick = function () { var m = b.getAttribute('data-env'); if (m === 'llamada' || !fs.length) return contactar(m, null); var d = selDocs(); revisar(d.length ? d : fs.map(function (f) { return pick(f, K.doc); })); }; });
       ov.querySelectorAll('[data-fenv]').forEach(function (b) { b.onclick = function () { contactar(b.getAttribute('data-fenv'), [b.getAttribute('data-doc')]); }; });
       ov.querySelectorAll('[data-fexp]').forEach(function (b) { b.onclick = function () { var d = b.getAttribute('data-fexp'); expedienteFactura(d, fs.filter(function (f) { return pick(f, K.doc) === d; })[0], { clave: clave, nombre: nombre, tel: q('#fc-tel').value, mail: /@/.test(q('#fc-mail').value) ? q('#fc-mail').value : '', alGuardar: recargar }); }; });
       ov.querySelectorAll('[data-fan]').forEach(function (b) { b.onclick = function () { nuevaGestion({ empresa: emp, cliente_clave: clave, cliente_nombre: nombre, documentos: b.getAttribute('data-fan') }, recargar); }; });
