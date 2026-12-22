@@ -46,7 +46,9 @@ window.flCargarRolActual = async function() {
   let ultimoError = null;
   for (let intento = 1; intento <= 3; intento++) {
     try {
-      const fbFL = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js');
+      // 22-dic-2026: `usuarios` ya vive en Supabase; se lee por el puente, igual que el
+      // resto del portal. Leyendo Firestore directo siempre daba permission-denied.
+      const fbFL = await (window.tcFSPuente ? window.tcFSPuente() : import('https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js'));
       const snap = await fbFL.getDoc(fbFL.doc(db, 'usuarios', uid));
       if (snap.exists() && snap.data().activo !== false) {
         const d = snap.data();
