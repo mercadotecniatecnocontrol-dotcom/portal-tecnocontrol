@@ -392,8 +392,9 @@
     function expedienteFactura(doc, f, cli) {
       doc = String(doc || '').trim(); if (!doc) return;
       var ICK = 'M20 6L9 17l-5-5';
-      var cuerpo = '<p class="tcm-muted" style="margin:0 0 10px">Aquí ves de qué se trata la factura, de qué pedido o servicio salió y las pruebas de que se entregó. <b>Marca</b> lo que le quieras mandar al cliente y usa los botones de abajo.</p>' +
+      var cuerpo = '<p class="tcm-muted" style="margin:0 0 10px">Aquí ves de qué se trata la factura, de qué pedido o servicio salió y las pruebas de que se entregó. Para mandarle algo al cliente, <b>marca su casilla ☑</b> (la factura original, fotos de entrega, reporte del servicio…) y usa los botones de abajo.</p>' +
         '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px"><button type="button" class="tcm-b pri" data-xpdf>' + svg(IC.bajar, 14) + 'Ver la factura y su historial (PDF)</button><button type="button" class="tcm-b pri" data-xver title="Abre el PDF original que imprimió Aspel (o su XML timbrado)">' + svg('M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6', 14) + 'Ver factura original (Aspel)</button><button type="button" class="tcm-b" data-xorig title="Manda el PDF y XML timbrados que guarda Aspel, desde el correo de Cobranza">' + svg('M4 4h16v16H4zM4 6l8 7 8-7', 14) + 'Mandar factura original por correo</button></div>' +
+        '<label style="display:flex;align-items:center;gap:8px;border:1px solid #CBD5E1;border-radius:10px;padding:10px 12px;margin-bottom:12px;cursor:pointer;font-size:13px;color:#0A1628;background:#F8FAFC"><input type="checkbox" data-sel data-url="orig:' + esc(doc) + '" data-nom="Factura original ' + esc(doc) + '" style="width:18px;height:18px"><span><b>Factura original de Aspel</b> (PDF timbrado)<small style="display:block;color:#64748B">Márcala para mandársela al cliente junto con lo demás.</small></span></label>' +
         '<h4 style="margin:4px 0 6px">Historial de documentos</h4><div data-xcad class="tcm-muted" style="margin-bottom:12px">Armando el historial desde la cotización…</div>' +
         '<h4 style="margin:10px 0 6px">Pedido de Almacén</h4><div data-xped>' + M.skeleton(1) + '</div>' +
         '<h4 style="margin:14px 0 6px">Servicio de Operaciones</h4><div data-xos>' + M.skeleton(1) + '</div>';
@@ -467,13 +468,15 @@
       // Envío: las ligas públicas viajan en el mensaje; los archivos guardados dentro del portal (fotos internas) se abren para descargarlos y adjuntarlos a mano.
       function seleccion() { return Array.prototype.map.call(ov.querySelectorAll('[data-sel]:checked'), function (c) { return { url: c.getAttribute('data-url'), nom: c.getAttribute('data-nom') }; }); }
       function mensaje(sel) {
-        var lig = sel.filter(function (s) { return /^https?:/.test(s.url); });
-        return 'Buen día' + (cli && cli.nombre ? ', ' + cli.nombre : '') + '. Le compartimos los documentos de la factura ' + doc + (f ? ' por ' + M.money(pick(f, K.fSaldo)) : '') + ':\n' + lig.map(function (s) { return '• ' + s.nom + ': ' + s.url; }).join('\n') + '\nQuedamos atentos. Gracias.';
+        var lig = sel.filter(function (s) { return /^https?:/.test(s.url); }); var orig = sel.some(function (s) { return /^orig:/.test(s.url); });
+        return 'Buen día' + (cli && cli.nombre ? ', ' + cli.nombre : '') + '. Le compartimos los documentos de la factura ' + doc + (f ? ' por ' + M.money(pick(f, K.fSaldo)) : '') + (orig ? ' (le adjunto la factura original)' : '') + ':\n' + lig.map(function (s) { return '• ' + s.nom + ': ' + s.url; }).join('\n') + '\nQuedamos atentos. Gracias.';
       }
-      q('[data-xdes]').onclick = function () { var s = seleccion(); if (!s.length) { alert('Marca primero los documentos.'); return; } s.forEach(function (x) { if (/^data:/.test(x.url) && window.__cbAbrirArchivo) window.__cbAbrirArchivo(x.url); else window.open(x.url, '_blank'); }); };
+      q('[data-xdes]').onclick = function () { var s = seleccion(); if (!s.length) { alert('Marca primero los documentos.'); return; } s.forEach(function (x) { if (/^orig:/.test(x.url)) return abrirOriginal(doc); if (/^data:/.test(x.url) && window.__cbAbrirArchivo) window.__cbAbrirArchivo(x.url); else window.open(x.url, '_blank'); }); };
       function enviar(medio) {
         var s = seleccion(); if (!s.length) { alert('Marca primero los documentos que le quieres mandar.'); return; }
-        var internos = s.filter(function (x) { return !/^https?:/.test(x.url); }).length;
+        var orig = s.some(function (x) { return /^orig:/.test(x.url); });
+        var internos = s.filter(function (x) { return !/^https?:/.test(x.url) && !/^orig:/.test(x.url); }).length;
+        if (orig) { alert('La factura original de Aspel se va a abrir para que la descargues y la adjuntes en el ' + (medio === 'wa' ? 'WhatsApp' : 'correo') + '.'); abrirOriginal(doc); }
         if (internos) alert(internos + ' de los documentos marcados están guardados dentro del portal y no tienen liga pública: usa "Abrir seleccionados", descárgalos y adjúntalos a mano.');
         var t = mensaje(s);
         if (medio === 'wa') { var tel = String((cli && cli.tel) || prompt('Teléfono (WhatsApp) del cliente:', '') || '').replace(/\D/g, ''); if (!tel) return; if (cli && cli.clave && !cli.tel) { cli.tel = tel; guardarContacto(cli.clave, cli.nombre, tel, cli.mail).catch(function () {}); } if (tel.length === 10) tel = '52' + tel; window.open('https://wa.me/' + tel + '?text=' + encodeURIComponent(t), '_blank'); }
