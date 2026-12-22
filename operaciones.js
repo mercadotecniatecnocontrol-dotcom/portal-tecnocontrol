@@ -16312,7 +16312,7 @@
                     </div>
 
                     <label style="font-size:11.5px;color:#64748b;font-weight:600;">Fecha y hora programada del trabajo</label>
-                    <input type="datetime-local" id="ops-fol-programada" value="${opsEsc(programadaDefault)}" onchange="window.opsFolioSugerirTecnicos('${id || ""}')" style="width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:8px 10px;font-size:13px;margin:4px 0 10px;">
+                    <input type="datetime-local" id="ops-fol-programada" value="${opsEsc(opsFolioFechaInput(programadaDefault, true))}" onchange="window.opsFolioSugerirTecnicos('${id || ""}')" style="width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:8px 10px;font-size:13px;margin:4px 0 10px;">
                     <div style="font-size:10px;color:#94a3b8;margin:-6px 0 10px;">Esta es la fecha que se ve en el Calendario — distinta de la fecha de solicitud.</div>
                     <label style="font-size:11.5px;color:#64748b;font-weight:600;">Fecha de fin <span style="font-weight:500;color:#94a3b8;">(si dura más de un día)</span></label>
                     <input type="date" id="ops-fol-fecha-fin" value="${opsEsc(f && opsFolioFechaFin(f) && opsFolioFechaFin(f) !== (f.fechaProgramada || "").slice(0, 10) ? opsFolioFechaFin(f) : "")}" style="width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:8px 10px;font-size:13px;margin:4px 0 4px;">
@@ -16353,21 +16353,21 @@
                     </select>
 
                     <label style="font-size:11.5px;color:#64748b;font-weight:600;">Fecha y hora de solicitud</label>
-                    <input type="datetime-local" id="ops-fol-solicitud" value="${solicitudDefault}" oninput="window.opsFolioActualizarVencimientoPreview()" style="width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:8px 10px;font-size:13px;margin:4px 0 10px;">
+                    <input type="datetime-local" id="ops-fol-solicitud" value="${f?.fechaSolicitud ? opsFolioFechaInput(f.fechaSolicitud, true) : solicitudDefault}" oninput="window.opsFolioActualizarVencimientoPreview()" style="width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:8px 10px;font-size:13px;margin:4px 0 10px;">
 
                     <label style="font-size:11.5px;color:#64748b;font-weight:600;">Vencimiento original (SLA)</label>
                     <div id="ops-fol-vencimiento-preview" style="display:none;background:#eef2ff;border:1px solid #c7d2fe;border-radius:8px;padding:8px 10px;font-size:13px;margin:4px 0 10px;color:#3730a3;"></div>
                     <div id="ops-fol-vencimiento-manual-wrap" style="display:none;">
-                        <input type="datetime-local" id="ops-fol-vencimiento" value="${f?.vencimiento && !vencAuto ? f.vencimiento : ""}" style="width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:8px 10px;font-size:13px;margin:4px 0 10px;">
+                        <input type="datetime-local" id="ops-fol-vencimiento" value="${f?.vencimiento && !vencAuto ? opsFolioFechaInput(f.vencimiento, true) : ""}" style="width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:8px 10px;font-size:13px;margin:4px 0 10px;">
                         <div style="font-size:10px;color:#94a3b8;margin:-6px 0 10px;">Sin Cliente + Prioridad no se puede calcular automático — captúralo manual (folios legacy/importados).</div>
                     </div>
                     ${secCierra("sla")}
 
                     <div style="display:flex;gap:8px;">
                         <div style="flex:1;"><label style="font-size:11.5px;color:#64748b;font-weight:600;">Fecha de atención</label>
-                        <input type="date" id="ops-fol-atencion" value="${f?.fechaAtencion || ""}" style="width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:8px 10px;font-size:13px;margin:4px 0 4px;"></div>
+                        <input type="date" id="ops-fol-atencion" value="${opsFolioFechaInput(f?.fechaAtencion, false)}" style="width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:8px 10px;font-size:13px;margin:4px 0 4px;"></div>
                         <div style="flex:1;"><label style="font-size:11.5px;color:#64748b;font-weight:600;">Fecha de solución</label>
-                        <input type="date" id="ops-fol-solucion" value="${f?.fechaSolucion || ""}" style="width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:8px 10px;font-size:13px;margin:4px 0 4px;"></div>
+                        <input type="date" id="ops-fol-solucion" value="${opsFolioFechaInput(f?.fechaSolucion, false)}" style="width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:8px 10px;font-size:13px;margin:4px 0 4px;"></div>
                     </div>
                     <div style="font-size:10px;color:#94a3b8;margin:0 0 10px;">Atención: solo si cerró en tiempo pero quedó un pendiente (no usa la tabla de SLA). Solución: folio 100% cerrado.</div>
 
@@ -16711,6 +16711,36 @@
         }
     };
 
+    // ── Editar folio sin perder datos (22-dic-2026) ──
+    // Los servicios que el técnico cierra en la app guardan las fechas con segundos y zona
+    // horaria (…T02:31:19.608Z). Los campos de fecha del formulario no aceptan ese formato:
+    // salían vacíos y al guardar se borraban la fecha de solución y el cliente.
+    function opsFolioFechaInput(v, conHora) {
+        if (!v) return "";
+        const s = String(typeof v.toDate === "function" ? v.toDate().toISOString() : v).trim();
+        if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return conHora ? s + "T00:00" : s;
+        if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(s)) return s.slice(0, conHora ? 16 : 10);
+        const d = new Date(s);
+        if (isNaN(d.getTime())) return "";
+        const p = n => String(n).padStart(2, "0");
+        const dia = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+        return conHora ? `${dia}T${p(d.getHours())}:${p(d.getMinutes())}` : dia;
+    }
+    // Lo que no se movió en el formulario se queda exactamente como estaba guardado.
+    function opsFolioConservarDatos(datos, previo) {
+        [["fechaSolicitud", true], ["fechaProgramada", true], ["vencimiento", true], ["fechaAtencion", false], ["fechaSolucion", false]].forEach(([k, hora]) => {
+            if (previo[k] && (datos[k] || "") === opsFolioFechaInput(previo[k], hora)) datos[k] = previo[k];
+        });
+        if (!datos.clienteId && !previo.clienteId && previo.clienteNombre) datos.clienteNombre = previo.clienteNombre;
+        if (!datos.servicioCatalogoId && !previo.servicioCatalogoId && previo.categoriaServicio) datos.categoriaServicio = previo.categoriaServicio;
+        if (datos.estacion === previo.estacion && !datos.estacionCatalogoId) {
+            Object.keys(datos).forEach(k => { if (/^estacion[A-Z]/.test(k) && datos[k] == null && previo[k] != null) datos[k] = previo[k]; });
+        }
+        // Revisión de cierres muestra primero el número que escribió el técnico: se corrige junto con la O.S.
+        if (previo.osTecnico && datos.folioOS && datos.folioOS !== String(previo.folioOS || "").trim()) datos.osTecnico = datos.folioOS;
+        return datos;
+    }
+
     async function opsGuardarFolioInterno(id) {
         const estacion = document.getElementById("ops-fol-estacion").value.trim();
         if (!estacion) { alert("La estación es obligatoria"); return; }
@@ -16812,6 +16842,7 @@
         let folioIdFinal = id;
         if (id) {
             const previo = cacheFolios.find(x => x.id === id);
+            if (previo) opsFolioConservarDatos(datos, previo);
             if (previo) Object.assign(datos, opsCamposReprogramacion(previo, datos.fechaProgramada));
             // Si se cambió el responsable, el equipo cambia con él (antes el anterior lo seguía viendo).
             // 5-nov-2026: se respeta el equipo que se palomeó en el formulario (antes, al cambiar el
