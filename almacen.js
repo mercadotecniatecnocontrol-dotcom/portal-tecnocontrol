@@ -57,11 +57,12 @@
   var NEXT       = { esperando_autorizacion:'pendiente' };
   var PREV       = { pendiente:'esperando_autorizacion' };
 
-  // Tablero: Nuevos → En preparación → Entrega Parcial Pendiente. "Entregado" cierra el pedido y sale del tablero.
+  // Tablero: Nuevos → En preparación → Entrega Parcial Pendiente → Faltan papeles. Sale del tablero al estar entregado Y con todos sus papeles.
   var COLUMNAS = [
     { estados:['esperando_autorizacion','pendiente'], titulo:'Nuevos', sub:'Por atender', color:COLORS.azul },
     { estados:['en_preparacion'], titulo:'En preparación', sub:'Listos para entregar', color:'#1473E6' },
-    { estados:['parcial'], titulo:'Entrega Parcial Pendiente', sub:'Falta completar', color:COLORS.naranja }
+    { estados:['parcial'], titulo:'Entrega Parcial Pendiente', sub:'Falta completar', color:COLORS.naranja },
+    { papeles:true, estados:['entregado','finalizado'], titulo:'Faltan papeles', sub:'Ya se entregó · no sale hasta completar', color:'#b45309' }
   ];
   var ACCION = {
     esperando_autorizacion:'Autorizar'
@@ -89,8 +90,13 @@
   function esServicio(p){ var c=clasif(p); return c==='servicio' || c==='servicio_piezas'; }
   function esPro(p){ var c=clasif(p); return c==='pro' || c==='pro_mixto'; }
   // Servicio con piezas: mientras Almacén lo surte, también aparece en la pestaña Almacén (sin contar en métricas)
-  function vaEnAlmacen(p){ var c=clasif(p); return c==='productos'||c==='pro_mixto'||(c==='servicio_piezas' && ACTIVOS_ALM.indexOf(p.estado)!==-1); }
+  function vaEnAlmacen(p){ var c=clasif(p); return c==='productos'||c==='pro_mixto'||(c==='servicio_piezas' && (ACTIVOS_ALM.indexOf(p.estado)!==-1 || faltanPapeles(p))); }
   function esStock(p){ return clasif(p)==='sobre_stock'; }
+  // 22-dic-2026: un pedido entregado NO sale del tablero hasta tener todos sus papeles
+  // (reglas y panel en almacen-expediente.js; si ese archivo no carga, funciona como antes).
+  function cerrado(p){ return ['finalizado','cancelado','entregado'].indexOf(p.estado)!==-1; }
+  function faltanPapeles(p){ return !!(window.tcExpediente && window.tcExpediente.pendiente(p)); }
+  function enTablero(p){ return !cerrado(p) || faltanPapeles(p); }
   // =====================================================================
   //  PLAZAS Y TECNOALMACÉN (12-nov-2026)
   //  · Tecnoalmacén (Omar Ricardo Gardea Girón): solo ve el material SIN
@@ -1508,14 +1514,15 @@
     var kpisEl=cont.querySelector('#alm-kpis'), boardEl=cont.querySelector('#alm-board');
     if(!kpisEl||!boardEl) return;
     cargarRemisionesAspel(false);
+    if (window.tcExpediente) window.tcExpediente.alPintar();
 
     // Barra de almacenes (plazas / Tecnoalmacén) con cuántos pedidos activos tiene cada uno
-    var activosTodos = pedidos.filter(function(p){ return ['finalizado','cancelado','entregado'].indexOf(p.estado)===-1 && !p.eliminada && clasif(p)!=='servicio'; });
+    var activosTodos = pedidos.filter(function(p){ return enTablero(p) && !p.eliminada && clasif(p)!=='servicio'; });
     var cuentasCanal = { todas: activosTodos.length };
     activosTodos.forEach(function(p){ var c=canalDe(p); cuentasCanal[c]=(cuentasCanal[c]||0)+1; });
     pintarCanales(cuentasCanal);
     var base = vistaPedidos();
-    var todosActivos = base.filter(function(p){ return ['finalizado','cancelado','entregado'].indexOf(p.estado)===-1; });
+    var todosActivos = base.filter(enTablero);
     var visiblesSinKpi = todosActivos.filter(function(p){ return pasaFiltro(p, true); });
     var visibles = todosActivos.filter(function(p){ return pasaFiltro(p, false); });
     var nServ = colsServicios().reduce(function(a,c){ return a+c.lista.length; },0);
@@ -1539,6 +1546,7 @@
     var kNuevos  = visiblesSinKpi.filter(function(p){ return pasaKpi(p,'nuevos'); }).length;
     var kPrep    = visiblesSinKpi.filter(function(p){ return pasaKpi(p,'prep'); }).length;
     var kParcial = visiblesSinKpi.filter(function(p){ return pasaKpi(p,'parcial'); }).length;
+    var kPapeles = visiblesSinKpi.filter(function(p){ return pasaKpi(p,'papeles'); }).length;
     var kRetras  = visiblesSinKpi.filter(function(p){ return pasaKpi(p,'retrasados'); }).length;
     var kUrg     = visiblesSinKpi.filter(function(p){ return pasaKpi(p,'urgentes'); }).length;
     var kEntregadosHoy = base.filter(function(p){ return (p.estado==='entregado'||p.estado==='finalizado') && !!p.entregadoEn && toMs(p.entregadoEn)>=h0; }).length;
@@ -1547,6 +1555,7 @@
         kpi(COLORS.azul,    kNuevos,  'Nuevos', 'nuevos', 'Pedidos que acaban de llegar y nadie ha empezado')
       + kpi('#1473E6',      kPrep,    'En preparación', 'prep', 'Ya se imprimieron y se están surtiendo')
       + kpi(COLORS.naranja, kParcial, 'Entrega parcial', 'parcial', 'Se entregó una parte, falta completar')
+      + kpi('#b45309',      kPapeles, 'Faltan papeles', 'papeles', 'Ya se entregaron, pero les falta algún papel o foto')
       + kpi(COLORS.rojo,    kRetras,  'Retrasados', 'retrasados', 'Ya pasó el tiempo límite según su prioridad')
       + kpi('#9f1239',      kUrg,     'Urgentes', 'urgentes', 'Pedidos marcados como urgentes')
       + kpi(COLORS.teal,    kEntregadosHoy, 'Entregados hoy', 'hoy', 'Abre el historial de entregas');
@@ -1570,7 +1579,7 @@
       html += '<div class="alm-col"><div class="alm-col-h">'
         + '<span class="t"><span class="a"><span class="dot" style="background:'+col.color+'"></span>'+col.titulo+'</span><span class="b">'+col.sub+'</span></span>'
         + '<span class="c">'+lista.length+'</span></div>';
-      html += lista.length ? lista.map(tarjeta).join('') : '<div class="alm-empty">Sin pedidos</div>';
+      html += lista.length ? lista.map(col.papeles ? window.tcExpediente.tarjeta : tarjeta).join('') : '<div class="alm-empty">Sin pedidos</div>';
       html += '</div>';
     });
     boardEl.innerHTML=avisoKpi() + avisoBusqueda(visibles) + html;
@@ -1635,23 +1644,28 @@
   }
   // Vista PRO: mercancía sobre pedido, esperando que llegue de Compras.
   function colsPro(visibles){
-    var pro = visibles.filter(esPro);
+    var pro = visibles.filter(function(p){ return esPro(p) && !cerrado(p); });
     return [
       { titulo:'Esperando material', sub:'En Compras \u00b7 sobre pedido', color:'#b45309',
         lista: pro.filter(function(p){ return p.compraEstado!=='recibido'; }), card: function(p){ return tarjetaArea(p,'pro'); } },
       { titulo:'Material recibido', sub:'Listo para entregar', color:'#1473E6',
         lista: pro.filter(function(p){ return p.compraEstado==='recibido'; }), card: tarjeta }
-    ];
+    ].concat(colPapeles(visibles.filter(esPro)));
   }
   // Vista Sobre stock: artículos que sí manejamos pero hoy no hay existencia.
   function colsStock(visibles){
-    var st = visibles.filter(esStock);
+    var st = visibles.filter(function(p){ return esStock(p) && !cerrado(p); });
     return [
       { titulo:'Sin existencia', sub:'Esperando reabasto \u00b7 Compras', color:'#be185d',
         lista: st.filter(function(p){ return p.compraEstado!=='recibido'; }), card: function(p){ return tarjetaArea(p,'stock'); } },
       { titulo:'Ya lleg\u00f3', sub:'Listo para surtir', color:'#1473E6',
         lista: st.filter(function(p){ return p.compraEstado==='recibido'; }), card: tarjeta }
-    ];
+    ].concat(colPapeles(visibles.filter(esStock)));
+  }
+  function colPapeles(lista){
+    if (!window.tcExpediente) return [];
+    return [{ titulo:'Faltan papeles', sub:'Ya se entregó · no sale hasta completar', color:'#b45309',
+      lista: lista.filter(function(p){ return cerrado(p) && faltanPapeles(p); }), card: window.tcExpediente.tarjeta }];
   }
   function lineasPartidas(p, tipos){
     var prods = Array.isArray(p.productos)?p.productos:[];
@@ -1708,11 +1722,12 @@
     if (k==='nuevos')     return p.estado==='esperando_autorizacion' || p.estado==='pendiente';
     if (k==='prep')       return p.estado==='en_preparacion';
     if (k==='parcial')    return p.estado==='parcial';
+    if (k==='papeles')    return cerrado(p) && faltanPapeles(p);
     if (k==='retrasados') return estadoSLA(p)==='retrasado';
     if (k==='urgentes')   return p.prioridad==='urgente';
     return true;
   }
-  var KPI_NOMBRE = { nuevos:'Nuevos', prep:'En preparación', parcial:'Entrega parcial', retrasados:'Retrasados', urgentes:'Urgentes' };
+  var KPI_NOMBRE = { nuevos:'Nuevos', prep:'En preparación', parcial:'Entrega parcial', papeles:'Faltan papeles', retrasados:'Retrasados', urgentes:'Urgentes' };
   function avisoKpi(){
     if (!filtro.kpi) return '';
     return '<div class="alm-busq-aviso" style="display:flex;justify-content:space-between;align-items:center;gap:10px;"><span>Mostrando solo: <b>'+KPI_NOMBRE[filtro.kpi]+'</b></span>'
@@ -1800,6 +1815,7 @@
       + '<div class="alm-meta"><span>⏱ <span class="alm-timer" data-id="'+p.id+'" style="color:'+ac+'">'+fmt(now()-p.createdAt)+'</span></span>'
       +   (total?('<span><b>'+piezas(p)+'</b> pzas</span>'):'')+'</div>'
       + prodHtml
+      + (window.tcExpediente ? window.tcExpediente.tira(p) : '')
       + '<div class="alm-actions">'
       +   (PREV[p.estado]?'<button class="alm-btn alm-btn-back" title="Regresar etapa" onclick="window.__almBack(\''+p.id+'\')">‹</button>':'')
       +   '<button class="alm-btn alm-btn-ghost" onclick="window.__almToggle(\''+p.id+'\')">'+(abierta?'Ocultar':'Ver')+'</button>'
@@ -1958,6 +1974,12 @@
       if (pedirFirma) window.__almPedirFirmaEntrega(id);
       render();
     }).then(function(){
+      if (completo && faltanPapeles(p)){
+        // Se entregó, pero falta algo: se abre directo lo que falta por subir.
+        window.__almCerrarModal();
+        window.tcExpediente.abrir(id);
+        return;
+      }
       if(window.mostrarPush) window.mostrarPush(completo?'\u2705 Pedido entregado':'\ud83d\udce6 Entrega parcial registrada', (p.folio||''), completo?'\u2705':'\u26a0\ufe0f');
       window.__almCerrarModal();
     }).catch(function(err){
@@ -2478,6 +2500,14 @@
   window.abrirAlmacen=function(idContenedor){
     if(idContenedor) contId=idContenedor;
     inyectarCSS();
+    if (window.tcExpediente) window.tcExpediente.iniciar({
+      pedidos: function(){ return pedidos; }, buscar: buscarP, render: render,
+      // Espera al cliente de surtidos-supabase.js para no abrir una segunda conexión
+      supabase: function(){ return window.tcAspelCatalogo ? window.tcAspelCatalogo().catch(function(){}).then(cargarSupabaseStorage) : cargarSupabaseStorage(); },
+      remisiones: remisionesDePedido, remisionesListas: function(){ return _remAspel.cargado; },
+      comprimir: comprimirImagenEvidencia, yo: yoNombre, esAdmin: esAdminActual,
+      etiqueta: function(p){ return tagClasif(p)+tagEmpresa(p)+tagCanal(p); }
+    });
     suscribir();
     if(_unsub) render();   // reentrada al área: repinta de inmediato desde la caché
     if(!_tick) _tick=setInterval(tickTimers,1000);
@@ -2696,6 +2726,8 @@
       + '<div style="font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#94a3b8;margin:14px 0 6px;display:flex;align-items:center;justify-content:space-between;"><span>Evidencia de remisión'+(e.remisionado?' · <span style="color:#16a34a;">✓ Remisionado</span>':'')+'</span>'
       +   '<button type="button" onclick="event.stopPropagation();window.__almAbrirModalEvidencia(\''+e.id+'\',\'remision\',\'detalle\')" style="text-transform:none;letter-spacing:normal;font-size:10.5px;font-weight:700;color:#0891b2;background:#fff;border:1px dashed #cbd5e1;border-radius:6px;padding:3px 9px;cursor:pointer;">+ Subir (archivo o QR)</button></div>'
       + '<div class="alm-evid-grid" id="alm-hist-evid-remision-'+e.id+'"><div style="color:#94a3b8;font-size:12px;">Cargando…</div></div>'
+      + '<div style="font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#94a3b8;margin:14px 0 6px;">Entrega, guía de paquetería y otros papeles</div>'
+      + '<div class="alm-evid-grid" id="alm-hist-evid-entrega-'+e.id+'"><div style="color:#94a3b8;font-size:12px;">Cargando…</div></div>'
       + '<div style="font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#94a3b8;margin:14px 0 6px;">Documentos adjuntos (órdenes de compra, etc.)</div>'
       + '<div id="alm-hist-docs-'+e.id+'" style="font-size:12px;color:#94a3b8;">Cargando…</div>'
       + '<input type="file" accept="image/*,.pdf,.doc,.docx" id="alm-evid-file-'+e.id+'" multiple style="display:none">';
@@ -2727,6 +2759,7 @@
     if (w){ w.document.write(construirCaratulaHTML(p.caratulaEnvio)); w.document.close(); }
   };
 
+  function esEvidSalida(ev){ var c=ev.categoria||'general'; return c==='salida' || c==='general'; }
   window.__almRefrescarEvidHist = function(id){
     delete _evidenciasCache[id];
     cargarEvidencias(id).then(function(list){
@@ -2742,13 +2775,14 @@
       }
       // La evidencia vieja (subida antes de que existiera esta categoría) cae
       // en "general" — se muestra junto con "salida" para no perderla de vista.
-      pintar('alm-hist-evid-salida-'+id, list.filter(function(ev){ return (ev.categoria||'general')!=='remision'; }));
+      pintar('alm-hist-evid-salida-'+id, list.filter(function(ev){ return esEvidSalida(ev); }));
+      pintar('alm-hist-evid-entrega-'+id, list.filter(function(ev){ return ev.categoria!=='remision' && !esEvidSalida(ev); }));
       pintar('alm-hist-evid-remision-'+id, list.filter(function(ev){ return ev.categoria==='remision'; }));
       // Mantiene al día las palomitas (Salida / Remisión) de la tarjeta del
       // historial, para que al regresar a la lista ya se vea lo recién subido.
       var eRep = (_repEntregas||[]).find(function(x){ return x.id===id; });
       if (eRep){
-        eRep.evidSalida = list.filter(function(ev){ return (ev.categoria||'general')!=='remision'; })[0] || null;
+        eRep.evidSalida = list.filter(esEvidSalida)[0] || null;
         eRep.evidRemision = list.filter(function(ev){ return ev.categoria==='remision'; })[0] || null;
       }
     });
