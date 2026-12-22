@@ -197,12 +197,13 @@
 
   // ── Tarjetas ────────────────────────────────────────────────────────────
   // Tira de cuadritos: verde = ya está, gris = falta. Va en todas las tarjetas activas.
+  var CORTO = { pdf:'Pedido', caratula:'Carátula', documento:'Docs', remision:'Remisión', salida:'Salida', entrega:'Entrega', guia:'Guía' };
   function tira(p){
     if (!api || !aplica(p)) return '';
     if (!resumen[p.id]) return '<div class="exp-tira cargando" aria-label="Revisando papeles"><i></i><i></i><i></i><i></i><i></i></div>';
     var L=pasos(p), n=L.filter(function(x){ return !x.ok; }).length;
     return '<button type="button" class="exp-tira" onclick="event.stopPropagation();window.tcExpediente.abrir(\''+esc(p.id)+'\')" title="Ver los papeles del pedido">'
-      + '<span class="exp-dots">'+L.map(function(x){ return '<span class="exp-dot'+(x.ok?' ok':'')+'" title="'+esc(x.t+(x.ok?': listo':': falta'))+'">'+svg(x.ok?ICO.ok:x.ico,14)+'</span>'; }).join('')+'</span>'
+      + '<span class="exp-dots">'+L.map(function(x){ return '<span class="exp-dot'+(x.ok?' ok':'')+'" title="'+esc(x.t+(x.ok?': '+(x.det||'listo'):': falta'))+'"><i>'+svg(x.ico,17)+'</i>'+CORTO[x.k]+'</span>'; }).join('')+'</span>'
       + '<span class="exp-n'+(n?'':' ok')+'">'+(n?('Falta'+(n===1?' 1 papel':'n '+n+' papeles')):'Papeles completos')+'</span></button>';
   }
   // Tarjeta de la columna "Faltan papeles"
@@ -346,8 +347,9 @@
     + '.exp-tira{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;width:100%;margin-top:10px;padding:7px 8px;border:1px solid #e6ebf2;border-radius:10px;background:#f8fafc;cursor:pointer;font-family:inherit;}'
     + '.exp-tira:hover{border-color:#1D2E73;}'
     + '.exp-tira.cargando{justify-content:flex-start;cursor:default;}.exp-tira.cargando i{width:24px;height:24px;border-radius:7px;background:#e2e8f0;}'
-    + '.exp-dots{display:flex;gap:4px;}.exp-dot{width:24px;height:24px;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;background:#fff;border:1.5px dashed #94a3b8;color:#64748b;}'
-    + '.exp-dot.ok{background:#12803f;border:1.5px solid #12803f;color:#fff;}'
+    + '.exp-dots{display:flex;gap:2px;width:100%;}.exp-dot{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:10.5px;font-weight:600;color:#64748b;}'
+    + '.exp-dot i{width:32px;height:32px;border-radius:9px;display:flex;align-items:center;justify-content:center;background:#fff;border:1.5px dashed #94a3b8;box-sizing:border-box;}'
+    + '.exp-dot.ok{color:#12803f;}.exp-dot.ok i{background:#12803f;border:1.5px solid #12803f;color:#fff;}'
     + '.exp-n{font-size:11.5px;font-weight:800;color:#b45309;}.exp-n.ok{color:#12803f;}'
     + '.exp-card{border-left-color:#b45309!important;}.exp-ent{font-size:10.5px;font-weight:700;color:#64748b;white-space:nowrap;}'
     + '.exp-faltan{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:5px;font-size:12.5px;font-weight:700;color:#334155;}.exp-faltan li{display:flex;align-items:center;gap:7px;}.exp-faltan svg{color:#b45309;}'
