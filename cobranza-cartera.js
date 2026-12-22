@@ -427,13 +427,14 @@
           sus evidencias y documentos, y seleccionar cuáles mandarle al cliente. Todo es de solo lectura. ── */
     function expedienteFactura(doc, f, cli) {
       doc = String(doc || '').trim(); if (!doc) return;
-      var ICK = 'M20 6L9 17l-5-5';
+      var ICK = 'M20 6L9 17l-5-5', INF = {};
       var cuerpo = '<p class="tcm-muted" style="margin:0 0 10px">Aquí ves de qué se trata la factura, de qué pedido o servicio salió y las pruebas de que se entregó. Para mandarle algo al cliente, <b>marca su casilla ☑</b> (la factura original, fotos de entrega, reporte del servicio…) y usa los botones de abajo.</p>' +
         '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px"><button type="button" class="tcm-b pri" data-xpdf>' + svg(IC.bajar, 14) + 'Ver la factura y su historial (PDF)</button><button type="button" class="tcm-b pri" data-xver title="Abre el PDF original que imprimió Aspel (o su XML timbrado)">' + svg('M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6', 14) + 'Ver factura original (Aspel)</button><button type="button" class="tcm-b" data-xorig title="Manda el PDF y XML timbrados que guarda Aspel, desde el correo de Cobranza">' + svg('M4 4h16v16H4zM4 6l8 7 8-7', 14) + 'Mandar factura original por correo</button></div>' +
         '<label style="display:flex;align-items:center;gap:8px;border:1px solid #CBD5E1;border-radius:10px;padding:10px 12px;margin-bottom:12px;cursor:pointer;font-size:13px;color:#0A1628;background:#F8FAFC"><input type="checkbox" data-sel data-url="orig:' + esc(doc) + '" data-nom="Factura original ' + esc(doc) + '" style="width:18px;height:18px"><span><b>Factura original de Aspel</b> (PDF timbrado)<small style="display:block;color:#64748B">Márcala para mandársela al cliente junto con lo demás.</small></span></label>' +
         '<h4 style="margin:4px 0 6px">Historial de documentos</h4><div data-xcad class="tcm-muted" style="margin-bottom:12px">Armando el historial desde la cotización…</div>' +
         '<h4 style="margin:10px 0 6px">Pedido de Almacén</h4><div data-xped>' + M.skeleton(1) + '</div>' +
-        '<h4 style="margin:14px 0 6px">Servicio de Operaciones</h4><div data-xos>' + M.skeleton(1) + '</div>';
+        '<h4 style="margin:14px 0 6px">Servicio de Operaciones</h4><div data-xos>' + M.skeleton(1) + '</div>' +
+        '<h4 style="margin:14px 0 6px">Informes del servicio</h4><div data-xinf>' + M.skeleton(1) + '</div>';
       var ov = M.modal('Expediente de la factura ' + doc, cuerpo,
         '<button type="button" class="tcm-b" data-x>Cerrar</button><span data-xn class="tcm-muted" style="margin-right:auto;align-self:center">0 seleccionados</span>' +
         '<button type="button" class="tcm-b" data-xdes>' + svg(IC.bajar, 14) + 'Abrir seleccionados</button>' +
@@ -499,7 +500,21 @@
             }).catch(function () { var el = box.querySelector('[data-oid="' + x.id + '"] [data-oev]'); if (el) el.innerHTML = '<p class="tcm-muted" style="margin:0">No se pudieron leer las evidencias.</p>'; });
           });
         }).catch(function () { var b = q('[data-xos]'); if (b) b.innerHTML = '<p class="tcm-muted" style="margin:0">No se pudieron leer los servicios de Operaciones.</p>'; });
-        return Promise.all([pAlm, pOps]);
+        // 4) Informes técnicos (hermeticidad, integridad, calibraciones…) de la remisión o la factura
+        var pInf = (window.opsInformes ? window.opsInformes.de([doc].concat(rem)) : Promise.resolve([])).then(function (l) {
+          var box = q('[data-xinf]'); if (!box) return;
+          l = l || []; l.forEach(function (x) { INF[x.id] = x; });
+          if (!l.length) { box.innerHTML = '<p class="tcm-muted" style="margin:0">Esta factura no lleva informe técnico.</p>'; return; }
+          box.innerHTML = l.map(function (x) {
+            var listo = x.estatus === 'entregado' && x.archivo && x.archivo.path;
+            return '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;border:1px solid ' + (listo ? '#BBF7D0' : '#FDE68A') + ';background:' + (listo ? '#F0FDF4' : '#FFFBEB') + ';border-radius:10px;padding:10px 12px;margin-bottom:8px">' +
+              (listo ? '<input type="checkbox" data-sel data-url="inf:' + esc(x.id) + '" data-nom="' + esc('Informe: ' + (x.tipo_informe || x.servicio)) + '" style="width:18px;height:18px">' : '') +
+              '<div style="flex:1;min-width:200px"><b>' + esc(x.tipo_informe || x.servicio) + '</b><small style="display:block;color:#64748B">' + esc(x.documento) + (x.os ? ' · O.S. ' + esc(x.os) : '') + (listo ? ' · subido ' + M.fecha(x.subido_en) : '') + '</small></div>' +
+              (listo ? '<button type="button" class="tcm-b" data-infver="' + esc(x.id) + '">Ver informe</button>' : '<span style="color:#B45309;font-weight:700;font-size:12px">Falta el informe: Operaciones todavía no lo sube</span>') + '</div>';
+          }).join('');
+          box.querySelectorAll('[data-infver]').forEach(function (b) { b.onclick = function () { window.opsInformes.abrirArchivo(INF[b.getAttribute('data-infver')]); }; });
+        }).catch(function () { var b = q('[data-xinf]'); if (b) b.innerHTML = '<p class="tcm-muted" style="margin:0">No se pudieron leer los informes.</p>'; });
+        return Promise.all([pAlm, pOps, pInf]);
       });
       // Envío: las ligas públicas viajan en el mensaje; los archivos guardados dentro del portal (fotos internas) se abren para descargarlos y adjuntarlos a mano.
       function seleccion() { return Array.prototype.map.call(ov.querySelectorAll('[data-sel]:checked'), function (c) { return { url: c.getAttribute('data-url'), nom: c.getAttribute('data-nom') }; }); }
@@ -507,21 +522,23 @@
         var lig = sel.filter(function (s) { return /^https?:/.test(s.url); }); var orig = sel.some(function (s) { return /^orig:/.test(s.url); });
         return 'Buen día' + (cli && cli.nombre ? ', ' + cli.nombre : '') + '. Le compartimos los documentos de la factura ' + doc + (f ? ' por ' + M.money(pick(f, K.fSaldo)) : '') + ':\n' + lig.map(function (s) { return '• ' + s.nom + ': ' + s.url; }).join('\n') + '\nQuedamos atentos. Gracias.';
       }
-      q('[data-xdes]').onclick = function () { var s = seleccion(); if (!s.length) { alert('Marca primero los documentos.'); return; } s.forEach(function (x) { if (/^orig:/.test(x.url)) return abrirOriginal(doc); if (/^data:/.test(x.url) && window.__cbAbrirArchivo) window.__cbAbrirArchivo(x.url); else window.open(x.url, '_blank'); }); };
+      q('[data-xdes]').onclick = function () { var s = seleccion(); if (!s.length) { alert('Marca primero los documentos.'); return; } s.forEach(function (x) { if (/^orig:/.test(x.url)) return abrirOriginal(doc); if (/^inf:/.test(x.url)) return window.opsInformes && window.opsInformes.abrirArchivo(INF[x.url.slice(4)]); if (/^data:/.test(x.url) && window.__cbAbrirArchivo) window.__cbAbrirArchivo(x.url); else window.open(x.url, '_blank'); }); };
       function enviar(medio) {
         var s = seleccion(); if (!s.length) { alert('Marca primero los documentos que le quieres mandar.'); return; }
-        var orig = s.some(function (x) { return /^orig:/.test(x.url); });
-        var internos = s.filter(function (x) { return !/^https?:/.test(x.url) && !/^orig:/.test(x.url); }).length;
+        var internos = s.filter(function (x) { return !/^https?:/.test(x.url) && !/^(orig|inf):/.test(x.url); }).length;
         if (internos) alert(internos + ' de los documentos marcados están guardados dentro del portal y no tienen liga pública: usa "Abrir seleccionados", descárgalos y adjúntalos a mano.');
-        if (orig) {
-          // La factura original viaja como liga (factura.html); se asegura que ya esté en el portal antes de mandar
-          var ven = medio === 'wa' ? window.open('', '_blank') : null;
-          if (ven) ven.document.write('<p style="font-family:sans-serif;padding:20px">Preparando la factura…</p>');
-          return ligasOriginales([doc]).then(function (l) {
-            enviarYa(medio, s.filter(function (x) { return !/^orig:/.test(x.url); }).concat([{ url: l[0].url, nom: 'Factura original ' + doc + ' (PDF y XML)' }]), ven);
-          }).catch(function (e) { if (ven) ven.close(); alert((e && e.message) || e); });
-        }
-        enviarYa(medio, s, null);
+        if (!s.some(function (x) { return /^(orig|inf):/.test(x.url); })) return enviarYa(medio, s, null);
+        // La factura original (factura.html) y los informes (liga firmada de 30 días) se convierten en liga antes de mandar
+        var ven = medio === 'wa' ? window.open('', '_blank') : null;
+        if (ven) ven.document.write('<p style="font-family:sans-serif;padding:20px">Preparando los documentos…</p>');
+        Promise.all(s.map(function (x) {
+          if (/^orig:/.test(x.url)) return ligasOriginales([doc]).then(function (l) { return { url: l[0].url, nom: 'Factura original ' + doc + ' (PDF y XML)' }; });
+          if (/^inf:/.test(x.url)) {
+            var a = (INF[x.url.slice(4)] || {}).archivo || {};
+            return M.sb().then(function (c) { return c.storage.from(a.bucket || 'finanzas-docs').createSignedUrl(a.path, 30 * 24 * 3600); }).then(function (r) { if (r.error) throw r.error; return { url: r.data.signedUrl, nom: x.nom + ' (PDF)' }; });
+          }
+          return Promise.resolve(x);
+        })).then(function (l) { enviarYa(medio, l, ven); }).catch(function (e) { if (ven) ven.close(); alert((e && e.message) || e); });
       }
       function enviarYa(medio, s, ven) {
         var t = mensaje(s);
