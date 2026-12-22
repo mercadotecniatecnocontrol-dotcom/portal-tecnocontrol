@@ -21,6 +21,12 @@
   // el acceso real lo controla Row Level Security en la base de datos.
   var SUPABASE_ANON_KEY = 'sb_publishable_18A7j06AwZqdw3gmqUDJHQ_Twu0t2a8';
 
+  // 22-dic-2026: cada pantalla que escucha en vivo usa su propio canal. Con el
+  // mismo nombre, la segunda (ej. Almacén, después de la alerta de Operaciones)
+  // fallaba al conectarse y se quedaba sin avisos en vivo.
+  var _numCanal = 0;
+  function nombreCanalUnico(base) { return base + '-' + (++_numCanal); }
+
   var _clientePromesa = null;
   function cargarSupabase() {
     if (_clientePromesa) return _clientePromesa;
@@ -387,7 +393,7 @@
     cargarSupabase().then(function (sb) {
       sbRef = sb;
       cargarTodo();
-      canal = sb.channel(nombreCanal)
+      canal = sb.channel(nombreCanalUnico(nombreCanal))
         .on('postgres_changes', { event: '*', schema: 'public', table: 'surtidos' }, function (p) {
           var id = (p.new && p.new.id) || (p.old && p.old.id);
           if (!id) { cargarTodo(); return; }
@@ -649,7 +655,7 @@
           .then(function (r) { if (!r.error) onChange((r.data || []).map(mapear)); });
       }
       refrescar();
-      canal = sb.channel(tabla + '-' + surtidoId)
+      canal = sb.channel(nombreCanalUnico(tabla + '-' + surtidoId))
         .on('postgres_changes', { event: '*', schema: 'public', table: tabla, filter: 'surtido_id=eq.' + surtidoId }, refrescar)
         .subscribe();
     });
