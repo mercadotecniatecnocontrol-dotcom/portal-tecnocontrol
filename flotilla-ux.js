@@ -46,7 +46,12 @@
     /* Si no hay espacio se queda solo el logo, nunca se cortan los botones */
     '@media(max-width:375px){#fl-m-root .fm-header-brand-txt{display:none}}',
     '@media(max-width:480px){#fl-m-root .fm-header-inner:has(.fm-checador-btn) .fm-header-brand-txt{display:none}}',
-    '@media(max-width:350px){#fl-m-root .fm-checador-btn{font-size:0;gap:0;width:38px;height:38px;padding:0;justify-content:center;border-radius:50%}}'
+    '@media(max-width:350px){#fl-m-root .fm-checador-btn{font-size:0;gap:0;width:38px;height:38px;padding:0;justify-content:center;border-radius:50%}}',
+    /* 6) Los accesos del encabezado viven como tarjetas en la pantalla principal */
+    '#fl-m-root.flux-acc-on #fsp-app-menu,#fl-m-root.flux-acc-on #finf-app-btn,#fl-m-root.flux-acc-on #fos-app-btn{display:none!important}',
+    '@media(min-width:340px){#fl-m-root.flux-acc-on .fm-header-brand-txt{display:inline!important}}',
+    '.flux-acc:last-child:nth-child(even){grid-column:1/-1}',
+    '.flux-num{position:absolute;top:10px;right:10px;min-width:22px;height:22px;padding:0 6px;box-sizing:border-box;border-radius:11px;background:#E7402B;color:#fff;font:800 12px/22px sans-serif;text-align:center}'
   ].join('\n');
   var st = document.createElement('style'); st.id = 'flux-css'; st.textContent = css;
   (document.head || document.documentElement).appendChild(st);
@@ -125,8 +130,57 @@
     requestAnimationFrame(function () { if (document.body.contains(nodo) && esVentana(nodo)) registrar(nodo); });
   }
 
+  // ── 6) Accesos del encabezado como tarjetas en «¿Qué necesitas hacer?» (22-dic-2026) ──
+  // Cada módulo sigue poniendo su botón y su contador en el encabezado; aquí solo se muestran
+  // como tarjeta. «Órdenes de servicio» ya existe en la cuadrícula como «Mis hojas CHH».
+  var ACCESOS = [
+    { btn: 'finf-app-btn', id: 'flux-acc-inf', t: 'Informes por entregar', s: 'Sube el PDF para el cliente' },
+    { btn: 'fsp-app-menu', id: 'flux-acc-pol', t: 'Políticas y supervisión', s: 'Las reglas de Flotilla' }
+  ];
+  function contador(tarjeta, btn) {
+    var i = btn && btn.querySelector('i'), n = i ? i.textContent.trim() : '', c = tarjeta.querySelector('.flux-num');
+    if (!n) { if (c) c.remove(); return; }
+    if (!c) { c = document.createElement('span'); c.className = 'flux-num'; tarjeta.style.position = 'relative'; tarjeta.appendChild(c); }
+    if (c.textContent !== n) c.textContent = n;
+  }
+  function accesos() {
+    var root = document.getElementById('fl-m-root'); if (!root) return;
+    var base = root.querySelector('button[onclick="fmAbrirFlotante(\'requisicion\')"]'), grid = base && base.parentElement;
+    if (!grid || getComputedStyle(grid).display !== 'grid') {
+      // Pantalla principal sin cuadrícula: los botones regresan al encabezado para no perder el acceso
+      var nb = document.getElementById('fm-nb-vehiculo');
+      if (nb && nb.classList.contains('on')) root.classList.remove('flux-acc-on');
+      return;
+    }
+    root.classList.add('flux-acc-on');
+    ACCESOS.forEach(function (a) {
+      var btn = document.getElementById(a.btn); if (!btn) return;
+      var t = document.getElementById(a.id);
+      if (!t) {
+        t = base.cloneNode(true); t.id = a.id; t.className = 'flux-acc'; t.removeAttribute('onclick');
+        var sp = t.querySelectorAll('span'), svg = btn.querySelector('svg');
+        if (svg) { sp[0].innerHTML = svg.outerHTML; sp[0].firstChild.setAttribute('width', 22); sp[0].firstChild.setAttribute('height', 22); }
+        sp[2].textContent = a.t; sp[3].textContent = a.s;
+        t.addEventListener('click', function () { var b = document.getElementById(a.btn); if (b) b.click(); });
+        grid.appendChild(t);
+      }
+      contador(t, btn);
+    });
+    var pol = document.getElementById('flux-acc-pol');       // Políticas siempre al final
+    if (pol && pol !== grid.lastElementChild) grid.appendChild(pol);
+    var hojas = grid.querySelector('button[onclick="flOsAbrir()"]');
+    if (hojas) contador(hojas, document.getElementById('fos-app-btn'));
+  }
+  var accPend = false;
+  function pedirAccesos() {
+    if (accPend) return; accPend = true;
+    requestAnimationFrame(function () { accPend = false; try { accesos(); } catch (e) { console.warn('[flotilla-ux] accesos', e); } });
+  }
+
   function iniciar() {
+    pedirAccesos();
     new MutationObserver(function (muts) {
+      pedirAccesos();
       muts.forEach(function (m) {
         m.addedNodes.forEach(revisar);
         m.removedNodes.forEach(function (n) {
