@@ -52,6 +52,7 @@
 
 <!-- surtidos ya vive en Supabase — este adaptador expone window.tcSb... -->
 <script src="surtidos-supabase.js?v=10"></script>
+<script src="almacen-expediente.js?v=1"></script>
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s==null?'':s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -59,7 +60,8 @@ const esc = s => String(s==null?'':s).replace(/[&<>"']/g, c => ({'&':'&amp;','<'
 const params = new URLSearchParams(window.location.search);
 const pedidoId = params.get('id');
 // Tipo de evidencia que se sube con este enlace/QR: salida (por defecto), remision o general
-const CAT_VALIDAS = { salida:'Evidencia de salida de material', remision:'Evidencia de remisión', general:'Evidencia del pedido' };
+const CAT_VALIDAS = { salida:'Evidencia de salida de material', remision:'Evidencia de remisión', general:'Evidencia del pedido',
+  entrega:'Foto de entrega al cliente', guia:'Guía de paquetería', caratula:'Carátula de envío', documento:'Otros documentos del pedido' };
 const categoriaEvid = CAT_VALIDAS[params.get('cat')] ? params.get('cat') : 'salida';
 (function(){ const h = document.querySelector('.hero h1'); if(h) h.textContent = CAT_VALIDAS[categoriaEvid]; document.title = CAT_VALIDAS[categoriaEvid] + ' · Tecnocontrol'; })();
 
@@ -134,10 +136,10 @@ if(!pedidoId){
       try{
         if(file.type && file.type.startsWith('image/')){
           const dataUrl = await comprimirImagen(file);
-          await window.tcSbAgregarEvidencia(pedidoId, { tipo:'imagen', imagen: dataUrl, subidoPor: nombre, categoria: categoriaEvid });
+          await window.tcExpediente.guardar(pedidoId, { tipo:'imagen', imagen: dataUrl, subidoPor: nombre, categoria: categoriaEvid });
         } else {
           const dataUrl = await new Promise((resolve,reject)=>{ const r = new FileReader(); r.onload = ()=>resolve(r.result); r.onerror = reject; r.readAsDataURL(file); });
-          await window.tcSbAgregarEvidencia(pedidoId, { tipo:'archivo', nombre: file.name, url: dataUrl, subidoPor: nombre, categoria: categoriaEvid });
+          await window.tcExpediente.guardar(pedidoId, { tipo:'archivo', nombre: file.name, url: dataUrl, subidoPor: nombre, categoria: categoriaEvid });
         }
         ok++;
       }catch(e){ fallas++; console.error('[evidencia] error al subir:', file.name, e); }
