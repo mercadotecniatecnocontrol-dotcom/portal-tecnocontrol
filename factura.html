@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Factura · HEDMA TECNOCONTROL</title>
+<style>
+  :root { --azul: #1D2E73; --cel: #03A5FC; --gris: #64748B; --borde: #E2E8F0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; background: #F1F5FB; color: #0A1628; }
+  header { background: var(--azul); color: #fff; padding: 16px 20px; }
+  header b { display: block; font-size: 18px; letter-spacing: .3px; }
+  header small { opacity: .8; font-size: 13px; }
+  main { max-width: 860px; margin: 0 auto; padding: 18px 16px 40px; }
+  .tarjeta { background: #fff; border: 1px solid var(--borde); border-radius: 14px; padding: 18px; margin-bottom: 14px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .muted { color: var(--gris); font-size: 14px; margin: 0; }
+  .datos { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-top: 14px; }
+  .datos div { background: #F8FAFC; border-radius: 10px; padding: 10px 12px; }
+  .datos small { display: block; color: var(--gris); font-size: 12px; }
+  .datos b { font-size: 15px; word-break: break-all; }
+  .botones { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+  .b { flex: 1 1 180px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 1px solid var(--azul); color: var(--azul); background: #fff; border-radius: 10px; padding: 13px 16px; font-size: 15px; font-weight: 600; text-decoration: none; cursor: pointer; }
+  .b.pri { background: var(--azul); color: #fff; }
+  iframe { width: 100%; height: 78vh; border: 1px solid var(--borde); border-radius: 12px; background: #fff; }
+  .aviso { text-align: center; padding: 40px 20px; }
+  footer { text-align: center; color: var(--gris); font-size: 12px; margin-top: 20px; }
+</style>
+</head>
+<body>
+<header><b>HEDMA TECNOCONTROL</b><small>Factura electrónica (CFDI)</small></header>
+<main id="app"><div class="tarjeta aviso"><p class="muted">Cargando su factura…</p></div></main>
+<footer>Si tiene dudas sobre esta factura, comuníquese con Cobranza de HEDMA TECNOCONTROL.</footer>
+<script>
+(function () {
+  'use strict';
+  var SB_URL = 'https://vlbyjoqessxcmkejcujp.supabase.co';
+  var SB_KEY = 'sb_publishable_18A7j06AwZqdw3gmqUDJHQ_Twu0t2a8';
+  var app = document.getElementById('app');
+  var q = new URLSearchParams(location.search), folio = (q.get('f') || '').trim(), uuid = (q.get('u') || '').trim();
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function aviso(t) { app.innerHTML = '<div class="tarjeta aviso"><h1>Factura no disponible</h1><p class="muted">' + t + '</p></div>'; }
+  function attr(xml, tag, a) { var m = xml.match(new RegExp('<' + tag + '\\b[^>]*\\s' + a + '="([^"]*)"')); return m ? m[1] : ''; }
+  function money(n) { return Number(n || 0).toLocaleString('es-MX', { style: 'currency', currency: 'MXN' }); }
+  if (!/^[A-Z0-9]{3,20}$/i.test(folio)) return aviso('La liga no es válida. Pida a Cobranza que se la vuelva a mandar.');
+  var url = SB_URL + '/rest/v1/cob_cfdi?select=cve_doc,uuid,xml,pdf_b64&cve_doc=eq.' + encodeURIComponent(folio) + (uuid ? '&uuid=eq.' + encodeURIComponent(uuid) : '') + '&limit=1';
+  fetch(url, { headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY } }).then(function (r) { return r.json(); }).then(function (l) {
+    var f = Array.isArray(l) && l[0];
+    if (!f || (!f.pdf_b64 && !f.xml)) return aviso('No encontramos la factura ' + esc(folio) + '. Pida a Cobranza que se la vuelva a mandar.');
+    var xml = f.xml || '';
+    var receptor = attr(xml, 'cfdi:Receptor', 'Nombre'), fecha = attr(xml, 'cfdi:Comprobante', 'Fecha').slice(0, 10), total = attr(xml, 'cfdi:Comprobante', 'Total');
+    var pdfUrl = '';
+    if (f.pdf_b64) {
+      var bin = atob(f.pdf_b64), arr = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      pdfUrl = URL.createObjectURL(new Blob([arr], { type: 'application/pdf' }));
+    }
+    var xmlUrl = xml ? URL.createObjectURL(new Blob([xml], { type: 'application/xml' })) : '';
+    app.innerHTML = '<div class="tarjeta"><h1>Factura ' + esc(f.cve_doc) + '</h1><p class="muted">' + (receptor ? 'Para ' + esc(receptor) : '') + '</p>' +
+      '<div class="datos">' + (fecha ? '<div><small>Fecha</small><b>' + esc(fecha.split('-').reverse().join('/')) + '</b></div>' : '') + (total ? '<div><small>Total</small><b>' + money(total) + '</b></div>' : '') + (f.uuid ? '<div><small>Folio fiscal (UUID)</small><b>' + esc(f.uuid) + '</b></div>' : '') + '</div>' +
+      '<div class="botones">' + (pdfUrl ? '<a class="b pri" href="' + pdfUrl + '" download="' + esc(f.cve_doc) + '.pdf">Descargar PDF</a><a class="b" href="' + pdfUrl + '" target="_blank" rel="noopener">Abrir PDF</a>' : '') + (xmlUrl ? '<a class="b" href="' + xmlUrl + '" download="' + esc(f.cve_doc) + '.xml">Descargar XML</a>' : '') + '</div></div>' +
+      (pdfUrl ? '<iframe src="' + pdfUrl + '" title="Factura ' + esc(f.cve_doc) + '"></iframe>' : '');
+  }).catch(function () { aviso('No se pudo cargar la factura. Revise su conexión e intente de nuevo.'); });
+})();
+</script>
+</body>
+</html>
