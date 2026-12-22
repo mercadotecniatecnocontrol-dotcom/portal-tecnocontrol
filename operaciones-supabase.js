@@ -391,6 +391,122 @@
     return function () { vivo = false; F.oyentes.delete(emitir); };
   }
 
+  // ───────────── candado contra herramienta duplicada Compras ↔ Operaciones (22-dic-2026) ─────────────
+  // Se liga por la requisición de origen de la pieza (origenRequisicionId / origenRequisicionFolio).
+  //  · Compras (compras.js) pregunta con tcHerrCandado.piezasDe() antes de asignar una partida.
+  //  · Operaciones: revisarHerramienta() corre antes de guardar en ops_herramientas; cubre portal y app.
+  function hNorm(t) { return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
+  function hEsc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  // ¿De qué partida es la pieza? -1 = no se puede saber.
+  function hPartidaDe(items, pieza) {
+    items = items || []; var d = hNorm(pieza.descripcion), i;
+    if (items.length === 1) return 0;
+    if (!d) return -1;
+    var iguales = []; for (i = 0; i < items.length; i++) if (hNorm(items[i].desc) === d) iguales.push(i);
+    if (iguales.length) return iguales.length === 1 ? iguales[0] : -1;
+    var parecidas = [];
+    for (i = 0; i < items.length; i++) { var x = hNorm(items[i].desc); if (x.length > 4 && d.length > 4 && (x.indexOf(d) >= 0 || d.indexOf(x) >= 0)) parecidas.push(i); }
+    return parecidas.length === 1 ? parecidas[0] : -1;
+  }
+  function hMismaPersona(asig, persona) {
+    var ca = String(asig.correo || '').toLowerCase().trim(), cp = String(persona.correo || persona.email || '').toLowerCase().trim();
+    if (ca && cp && ca === cp) return true;
+    var a = hNorm(asig.nombre).split(' '), b = hNorm(persona.nombre || persona.nombreCompleto).split(' ');
+    var corto = a.length <= b.length ? a : b, largo = corto === a ? b : a;
+    if (corto.length < 2) return a.join(' ') === b.join(' ') && !!a[0];
+    return corto.every(function (p) { return largo.indexOf(p) >= 0; });
+  }
+  async function hPiezasDe(reqId, folio) {
+    var c = await sb(), porId = {};
+    var campos = 'id,folio,descripcion,estado,ubicacion_actual,tecnico_actual_id,origen_requisicion_id,origen_requisicion_folio';
+    async function buscar(col, v) {
+      if (!v) return;
+      var r = await c.from('ops_herramientas').select(campos).eq(col, String(v));
+      if (r.error) throw r.error;
+      (r.data || []).forEach(function (f) { if (hNorm(f.estado).indexOf('baja') !== 0) porId[f.id] = f; });
+    }
+    await buscar('origen_requisicion_id', reqId);
+    await buscar('origen_requisicion_folio', folio);
+    var lista = Object.keys(porId).map(function (k) { return porId[k]; });
+    for (var i = 0; i < lista.length; i++) {
+      var quien = '';
+      if (lista[i].tecnico_actual_id) { try { var t = await leerDoc('ops_tecnicos/' + lista[i].tecnico_actual_id); quien = t ? (t.datos.nombre || t.datos.nombreCompleto || '') : ''; } catch (e) {} }
+      lista[i].quien = quien || lista[i].ubicacion_actual || 'sin asignar';
+    }
+    return lista;
+  }
+  // Ventana del candado. op.continuar = texto del botón para seguir (sin él, es bloqueo). → Promise<boolean>
+  function hAviso(op) {
+    return new Promise(function (ok) {
+      var v = document.getElementById('tc-herr-candado'); if (v) v.remove();
+      var ov = document.createElement('div'); ov.id = 'tc-herr-candado';
+      ov.style.cssText = 'position:fixed;inset:0;background:rgba(10,22,40,.6);z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:16px;font-family:inherit';
+      var col = op.continuar ? '#B45309' : '#B91C1C', fondo = op.continuar ? '#FEF3C7' : '#FEE2E2', btn = 'border:none;border-radius:9px;padding:11px 16px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;';
+      ov.innerHTML = '<div role="alertdialog" aria-modal="true" aria-labelledby="tc-herr-t" style="background:#fff;border-radius:14px;width:460px;max-width:96vw;max-height:88vh;overflow:auto;padding:20px;border-top:6px solid ' + col + '">' +
+        '<div style="display:flex;gap:12px;align-items:center"><span style="width:40px;height:40px;border-radius:10px;background:' + fondo + ';color:' + col + ';display:flex;align-items:center;justify-content:center;flex-shrink:0"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span>' +
+        '<h3 id="tc-herr-t" style="margin:0;font-size:16px;color:#0A1628">' + hEsc(op.titulo) + '</h3></div>' +
+        '<p style="font-size:13px;color:#334155;line-height:1.5;margin:14px 0 10px">' + hEsc(op.mensaje) + '</p>' +
+        (op.lista && op.lista.length ? '<ul style="margin:0 0 12px;padding:10px 12px 10px 28px;background:#F8FAFC;border-radius:10px;font-size:12.5px;color:#0A1628;line-height:1.6">' + op.lista.map(function (x) { return '<li>' + hEsc(x) + '</li>'; }).join('') + '</ul>' : '') +
+        (op.pie ? '<p style="font-size:12px;color:#5C7089;margin:0 0 14px;line-height:1.45">' + hEsc(op.pie) + '</p>' : '') +
+        '<div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">' +
+        (op.continuar ? '<button data-r="1" style="' + btn + 'background:#F1F5F9;color:#0A1628">' + hEsc(op.continuar) + '</button>' : '') +
+        '<button data-r="0" style="' + btn + 'background:#1D2E73;color:#fff">' + hEsc(op.continuar ? 'No, cancelar' : 'Entendido') + '</button></div></div>';
+      document.body.appendChild(ov);
+      Array.prototype.forEach.call(ov.querySelectorAll('[data-r]'), function (b) { b.onclick = function () { ov.remove(); ok(b.getAttribute('data-r') === '1'); }; });
+      ov.querySelector('[data-r="0"]').focus();
+    });
+  }
+  function hDescribir(p) { return (p.folio || 'Sin folio') + ' · ' + (p.descripcion || 'Herramienta') + ' — la tiene: ' + p.quien; }
+  window.tcHerrCandado = { piezasDe: hPiezasDe, partidaDe: hPartidaDe, aviso: hAviso, describir: hDescribir };
+
+  function hError(m) { var e = new Error(m); e.code = 'herramienta-duplicada'; return e; }
+  // previo = datos que ya estaban guardados (null si es alta). Lanza error si no se debe guardar.
+  async function revisarHerramienta(id, previo, datos) {
+    var reqId = datos.origenRequisicionId, folio = datos.origenRequisicionFolio;
+    if (!reqId && !folio) return;
+    var alta = !previo || (!previo.origenRequisicionId && !previo.origenRequisicionFolio);
+    var asigna = !!datos.tecnicoActualId && (!previo || !previo.tecnicoActualId);
+    if (!alta && !asigna) return; // fotos, ediciones y traspasos normales pasan directo
+    var req, piezas;
+    try {
+      var c = await sb();
+      if (!alta) { // si ya tuvo dueño antes, es un traspaso normal
+        var m = await c.from('ops_movimientos').select('herramienta_id').eq('herramienta_id', id).not('tecnico_nuevo_id', 'is', null).limit(1);
+        if (m.error) throw m.error;
+        if (m.data && m.data.length) return;
+      }
+      var q = c.from('compras_requisiciones').select('id,folio,items');
+      var r = await (reqId ? q.eq('id', String(reqId)) : q.eq('folio', String(folio))).limit(1);
+      if (r.error) throw r.error;
+      req = r.data && r.data[0]; if (!req) return;
+      piezas = alta ? (await hPiezasDe(req.id, req.folio)).filter(function (p) { return String(p.id) !== String(id); }) : [];
+    } catch (e) { console.warn('[candado herramienta] no se pudo revisar la requisición:', e.message || e); return; }
+
+    var items = req.items || [], i = hPartidaDe(items, datos), it = i >= 0 ? items[i] : null, a = it && it.asignacion;
+    // 1) Compras ya la asignó a otra persona o departamento → BLOQUEO
+    if (asigna && a && a.nombre && a.desde === 'compras' && a.tipo !== 'almacen') {
+      var t = null; try { t = await leerDoc('ops_tecnicos/' + datos.tecnicoActualId); } catch (e) {}
+      var persona = t ? t.datos : null;
+      var coincide = !persona ? true : a.tipo === 'departamento'
+        ? hNorm(a.nombre) === 'operaciones' || hNorm(persona.departamento) === hNorm(a.nombre)
+        : hMismaPersona(a, persona);
+      if (!coincide) {
+        await hAviso({ titulo: 'Compras ya asignó esta herramienta', mensaje: '«' + (it.desc || datos.descripcion || '') + '» de la requisición ' + (req.folio || '') + ' ya está asignada a ' + a.nombre + (a.por ? '. La asignó ' + a.por : '') + (a.fecha ? ' el ' + String(a.fecha).slice(0, 10) : '') + '.', pie: 'No se guardó nada para no duplicarla. Si va para otra persona, pide a Compras que cambie la asignación en la requisición.' });
+        throw hError('Compras ya asignó esta herramienta a ' + a.nombre + '. No se guardó.');
+      }
+    }
+    // 2) Ya se dieron de alta todas las piezas compradas → ALARMA
+    if (alta) {
+      var mismas = piezas.filter(function (p) { return hPartidaDe(items, p) === i; });
+      var cant = i >= 0 ? (parseFloat(it.cant) || 1) : items.reduce(function (n, x) { return n + (parseFloat(x.cant) || 1); }, 0);
+      var cuenta = i >= 0 ? mismas : piezas;
+      if (cuenta.length && cuenta.length + 1 > cant) {
+        var sigue = await hAviso({ titulo: 'Esta herramienta ya está registrada', mensaje: 'La requisición ' + (req.folio || '') + ' pidió ' + cant + ' y ya hay ' + cuenta.length + ' en Herramientas:', lista: cuenta.slice(0, 8).map(hDescribir), pie: 'Regístrala solo si de verdad es otra pieza distinta (por ejemplo, una caja con varias).', continuar: 'Sí, es otra pieza' });
+        if (!sigue) throw hError('La herramienta ya estaba registrada. No se guardó el duplicado.');
+      }
+    }
+  }
+
   // ───────────── escritura ─────────────
   async function escribir(ruta, cambios, modo) {
     var c = await sb(), s = ruta.split('/'), id = s[s.length - 1], col = s.slice(0, -1).join('/'), base = s[0];
@@ -398,6 +514,10 @@
       var actualT = modo === 'set' ? null : await leerDoc(ruta);
       if (modo === 'update' && !actualT) { var e1 = new Error('No document to update: ' + ruta); e1.code = 'not-found'; throw e1; }
       var datosT = aplicar(actualT ? actualT.datos : {}, cambios, modo);
+      if (base === 'ops_herramientas' && (datosT.origenRequisicionId || datosT.origenRequisicionFolio)) {
+        var prevT = actualT || (modo === 'set' ? await leerDoc(ruta) : null);
+        await revisarHerramienta(id, prevT ? prevT.datos : null, datosT);
+      }
       var filaT = docAFila(base, id, datosT);
       var rT = await c.from(base).upsert(filaT, { onConflict: TIPADAS[base].pk });
       if (rT.error) throw rT.error;
@@ -415,7 +535,9 @@
   async function agregar(coleccion, datos) {
     var base = coleccion.split('/')[0];
     if (TIPADAS[base] && coleccion === base) {
-      var c = await sb(), fila = docAFila(base, base === 'ops_movimientos' ? null : autoId(), aplicar({}, datos, 'set'));
+      var nuevoT = aplicar({}, datos, 'set');
+      if (base === 'ops_herramientas') await revisarHerramienta(null, null, nuevoT);
+      var c = await sb(), fila = docAFila(base, base === 'ops_movimientos' ? null : autoId(), nuevoT);
       var r = await c.from(base).insert(fila).select(TIPADAS[base].pk).single();
       if (r.error) throw r.error;
       var nid = String(r.data[TIPADAS[base].pk]);
