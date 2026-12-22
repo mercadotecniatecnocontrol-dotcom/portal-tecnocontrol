@@ -2194,30 +2194,69 @@ window.__vp2Polizas=function(){ const cu=C.cuentas||CUENTAS_BASE, m=C.mes, filas
   if(filas.length===1){ alert('No hay depósitos ni comprobaciones aceptadas en '+MES(m)+'.'); return; } csv('polizas_viaticos_'+m,filas); };
 
 // ── Comprobación urgente: Contabilidad captura el comprobante por el técnico ──
-window.__vp2ComprobarUrgente=function(id){ const s=C.lista.find(x=>x.id===id)||(C.det&&C.det.id===id?C.det:null); if(!s){ alert('No se encontró el viático; recarga la página e intenta de nuevo.'); return; } C.urg={archivos:[]};
+window.__vp2ComprobarUrgente=function(id){ const s=C.lista.find(x=>x.id===id)||(C.det&&C.det.id===id?C.det:null); if(!s){ alert('No se encontró el viático; recarga la página e intenta de nuevo.'); return; } C.urg={viaId:s.id};
   modal('<div style="display:flex;justify-content:space-between;gap:10px"><div><div style="font-size:18px;font-weight:800">Comprobar por el técnico</div><div style="font-size:12.5px;color:#6b7280">'+esc(s.folio)+' · '+esc(s.responsable_nombre||'')+' · solo para urgencias; queda registrado que lo capturó Contabilidad.</div></div><button class="vp2-ib" onclick="window.__vp2Detalle('+s.id+',\'conta\')">'+IC.cerrar+'</button></div>'+
     '<div class="vp2-lb" style="margin-top:12px">Tipo</div><div style="display:flex;gap:16px;margin:6px 0 11px"><label style="font-size:13px"><input type="radio" name="vp2u-tipo" value="factura_archivo" checked> Con factura</label><label style="font-size:13px"><input type="radio" name="vp2u-tipo" value="no_deducible"> Sin factura</label></div>'+
     '<label class="vp2-lb">Concepto<select id="vp2u-cat" class="vp2-fi">'+Object.keys(CATS).map(k=>'<option value="'+k+'">'+CATS[k]+'</option>').join('')+'</select></label>'+
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><label class="vp2-lb">Total<input id="vp2u-total" type="number" min="0" step="0.01" class="vp2-fi"></label><label class="vp2-lb">Fecha<input id="vp2u-fecha" type="date" class="vp2-fi" value="'+hoy()+'"></label></div>'+
     '<label class="vp2-lb">Negocio o descripción<input id="vp2u-neg" class="vp2-fi" placeholder="Ej. Hotel Plaza"></label>'+
-    '<label class="vp2-lb">Fotos o PDF <span style="color:#dc2626">*</span><input id="vp2u-arch" type="file" multiple accept="image/*,application/pdf" class="vp2-fi" style="padding:7px"></label>'+
+    '<label class="vp2-lb">Factura en PDF o XML, o fotos <span style="color:#dc2626">*</span><input id="vp2u-arch" type="file" multiple accept="image/*,application/pdf,.pdf,.xml,text/xml,application/xml" class="vp2-fi" style="padding:7px" onchange="window.__vp2UrgLeer()"></label>'+
+    '<div id="vp2u-lect" style="display:none;font-size:12px;line-height:1.5;border-radius:10px;padding:8px 11px;margin:-3px 0 11px"></div>'+
     '<label class="vp2-lb">Comentario (opcional)<textarea id="vp2u-com" class="vp2-fi" rows="2" placeholder="Ej. noche del 30 de nov; compartió cuarto"></textarea></label>'+
     '<label class="vp2-lb">¿Por qué lo captura Contabilidad?<input id="vp2u-mot" class="vp2-fi" placeholder="Ej. el técnico no tiene señal; mandó fotos por WhatsApp"></label>'+
     '<div id="vp2u-err" style="font-size:12px;color:#b91c1c;font-weight:700;min-height:16px"></div><div style="display:flex;gap:8px;justify-content:flex-end"><button class="vp2-btn" onclick="window.__vp2Detalle('+s.id+',\'conta\')">Cancelar</button><button id="vp2u-btn" class="vp2-btn pri" onclick="window.__vp2GuardarUrgente('+s.id+')">Guardar comprobante</button></div>',true); };
+// Lectura automática de la factura (22-dic-2026): viaticos-lector.js lee el XML o el PDF y aquí se llenan los campos.
+// No pisa lo que la persona ya escribió, no toca el comentario y siempre se revisa antes de guardar.
+window.__vp2UrgLeer=function(){ const U=C.urg=C.urg||{}, inp=document.getElementById('vp2u-arch'), files=[].slice.call((inp&&inp.files)||[]), n=U.turno=(U.turno||0)+1;
+  U.leido=null; U.dup=[]; const el=k=>document.getElementById('vp2u-'+k), CC=['total','fecha','neg','cat'];
+  const caja=(html,c,bg,bd)=>{ const l=el('lect'); if(l){ l.style.display=html?'block':'none'; l.style.color=c||''; l.style.background=bg||''; l.style.border='1px solid '+(bd||'transparent'); l.innerHTML=html; } };
+  CC.forEach(k=>{ const i=el(k); if(!i) return; if(i.dataset.auto!==undefined&&i.value===i.dataset.auto) i.value=k==='fecha'?hoy():k==='cat'?Object.keys(CATS)[0]:''; delete i.dataset.auto; i.style.borderColor=''; if(!i.dataset.oye){ i.dataset.oye='1'; i.addEventListener('input',()=>{ i.dataset.mano='1'; i.style.borderColor=''; }); } if(k!=='cat'&&k!=='fecha'&&!i.value) delete i.dataset.mano; });
+  if(!files.length){ caja(''); U.prom=null; return; }
+  if(typeof window.tcViaLeerFactura!=='function'){ caja('No se cargó el lector de facturas: escribe los datos a mano.','#92400e','#fffbeb','#fde68a'); U.prom=null; return; }
+  caja('Leyendo la factura…','#1e3a8a','#eff6ff','#bfdbfe');
+  U.prom=(async()=>{ try{
+    const d=await window.tcViaLeerFactura(files); if(n!==U.turno||!el('total')) return;
+    if(!d.fuente){ caja(esc(d.aviso),'#92400e','#fffbeb','#fde68a'); return; }
+    if(!d.emisor&&d.rfc){ const o=Object.keys(COMPS).reduce((a,k)=>a||(COMPS[k]||[]).find(x=>x.emisor_rfc===d.rfc&&x.emisor_nombre),null); if(o) d.emisor=o.emisor_nombre; }
+    U.leido=d; const falt=[], rev=[];
+    const pon=(k,v,ok,lbl)=>{ const i=el(k); if(!v){ falt.push(lbl); return; } if(i.dataset.mano) return; i.value=String(v); i.dataset.auto=i.value; i.style.borderColor=ok?'#22c55e':'#f59e0b'; if(!ok) rev.push(lbl); };
+    pon('total',d.total?Number(d.total).toFixed(2):'',d.totalOk,'total'); pon('fecha',d.fecha,d.fechaOk,'fecha'); pon('neg',d.emisor,true,'negocio'); pon('cat',d.categoria,d.fuente==='XML','concepto');
+    const av=[]; if(falt.length) av.push('No se encontró: '+falt.join(', ')+'. Escríbelo a mano.'); if(rev.length) av.push('Revisa con cuidado (en amarillo): '+rev.join(', ')+'.');
+    if(files.filter(f=>/\.pdf$/i.test(f.name||'')).length>1||files.filter(f=>/\.xml$/i.test(f.name||'')).length>1) av.push('Subiste más de una factura: solo se leyó la primera.');
+    if(d.tipoCfdi&&d.tipoCfdi!=='I') av.push('Este XML no es una factura de gasto (es '+(d.tipoCfdi==='E'?'una nota de crédito':d.tipoCfdi==='P'?'un complemento de pago':'de tipo '+d.tipoCfdi)+').');
+    if(d.moneda&&d.moneda!=='MXN') av.push('La factura está en '+d.moneda+', no en pesos.');
+    let dup=''; if(d.uuid){ try{ U.dup=await buscarFactura(d.uuid); }catch(e){ av.push('No se pudo revisar si la factura ya estaba registrada.'); } if(n!==U.turno||!el('total')) return;
+      if(U.dup.length) dup='<div style="margin-top:7px;padding-top:7px;border-top:1px solid #fca5a5;color:#b91c1c"><b>Esta factura ya está registrada:</b> '+U.dup.map(x=>esc(x.viatico_folio||'')+' · '+esc(x.tecnico_nombre||'')+' · '+din(x.total)).join('; ')+'.<label style="display:block;margin-top:5px;font-weight:700"><input type="checkbox" id="vp2u-comp"> Es una factura compartida entre técnicos; capturo solo la parte de este técnico</label></div>'; }
+    const mal=dup||av.length; caja('<b>Datos leídos del '+d.fuente+'.</b> Revísalos contra la factura antes de guardar.'+(d.total?' Total de la factura: <b>'+din(d.total)+'</b>.':'')+av.map(x=>'<br>'+esc(x)).join('')+dup,mal?'#92400e':'#166534',mal?'#fffbeb':'#f0fdf4',mal?'#fde68a':'#bbf7d0');
+  }catch(e){ if(n===U.turno) caja('No se pudo leer: '+esc(e.message||e)+'. Escribe los datos a mano.','#92400e','#fffbeb','#fde68a'); } })(); };
+// Comprobantes vigentes con el mismo folio fiscal (las partes de una factura compartida lo guardan en validacion.uuidFactura).
+async function buscarFactura(uuid){ const c=await sb(), sel='id,viatico_id,viatico_folio,tecnico_nombre,total,estatus', q=()=>c.from('ops_viaticos_comprobantes').select(sel).neq('estatus','Rechazado');
+  const [a,b]=await Promise.all([ q().in('uuid',[uuid.toUpperCase(),uuid.toLowerCase()]), q().eq('validacion->>uuidFactura',uuid.toUpperCase()) ]); if(a.error) throw a.error; if(b.error) throw b.error;
+  const m={}; (a.data||[]).concat(b.data||[]).forEach(x=>{ m[x.id]=x; }); return Object.keys(m).map(k=>m[k]); }
 window.__vp2GuardarUrgente=async function(id){ const s=C.lista.find(x=>x.id===id)||(C.det&&C.det.id===id?C.det:null); if(!s){ alert('No se encontró el viático; recarga la página e intenta de nuevo.'); return; } const err=document.getElementById('vp2u-err'), btn=document.getElementById('vp2u-btn');
   const tipo=(document.querySelector('input[name="vp2u-tipo"]:checked')||{}).value, cat=document.getElementById('vp2u-cat').value, total=Number(document.getElementById('vp2u-total').value)||0, fecha=document.getElementById('vp2u-fecha').value||null;
   const neg=document.getElementById('vp2u-neg').value.trim(), mot=document.getElementById('vp2u-mot').value.trim(), files=[].slice.call(document.getElementById('vp2u-arch').files||[]);
-  if(!(total>0)){ err.textContent='Escribe el total.'; return; } if(!files.length){ err.textContent='Sube al menos una foto o PDF.'; return; } if(mot.length<5){ err.textContent='Escribe por qué lo capturas tú.'; return; }
+  if(!(total>0)){ err.textContent='Escribe el total.'; return; } if(!files.length){ err.textContent='Sube al menos una foto, PDF o XML.'; return; } if(mot.length<5){ err.textContent='Escribe por qué lo capturas tú.'; return; }
   if(files.some(f=>f.size>10*1024*1024)){ err.textContent='Algún archivo pesa más de 10 MB.'; return; }
-  btn.disabled=true; btn.textContent='Subiendo…';
+  const U=C.urg||{}; if(btn.disabled) return; btn.disabled=true;
+  if(U.prom){ const t0=U.turno, antes=U.leido; btn.textContent='Leyendo la factura…'; await U.prom; if(U.turno!==t0||(!antes&&U.leido)){ btn.disabled=false; btn.textContent='Guardar comprobante'; err.textContent='Ya se leyó la factura: revisa los datos y guarda otra vez.'; return; } }
+  const alto=t=>{ btn.disabled=false; btn.textContent='Guardar comprobante'; err.textContent=t; };
+  const L=tipo==='factura_archivo'&&U.leido||null, dup=L?(U.dup||[]):[], comp=dup.length>0, ft=L&&Number(L.total)||0;
+  if(comp&&!(document.getElementById('vp2u-comp')||{}).checked){ alto('Esta factura ya está registrada. Si es compartida, marca la casilla; si no, no la captures otra vez.'); return; }
+  const ya=r2(dup.reduce((a,x)=>a+(Number(x.total)||0),0));
+  if(ft&&files.length===1&&r2(ya+total)>r2(ft+1)&&!confirm((ya?'Con lo ya registrado ('+din(ya)+') se comprobarían '+din(ya+total):'Escribiste '+din(total))+', pero la factura es de '+din(ft)+'. ¿Guardar de todos modos?')){ alto('Corrige el total.'); return; }
+  const esX=L&&L.fuente==='XML', parte=ft?Math.min(1,total/ft):1;
+  btn.textContent='Subiendo…';
   try{ const c=await sb(), u=yo(), rutas=[];
     for(let i=0;i<files.length;i++){ const f=files[i], ext=(String(f.name||'').split('.').pop()||'bin').toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,5)||'bin', ruta='viaticos/'+s.id+'/'+Date.now()+'_conta'+(i+1)+'.'+ext;
       const up=await c.storage.from(BUCKET).upload(ruta,f,{contentType:f.type||undefined,upsert:false}); if(up.error) throw up.error; rutas.push(ruta); }
-    const pdfI=files.findIndex(f=>!/^image\//.test(f.type||'')), fotoI=files.findIndex(f=>/^image\//.test(f.type||''));
-    const fila={viatico_id:s.id,viatico_folio:s.folio,folio_servicio:s.folio_servicio||null,tecnico_email:s.responsable_email||null,tecnico_nombre:(s.responsable_nombre||'')+' (capturó Contabilidad)',categoria:cat,tipo,estatus:'Aceptado',
-      total,fecha_comprobante:fecha,emisor_nombre:tipo==='factura_archivo'?(neg||null):null,concepto:tipo==='no_deducible'?(neg||CATS[cat]):CATS[cat],pdf_path:pdfI>=0?rutas[pdfI]:null,foto_path:fotoI>=0?rutas[fotoI]:null,
-      revisado_por:u.nombre||u.correo,revisado_en:new Date().toISOString(),validacion:{archivos:rutas,capturadoPor:u.nombre||u.correo,motivoCaptura:mot,comentario:((document.getElementById('vp2u-com')||{}).value||'').trim()||undefined,avisos:['Capturado por Contabilidad: '+mot].concat(tipo==='factura_archivo'?['Factura en foto o PDF: descargar el XML del SAT.']:[]),ok:[]}};
-    const r=await c.from('ops_viaticos_comprobantes').insert(fila).select().single(); if(r.error) throw r.error;
+    const xmlI=files.findIndex(f=>/\.xml$/i.test(f.name||'')||/xml/.test(f.type||'')), pdfI=files.findIndex((f,i)=>!/^image\//.test(f.type||'')&&!(/\.xml$/i.test(f.name||'')||/xml/.test(f.type||''))), fotoI=files.findIndex(f=>/^image\//.test(f.type||''));
+    const fila={viatico_id:s.id,viatico_folio:s.folio,folio_servicio:s.folio_servicio||null,tecnico_email:s.responsable_email||null,tecnico_nombre:(s.responsable_nombre||'')+' (capturó Contabilidad)',categoria:cat,tipo:esX?'cfdi':tipo,estatus:'Aceptado',
+      total,fecha_comprobante:fecha,emisor_nombre:tipo==='factura_archivo'?(neg||null):null,concepto:tipo==='no_deducible'?(neg||CATS[cat]):CATS[cat],xml_path:xmlI>=0?rutas[xmlI]:null,pdf_path:pdfI>=0?rutas[pdfI]:null,foto_path:fotoI>=0?rutas[fotoI]:null,
+      revisado_por:u.nombre||u.correo,revisado_en:new Date().toISOString(),validacion:{archivos:rutas,capturadoPor:u.nombre||u.correo,motivoCaptura:mot,comentario:((document.getElementById('vp2u-com')||{}).value||'').trim()||undefined,avisos:['Capturado por Contabilidad: '+mot].concat(tipo==='factura_archivo'&&!esX?['Factura en foto o PDF: descargar el XML del SAT.']:[]).concat(comp?['Factura compartida entre técnicos: se capturó solo su parte.']:[]),ok:[]}};
+    if(L){ if(L.uuid){ fila.validacion.uuidFactura=L.uuid; if(!comp) fila.uuid=L.uuid; } if(L.rfc) fila.emisor_rfc=L.rfc; if(ft) fila.validacion.facturaTotal=ft; fila.validacion.leidoDe=L.fuente;
+      if(esX) Object.assign(fila,{serie_folio:L.serieFolio,receptor_rfc:L.receptorRfc,forma_pago:L.formaPago,metodo_pago:L.metodoPago,subtotal:L.subtotal?r2(L.subtotal*parte):null,iva:r2((L.iva||0)*parte)}); }
+    const r=await c.from('ops_viaticos_comprobantes').insert(fila).select().single(); if(r.error){ if(String(r.error.code)==='23505') throw new Error('esta factura ya está registrada en otro comprobante vigente. Vuelve a elegir el archivo para ver en cuál.'); throw r.error; }
     (COMPS[s.id]=COMPS[s.id]||[]).push(r.data);
     if(s.responsable_email) avisoApp(s.responsable_email,'viat_tec_conta_captura','Contabilidad capturó por ti un comprobante de '+din(total)+' ('+CATS[cat]+') en tus viáticos '+s.folio+'.',s);
     if(window.tcReembolsoRevisar) window.tcReembolsoRevisar(s.id);
