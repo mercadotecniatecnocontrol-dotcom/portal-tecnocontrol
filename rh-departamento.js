@@ -12,7 +12,7 @@
 //      Flotilla se ligan solas a su persona por correo o por nombre.
 //    · Expediente, asignaciones, contratos, actas, puestos y sueldos, organigrama e historial
 //      viven en rh-expediente.js.  · Los módulos del área salen como botones de este panel.
-//    · Se quitó "Indicadores capturados". Colores del panel: rosa y amarillo.
+//    · Se quitó "Indicadores capturados". Colores del panel: amarillo (principal) y rosa pastel #FFB5C0.
 // ═══════════════════════════════════════════════════════════════════════
 (function(){
 'use strict';
@@ -82,35 +82,35 @@ const IC={
 };
 // ───────────── Estilo (barra azul, tarjetas con cabecera de color) ─────────────
 function css(){ if(document.getElementById('rhd2-css')) return; const st=document.createElement('style'); st.id='rhd2-css'; st.textContent=`
-#rhd2{display:grid;grid-template-columns:230px 1fr;background:#FFF7FB;border-radius:20px;overflow:hidden;margin:6px 0 24px;min-height:680px;font-family:inherit;color:#0f172a;box-shadow:0 10px 30px rgba(176,0,104,.10)}
+#rhd2{display:grid;grid-template-columns:230px 1fr;background:#FFFDF3;border-radius:20px;overflow:hidden;margin:6px 0 24px;min-height:680px;font-family:inherit;color:#0f172a;box-shadow:0 10px 30px rgba(176,0,104,.10)}
 @media(max-width:1000px){#rhd2{grid-template-columns:1fr}}
-.rhd2-nav{background:linear-gradient(180deg,#E5007E 0%,#B00068 100%);color:#fff;padding:20px 14px;display:flex;flex-direction:column;gap:2px;border-radius:0 34px 0 0}
-.rhd2-nav .marca{font-size:17px;font-weight:800;color:#fff;padding:2px 10px 4px}.rhd2-nav .sub{font-size:11px;color:#FFF1A8;padding:0 10px 14px}
-.rhd2-nav .grp{font-size:10px;letter-spacing:.9px;color:#FFE45C;font-weight:800;padding:12px 10px 6px;text-transform:uppercase}
-.rhd2-nav button{display:flex;align-items:center;gap:10px;border:none;background:none;color:#fff;font-family:inherit;font-size:13px;font-weight:600;padding:9px 12px;border-radius:12px;cursor:pointer;text-align:left;width:100%}
-.rhd2-nav button:hover{background:rgba(255,255,255,.1)}.rhd2-nav button.on{background:#FFD91A;color:#6B003F;box-shadow:0 4px 12px rgba(0,0,0,.12)}
-.rhd2-nav button b{margin-left:auto;background:#FFD91A;color:#6B003F;border-radius:99px;font-size:10.5px;padding:1px 7px}
+.rhd2-nav{background:linear-gradient(180deg,#FFE35A 0%,#FFD026 100%);color:#5A2233;padding:20px 14px;display:flex;flex-direction:column;gap:2px;border-radius:0 34px 0 0}
+.rhd2-nav .marca{font-size:17px;font-weight:800;color:#5A2233;padding:2px 10px 4px}.rhd2-nav .sub{font-size:11px;color:#6B4A00;padding:0 10px 14px}
+.rhd2-nav .grp{font-size:10px;letter-spacing:.9px;color:#7A5200;font-weight:800;padding:12px 10px 6px;text-transform:uppercase}
+.rhd2-nav button{display:flex;align-items:center;gap:10px;border:none;background:none;color:#5A2233;font-family:inherit;font-size:13px;font-weight:600;padding:9px 12px;border-radius:12px;cursor:pointer;text-align:left;width:100%}
+.rhd2-nav button:hover{background:rgba(255,255,255,.45)}.rhd2-nav button.on{background:#FFB5C0;color:#5A2233;box-shadow:0 4px 12px rgba(0,0,0,.12)}
+.rhd2-nav button b{margin-left:auto;background:#FFB5C0;color:#5A2233;border-radius:99px;font-size:10.5px;padding:1px 7px}
 .rhd2-main{padding:22px 24px;min-width:0}
 .rhd2-hd{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:16px}
-.rhd2-t{font-size:24px;font-weight:800;color:#A3005F;letter-spacing:-.3px}.rhd2-s{font-size:12.5px;color:#64748b;margin-top:3px;max-width:760px;line-height:1.45}
+.rhd2-t{font-size:24px;font-weight:800;color:#8C3049;letter-spacing:-.3px}.rhd2-s{font-size:12.5px;color:#64748b;margin-top:3px;max-width:760px;line-height:1.45}
 .rhd2-big{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-bottom:16px}
 .rhd2-big>div{border-radius:14px;padding:14px 16px;color:#fff;display:flex;gap:12px;align-items:center;cursor:pointer}
-.rhd2-big .ico{width:42px;height:42px;border-radius:12px;background:rgba(255,255,255,.18);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.rhd2-big .ico{width:42px;height:42px;border-radius:12px;background:rgba(255,255,255,.55);display:flex;align-items:center;justify-content:center;flex-shrink:0}
 .rhd2-big .n{font-size:24px;font-weight:800;line-height:1}.rhd2-big .l{font-size:11.5px;opacity:.9;margin-top:3px;font-weight:600}
 .rhd2-card{background:#fff;border-radius:16px;border:1px solid #e2e8f0;padding:14px 16px}
-.rhd2-ct{font-size:13.5px;font-weight:800;color:#A3005F;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.rhd2-ct{font-size:13.5px;font-weight:800;color:#8C3049;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;gap:8px}
 .rhd2-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin-bottom:12px}
 .rhd2-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
-.rhd2-in{height:38px;border:1px solid #F5CFE3;background:#fff;border-radius:10px;padding:0 12px;font-size:13px;font-family:inherit;color:#0f172a}
-.rhd2-btn{height:38px;border:1px solid #F5CFE3;background:#fff;border-radius:10px;padding:0 13px;font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit;display:inline-flex;gap:7px;align-items:center;color:#A3005F}
-.rhd2-btn.pri{background:#D6007A;border-color:#D6007A;color:#fff}.rhd2-btn.roj{background:#C62828;border-color:#C62828;color:#fff}
-.rhd2-chip{border:1px solid #F5CFE3;background:#fff;border-radius:99px;padding:5px 12px;font-size:12px;font-weight:700;color:#475569;cursor:pointer;font-family:inherit}.rhd2-chip.on{background:#FFD91A;border-color:#F2C400;color:#6B003F}
+.rhd2-in{height:38px;border:1px solid #F3DFA0;background:#fff;border-radius:10px;padding:0 12px;font-size:13px;font-family:inherit;color:#0f172a}
+.rhd2-btn{height:38px;border:1px solid #F3DFA0;background:#fff;border-radius:10px;padding:0 13px;font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit;display:inline-flex;gap:7px;align-items:center;color:#8C3049}
+.rhd2-btn.pri{background:#FFD91A;border-color:#F2C400;color:#5A2233}.rhd2-btn.pri:hover{background:#FFCF00}.rhd2-btn.roj{background:#C62828;border-color:#C62828;color:#fff}
+.rhd2-chip{border:1px solid #F3DFA0;background:#fff;border-radius:99px;padding:5px 12px;font-size:12px;font-weight:700;color:#475569;cursor:pointer;font-family:inherit}.rhd2-chip.on{background:#FFB5C0;border-color:#F797A6;color:#5A2233}
 .rhd2-tbl{width:100%;border-collapse:separate;border-spacing:0 6px;font-size:12.5px}
 .rhd2-tbl th{text-align:left;font-size:10.5px;color:#94a3b8;text-transform:uppercase;font-weight:800;padding:0 10px;white-space:nowrap}
 .rhd2-tbl td{background:#fff;padding:10px;border-top:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0;vertical-align:middle}
 .rhd2-tbl td:first-child{border-left:1px solid #e2e8f0;border-radius:12px 0 0 12px}.rhd2-tbl td:last-child{border-right:1px solid #e2e8f0;border-radius:0 12px 12px 0}
 .rhd2-tbl tr.cl td{cursor:pointer}.rhd2-tbl tr.cl:hover td{background:#FFF9DB}
-.rhd2-av{width:34px;height:34px;border-radius:50%;background:#FFE1F1;color:#D6007A;font-weight:800;font-size:12px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;overflow:hidden}
+.rhd2-av{width:34px;height:34px;border-radius:50%;background:#FFE6EA;color:#8C3049;font-weight:800;font-size:12px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;overflow:hidden}
 .rhd2-av img{width:100%;height:100%;object-fit:cover}
 .rhd2-tag{display:inline-block;font-size:10px;font-weight:800;border-radius:99px;padding:2px 8px;margin:1px 2px 1px 0;white-space:nowrap}
 .rhd2-pill{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:800;border-radius:99px;padding:3px 9px;white-space:nowrap}
@@ -122,10 +122,10 @@ function css(){ if(document.getElementById('rhd2-css')) return; const st=documen
 .rhd2-lb{font-size:11.5px;font-weight:700;color:#475569}.rhd2-fi{width:100%;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:10px;padding:9px 11px;font-size:13px;margin:4px 0 11px;font-family:inherit}
 .rhd2-vacio{background:#fff;border:1px dashed #cbd5e1;border-radius:14px;padding:26px;text-align:center;color:#94a3b8;font-size:13px}
 
-.rhd2-nav button b{flex-shrink:0}.rhd2-nav button.on b{background:#D6007A;color:#fff}.rhd2-nav button svg{flex-shrink:0}.rhd2-nav .pie{margin-top:auto;font-size:10.5px;color:#FFE1F1;line-height:1.5;padding:14px 10px 0}
-.rhd2-btn:disabled{opacity:.45;cursor:not-allowed}.rhd2-nav button:focus-visible,.rhd2-btn:focus-visible,.rhd2-chip:focus-visible{outline:3px solid #FFD91A;outline-offset:1px}
+.rhd2-nav button b{flex-shrink:0}.rhd2-nav button.on b{background:#fff;color:#5A2233}.rhd2-nav button svg{flex-shrink:0}.rhd2-nav .pie{margin-top:auto;font-size:10.5px;color:#6B4A00;line-height:1.5;padding:14px 10px 0}
+.rhd2-btn:disabled{opacity:.45;cursor:not-allowed}.rhd2-nav button:focus-visible,.rhd2-btn:focus-visible,.rhd2-chip:focus-visible{outline:3px solid #8C3049;outline-offset:1px}
 .rhd2-tw{overflow-x:auto}
-#rhd2-modulo .tcm-tt.on,#rhd2-modulo .tcm-tab.on{color:#A3005F;border-bottom-color:#FFD91A}#rhd2-modulo .tcm-tab.on em{background:#D6007A}#rhd2-modulo .tcm-b.pri{background:#D6007A;border-color:#D6007A}#rhd2-modulo .tcm-hd h3{color:#A3005F;font-size:22px}
+#rhd2-modulo .tcm-tt.on,#rhd2-modulo .tcm-tab.on{color:#8C3049;border-bottom-color:#FFD91A}#rhd2-modulo .tcm-tab.on em{background:#FFB5C0;color:#5A2233}#rhd2-modulo .tcm-b.pri{background:#FFD91A;border-color:#F2C400;color:#5A2233}#rhd2-modulo .tcm-hd h3{color:#8C3049;font-size:22px}
 @media(max-width:700px){.rhd2-main{padding:16px 12px}}
 `; document.head.appendChild(st); }
 function modal(html,sm){ let m=document.getElementById('rhd2-modal'); if(!m){ m=document.createElement('div'); m.id='rhd2-modal'; document.body.appendChild(m); }
@@ -289,18 +289,18 @@ function tableroHTML(){
   const aniv=act.filter(p=>p.ingreso&&Number(p.ingreso.slice(5,7))===mesN&&p.ingreso.slice(0,4)<m.slice(0,4));
   const pend2=act.map(p=>({p,a:enAreas(p)})).filter(x=>x.a.via.length);
   const porDep={}; act.forEach(p=>{ const d=p.departamento||'Sin departamento'; porDep[d]=(porDep[d]||0)+1; }); const deps=Object.entries(porDep).sort((a,b)=>b[1]-a[1]); const maxD=deps.length?deps[0][1]:1;
-  const big=(bg,ico,n,l,fn)=>'<div style="background:'+bg+(/^#FF/.test(bg)?';color:#6B003F':'')+'" onclick="'+fn+'"><div class="ico">'+ico+'</div><div><div class="n">'+n+'</div><div class="l">'+l+'</div></div></div>';
+  const big=(bg,ico,n,l,fn)=>'<div style="background:'+bg+(/^#FF/.test(bg)?';color:#5A2233':'')+'" onclick="'+fn+'"><div class="ico">'+ico+'</div><div><div class="n">'+n+'</div><div class="l">'+l+'</div></div></div>';
   const lista=(arr,fn)=>arr.length?arr.map(fn).join(''):'<div style="font-size:12px;color:#94a3b8">Nada por ahora.</div>';
   const fila=(izq,der,fn)=>'<div '+(fn?'onclick="'+fn+'" ':'')+'style="display:flex;justify-content:space-between;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid #f1f5f9;font-size:12.5px;'+(fn?'cursor:pointer':'')+'">'+izq+'<span>'+der+'</span></div>';
-  return '<div class="rhd2-bar"><div style="display:inline-flex;align-items:center;border:1px solid #F5CFE3;background:#fff;border-radius:10px;height:38px"><button class="rhd2-btn" style="border:none;height:36px" onclick="window.__rhdMes(-1)">‹</button><span style="font-size:13px;font-weight:800;color:#A3005F;text-transform:capitalize;padding:0 10px;min-width:150px;text-align:center">'+MES(m)+'</span><button class="rhd2-btn" style="border:none;height:36px" onclick="window.__rhdMes(1)">›</button></div></div>'+
-    '<div class="rhd2-big">'+big('#D6007A',IC.personas,act.length,'Plantilla activa',"window.__rhdIr('personal')")+big('#FFD91A',IC.flechas,altas.length+' / '+nBajas,'Altas / bajas del mes',"window.__rhdIr('movimientos')")+
-      big('#A3005F',IC.grafica,rot+'%','Rotación del mes',"window.__rhdIr('movimientos')")+big('#FFE97A',IC.cal,ausent+'%','Ausentismo ('+diasAus+' días)',"window.__rhdIr('incidencias')")+'</div>'+
+  return '<div class="rhd2-bar"><div style="display:inline-flex;align-items:center;border:1px solid #F3DFA0;background:#fff;border-radius:10px;height:38px"><button class="rhd2-btn" style="border:none;height:36px" onclick="window.__rhdMes(-1)">‹</button><span style="font-size:13px;font-weight:800;color:#8C3049;text-transform:capitalize;padding:0 10px;min-width:150px;text-align:center">'+MES(m)+'</span><button class="rhd2-btn" style="border:none;height:36px" onclick="window.__rhdMes(1)">›</button></div></div>'+
+    '<div class="rhd2-big">'+big('#FFD91A',IC.personas,act.length,'Plantilla activa',"window.__rhdIr('personal')")+big('#FFB5C0',IC.flechas,altas.length+' / '+nBajas,'Altas / bajas del mes',"window.__rhdIr('movimientos')")+
+      big('#FFEB8A',IC.grafica,rot+'%','Rotación del mes',"window.__rhdIr('movimientos')")+big('#FFD5DC',IC.cal,ausent+'%','Ausentismo ('+diasAus+' días)',"window.__rhdIr('incidencias')")+'</div>'+
     '<div class="rhd2-grid">'+
       '<div class="rhd2-card"><div class="rhd2-ct">Hoy fuera de la oficina <span>'+pill(fueraHoy.length+' persona(s)','#0e7490','#cffafe')+'</span></div>'+lista(fueraHoy.slice(0,8),a=>fila('<b>'+esc(titulo(a.colaborador_nombre))+'</b>',pill(a.tipo+' · regresa '+fc(sumar(a.fecha_fin,1)),'#0e7490','#ecfeff')))+'</div>'+
-      '<div class="rhd2-card"><div class="rhd2-ct">Permisos por resolver <span>'+pill(pend.length,'#b45309','#fef3c7')+'</span></div>'+lista(pend.slice(0,8),a=>fila('<span><b>'+esc(titulo(a.colaborador_nombre))+'</b> · '+esc(a.tipo)+'</span>',pill(a.estatus==='Preautorizada'?'Falta RH':'Falta jefe',a.estatus==='Preautorizada'?'#A3005F':'#b45309',a.estatus==='Preautorizada'?'#FFE1F1':'#fef3c7'),"window.__rhdIr('permisos')"))+'</div>'+
+      '<div class="rhd2-card"><div class="rhd2-ct">Permisos por resolver <span>'+pill(pend.length,'#b45309','#fef3c7')+'</span></div>'+lista(pend.slice(0,8),a=>fila('<span><b>'+esc(titulo(a.colaborador_nombre))+'</b> · '+esc(a.tipo)+'</span>',pill(a.estatus==='Preautorizada'?'Falta RH':'Falta jefe',a.estatus==='Preautorizada'?'#8C3049':'#b45309',a.estatus==='Preautorizada'?'#FFE6EA':'#fef3c7'),"window.__rhdIr('permisos')"))+'</div>'+
       '<div class="rhd2-card"><div class="rhd2-ct">Expedientes incompletos <span>'+pill(inc.length,'#b91c1c','#fee2e2')+'</span></div>'+lista(inc.slice(0,8),x=>fila('<b>'+esc(x.p.nombre)+'</b>','<span style="font-size:11px;color:#64748b">'+x.c.pct+'% · falta '+esc(x.c.falta.slice(0,2).join(', '))+(x.c.falta.length>2?'…':'')+'</span>',"window.__rhdPersona('"+esc(x.p.key)+"')"))+'</div>'+
     '</div><div class="rhd2-grid">'+
-      '<div class="rhd2-card"><div class="rhd2-ct">Personal por departamento</div>'+deps.map(([d,n])=>'<div style="margin-bottom:7px"><div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;color:#334155"><span>'+esc(d)+'</span><span>'+n+'</span></div><div class="rhd2-barra"><i style="width:'+Math.round(n/maxD*100)+'%;background:#D6007A"></i></div></div>').join('')+'</div>'+
+      '<div class="rhd2-card"><div class="rhd2-ct">Personal por departamento</div>'+deps.map(([d,n])=>'<div style="margin-bottom:7px"><div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;color:#334155"><span>'+esc(d)+'</span><span>'+n+'</span></div><div class="rhd2-barra"><i style="width:'+Math.round(n/maxD*100)+'%;background:#FF9AAA"></i></div></div>').join('')+'</div>'+
       '<div class="rhd2-card"><div class="rhd2-ct">Cumpleaños y aniversarios del mes</div>'+lista(cumple.map(p=>({p,t:'Cumpleaños · '+Number(p.nacimiento.slice(8))+' de '+new Date(p.nacimiento+'T12:00:00').toLocaleDateString('es-MX',{month:'long'})})).concat(aniv.map(p=>({p,t:(Number(m.slice(0,4))-Number(p.ingreso.slice(0,4)))+' año(s) en la empresa'}))).slice(0,10),x=>fila('<b>'+esc(x.p.nombre)+'</b>','<span style="font-size:11px;color:#64748b">'+esc(x.t)+'</span>'))+'<div style="font-size:10.5px;color:#94a3b8;margin-top:6px">Los cumpleaños salen de la CURP del expediente.</div></div>'+
       '<div class="rhd2-card"><div class="rhd2-ct">Del mes</div>'+fila('Retardos capturados','<b>'+retardos+'</b>')+fila('Actas administrativas','<b>'+actas+'</b>')+fila('Contratos y documentos por vencer o vencidos','<b>'+(X?X.cuenta('contratos'):0)+'</b>',"window.__rhdIr('contratos')")+fila('Pendientes del organigrama','<b>'+(X?X.cuenta('organigrama'):0)+'</b>',"window.__rhdIr('organigrama')")+fila('Cuentas sin expediente','<b>'+D.sueltas.filter(x=>!x.ignorada).length+'</b>',"window.__rhdSet('estatus','cuentas');window.__rhdIr('personal')")+fila('Personas con viáticos sin comprobar','<b>'+pend2.length+'</b>')+fila('Personas sin correo (no reciben avisos)','<b>'+act.filter(p=>!p.correo).length+'</b>',"window.__rhdIr('personal')")+'</div>'+
     '</div>';
@@ -315,7 +315,7 @@ function personalHTML(){
   const POR=25, pags=Math.max(1,Math.ceil(todos.length/POR)); S.pag=Math.min(S.pag,pags-1); const l=todos.slice(S.pag*POR,S.pag*POR+POR);
   const chip=(k,t,n)=>'<button class="rhd2-chip'+(S.estatus===k?' on':'')+'" onclick="window.__rhdSet(\'estatus\',\''+k+'\')">'+t+' ('+n+')</button>';
   const nC=D.personas.filter(p=>p.porCompletar).length;
-  const tagF={RH:['#be185d','#fce7f3'],Operaciones:['#A3005F','#FFE1F1'],Portal:['#15803d','#dcfce7'],Flotilla:['#c2410c','#ffedd5']};
+  const tagF={RH:['#be185d','#fce7f3'],Operaciones:['#8C3049','#FFE6EA'],Portal:['#15803d','#dcfce7'],Flotilla:['#c2410c','#ffedd5']};
   return '<div class="rhd2-bar"><span class="rhd2-btn" style="pointer-events:none">'+IC.buscar+'</span><input id="rhd2-q" class="rhd2-in" style="min-width:260px" placeholder="Buscar nombre, correo, puesto, número…" value="'+esc(S.q)+'" oninput="window.__rhdSet(\'q\',this.value)">'+
     '<select class="rhd2-in" onchange="window.__rhdSet(\'depto\',this.value)"><option value="">Todos los departamentos</option>'+deps.map(d=>'<option '+(S.depto===d?'selected':'')+'>'+esc(d)+'</option>').join('')+'</select>'+
     chip('activo','Activos',D.personas.filter(p=>p.estatus==='activo').length)+chip('completar','Por completar',nC)+chip('cuentas','Cuentas sin expediente',D.sueltas.filter(x=>!x.ignorada).length)+chip('baja','Bajas (histórico)',D.personas.filter(p=>p.estatus==='baja').length)+
@@ -329,7 +329,7 @@ function personalHTML(){
           '<td style="font-size:11.5px;color:#334155">'+(tiene.join('<br>')||'<span style="color:#94a3b8">—</span>')+'</td>'+
           '<td style="min-width:110px"><div class="rhd2-barra"><i style="width:'+c.pct+'%;background:'+(c.pct===100?'#16a34a':c.pct>=60?'#f59e0b':'#ef4444')+'"></i></div><div style="font-size:10.5px;color:#64748b;margin-top:3px">'+c.pct+'% completo</div></td>'+
           '<td>'+(p.estatus==='activo'?pill('Activo','#15803d','#dcfce7'):pill('Baja'+(p.fechaBaja?' · '+fc(p.fechaBaja):''),'#b91c1c','#fee2e2'))+'</td></tr>'; }).join('')+'</table>'+
-      '<div class="rhd2-bar" style="justify-content:space-between"><span style="font-size:12px;color:#7a5a6b">Mostrando '+(S.pag*POR+1)+'–'+(S.pag*POR+l.length)+' de '+todos.length+'</span><span><button class="rhd2-btn" '+(S.pag?'':'disabled ')+'onclick="window.__rhdPag(-1)">Anterior</button> <button class="rhd2-btn" '+(S.pag<pags-1?'':'disabled ')+'onclick="window.__rhdPag(1)">Siguiente</button></span></div>'
+      '<div class="rhd2-bar" style="justify-content:space-between"><span style="font-size:12px;color:#75604f">Mostrando '+(S.pag*POR+1)+'–'+(S.pag*POR+l.length)+' de '+todos.length+'</span><span><button class="rhd2-btn" '+(S.pag?'':'disabled ')+'onclick="window.__rhdPag(-1)">Anterior</button> <button class="rhd2-btn" '+(S.pag<pags-1?'':'disabled ')+'onclick="window.__rhdPag(1)">Siguiente</button></span></div>'
       :'<div class="rhd2-vacio">Nadie coincide con la búsqueda.</div>');
 }
 window.__rhdPag=v=>{ S.pag=Math.max(0,S.pag+v); pintar(); };
@@ -362,11 +362,11 @@ function incidencias(){ const P=periodo(); const filas=new Map();
 function incidenciasHTML(){ const {P,filas}=incidencias();
   const color={Vacaciones:'#0e7490',Incapacidad:'#b91c1c','Permiso sin goce':'#b45309',Falta:'#b91c1c',Retardo:'#a16207',Descuento:'#7c3aed','Comisión por pagar':'#15803d'};
   return '<div class="rhd2-bar">'+['semana','quincena','mes'].map(k=>'<button class="rhd2-chip'+(S.periodo===k?' on':'')+'" onclick="window.__rhdSet(\'periodo\',\''+k+'\')">'+({semana:'Semana (sáb–vie)',quincena:'Quincena',mes:'Mes'}[k])+'</button>').join('')+
-    '<button class="rhd2-btn" onclick="window.__rhdPer(-1)">‹</button><span style="font-size:13px;font-weight:800;color:#A3005F">'+esc(P.txt)+'</span><button class="rhd2-btn" onclick="window.__rhdPer(1)">›</button>'+
+    '<button class="rhd2-btn" onclick="window.__rhdPer(-1)">‹</button><span style="font-size:13px;font-weight:800;color:#8C3049">'+esc(P.txt)+'</span><button class="rhd2-btn" onclick="window.__rhdPer(1)">›</button>'+
     '<span style="margin-left:auto"></span><button class="rhd2-btn" onclick="window.abrirModalRH&&window.abrirModalRH(\'retardo\')" title="Captura un retardo o descuento; al guardar usa Actualizar">+ Retardo o descuento</button><button class="rhd2-btn pri" onclick="window.__rhdExportInc()">'+IC.exp+' Exportar incidencias (NOMIPAQ)</button></div>'+
     (filas.length?'<table class="rhd2-tbl"><tr><th>Persona</th><th>Incidencias del periodo</th><th style="text-align:right">Días</th><th style="text-align:right">Importe</th></tr>'+filas.map(r=>{ const dias=r.items.reduce((s,i)=>s+(Number(i.dias)||0),0), imp=r.items.reduce((s,i)=>s+(Number(i.importe)||0),0);
       return '<tr><td><b>'+esc(r.p.nombre)+'</b><div style="font-size:11px;color:#64748b">'+esc([r.p.numEmpleado?'N.º '+r.p.numEmpleado:'sin N.º de empleado',r.p.departamento].filter(Boolean).join(' · '))+'</div></td><td>'+
-        r.items.map(i=>'<div style="font-size:12px;margin:2px 0"><span class="rhd2-tag" style="color:'+(color[i.concepto]||'#A3005F')+';background:#f1f5f9">'+esc(i.concepto)+'</span> '+(i.dias?i.dias+' día(s) ':'')+(i.importe?din(i.importe)+' ':'')+'<span style="color:#94a3b8">'+esc(i.detalle||'')+'</span></div>').join('')+
+        r.items.map(i=>'<div style="font-size:12px;margin:2px 0"><span class="rhd2-tag" style="color:'+(color[i.concepto]||'#8C3049')+';background:#f1f5f9">'+esc(i.concepto)+'</span> '+(i.dias?i.dias+' día(s) ':'')+(i.importe?din(i.importe)+' ':'')+'<span style="color:#94a3b8">'+esc(i.detalle||'')+'</span></div>').join('')+
         '</td><td style="text-align:right;font-weight:800">'+(dias||'—')+'</td><td style="text-align:right;font-weight:800;color:'+(imp<0?'#b91c1c':'#15803d')+'">'+(imp?din(imp):'—')+'</td></tr>'; }).join('')+'</table>'
       :'<div class="rhd2-vacio">Sin incidencias en este periodo.</div>')+
     '<div style="font-size:11.5px;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:12px;padding:10px 12px;margin-top:10px">Borrador para revisar. El archivo sale con número de empleado, concepto, fechas, días e importe; el layout exacto de importación se ajusta a la versión de NOMIPAQ / CONTPAQi Nóminas que usen. Para que cuadre, cada persona necesita su número de empleado en el expediente.</div>'; }
@@ -435,12 +435,12 @@ window.__rhdBaja=async function(key){ const p=D.personas.find(x=>x.key===key); i
 // ── Nómina e IMSS ──
 function nominaHTML(){ const act=D.personas.filter(p=>p.estatus==='activo'); const sinNum=act.filter(p=>!p.numEmpleado).length, sinNSS=act.filter(p=>!p.nss).length, sinRFC=act.filter(p=>!p.rfc).length;
   const tarjeta=(t,est,c,bg,txt,btn)=>'<div class="rhd2-card"><div class="rhd2-ct">'+t+' '+pill(est,c,bg)+'</div><div style="font-size:12.5px;color:#475569;line-height:1.55;margin-bottom:10px">'+txt+'</div>'+btn+'</div>';
-  return '<div class="rhd2-big">'+[['#D6007A',sinNum,'sin número de empleado'],['#FFD91A',sinNSS,'sin NSS'],['#A3005F',sinRFC,'sin RFC'],['#FFE97A',act.length,'activos para nómina']].map(x=>'<div style="background:'+x[0]+(/^#FF/.test(x[0])?';color:#6B003F':'')+'" onclick="window.__rhdIr(\'personal\')"><div class="ico">'+IC.alerta+'</div><div><div class="n">'+x[1]+'</div><div class="l">'+x[2]+'</div></div></div>').join('')+'</div>'+
+  return '<div class="rhd2-big">'+[['#FFD91A',sinNum,'sin número de empleado'],['#FFB5C0',sinNSS,'sin NSS'],['#FFEB8A',sinRFC,'sin RFC'],['#FFD5DC',act.length,'activos para nómina']].map(x=>'<div style="background:'+x[0]+(/^#FF/.test(x[0])?';color:#5A2233':'')+'" onclick="window.__rhdIr(\'personal\')"><div class="ico">'+IC.alerta+'</div><div><div class="n">'+x[1]+'</div><div class="l">'+x[2]+'</div></div></div>').join('')+'</div>'+
     '<div class="rhd2-grid">'+
       tarjeta('NOMIPAQ / CONTPAQi Nóminas','Por archivo','#a16207','#fef9c3','Incidencias del periodo (vacaciones, permisos, incapacidades, faltas, retardos, descuentos y comisiones) por número de empleado, listas para importar.','<button class="rhd2-btn pri" onclick="window.__rhdIr(\'incidencias\')">Ir a incidencias</button>')+
       tarjeta('Plantilla de personal','Lista','#15803d','#dcfce7','Todo el personal con RFC, CURP, NSS, fecha de ingreso, puesto, departamento y lo que tiene a su cargo en otras áreas.','<button class="rhd2-btn" onclick="window.__rhdExportPlantilla()">'+IC.exp+' Exportar plantilla</button>')+
       tarjeta('IMSS · altas y bajas (IDSE)','Por archivo','#a16207','#fef9c3','Movimientos del mes con NSS, CURP, nombre y fecha, para preparar el aviso en IDSE o en el SUA.','<button class="rhd2-btn" onclick="window.__rhdExportIMSS()">'+IC.exp+' Movimientos de '+MES(S.mes)+'</button>')+
-      tarjeta('Comisiones por pagar','De Operaciones','#A3005F','#FFE1F1','Las comisiones de los técnicos se suman a la nómina como percepción. Salen en incidencias con su servicio.','<button class="rhd2-btn" onclick="window.__rhdIr(\'incidencias\')">Ver por persona</button>')+
+      tarjeta('Comisiones por pagar','De Operaciones','#8C3049','#FFE6EA','Las comisiones de los técnicos se suman a la nómina como percepción. Salen en incidencias con su servicio.','<button class="rhd2-btn" onclick="window.__rhdIr(\'incidencias\')">Ver por persona</button>')+
     '</div><div style="font-size:11.5px;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:12px;padding:10px 12px">Los archivos son borradores ordenados. Antes de importarlos, ajusten el layout a la versión exacta de NOMIPAQ / CONTPAQi Nóminas o del SUA y que los revise quien lleva la nómina. Para cuadrar, cada persona necesita número de empleado, RFC, CURP y NSS en su expediente.</div>'; }
 window.__rhdExportIMSS=()=>{ const m=S.mes; const out=[['Tipo de movimiento','NSS','CURP','RFC','Nombre','Fecha','Puesto','Departamento','Motivo']];
   D.personas.filter(p=>String(p.ingreso||'').slice(0,7)===m).forEach(p=>out.push(['Alta',p.nss,p.curp,p.rfc,p.nombre,p.ingreso,p.puesto,p.departamento,'']));
@@ -454,7 +454,7 @@ function asegurarContenedor(){ let el=cont(); const r360=document.getElementById
   el=document.createElement('div'); el.id='rhd2-app'; r360.parentNode.insertBefore(el,r360);
   const casa=document.createElement('div'); casa.id='rhd2-casa'; casa.style.display='none'; el.parentNode.insertBefore(casa,el.nextSibling); return el; }
 let _expP=null;
-function cargarExp(){ if(window.tcRHExp) return Promise.resolve(); if(_expP) return _expP; _expP=new Promise((ok,ko)=>{ const s=document.createElement('script'); s.src='rh-expediente.js?v=2'; s.onload=ok; s.onerror=()=>{ _expP=null; ko(new Error('No se pudo cargar rh-expediente.js. Revisa que esté subido junto a rh-departamento.js.')); }; document.head.appendChild(s); }); return _expP; }
+function cargarExp(){ if(window.tcRHExp) return Promise.resolve(); if(_expP) return _expP; _expP=new Promise((ok,ko)=>{ const s=document.createElement('script'); s.src='rh-expediente.js?v=3'; s.onload=ok; s.onerror=()=>{ _expP=null; ko(new Error('No se pudo cargar rh-expediente.js. Revisa que esté subido junto a rh-departamento.js.')); }; document.head.appendChild(s); }); return _expP; }
 window.tcRHDepto={
   api:{ D,S,IC,sb,esc,norm,hoy,iso,sumar,fc,fISO,MES,titulo,iniciales,empatar,palabras,pill,modal,toast,csv,din,enAreas,completitud,yoCorreo,sv,pintar:()=>pintar(),recargar:async()=>{ await cargarTodo(true); pintar(); },montarPermisos },
   mostrar: async function(){ const el=asegurarContenedor(); if(!el) return; el.style.display='block'; if(window.__rhdSeccInicial){ S.secc=window.__rhdSeccInicial; window.__rhdSeccInicial=null; } pintar();
