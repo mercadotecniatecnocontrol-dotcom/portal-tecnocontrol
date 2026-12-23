@@ -521,7 +521,7 @@
       id: 'ops-opex-petro', titulo: 'OPEX Petro Seven', orden: 21,
       icono: 'M4 3h16v18H4zM4 9h16M4 15h16M10 3v18',
       ayuda: 'Arma cada semana el Excel de OPEX de Petro Seven con sus evidencias',
-      areas: ['Operaciones'], abrir: abrir
+      areas: ['Operaciones'], visible: puedeVer, abrir: abrir
     });
   }
   iniciar();
