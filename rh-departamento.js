@@ -144,16 +144,19 @@ async function cargarTodo(forzar){
     const docs=col=>c.from('ops_docs').select('doc_id,datos').eq('coleccion',col).limit(2000).then(r=>r.data||[]).catch(()=>[]);
     const fl=col=>c.from('fl_docs').select('ref,datos').eq('col',col).limit(2000).then(r=>r.data||[]).catch(()=>[]);
     const colabsP=(async()=>{ try{ const fs=await (window.tcFSPuente?window.tcFSPuente():import('https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js')); const snap=await fs.getDocs(fs.collection(window.db,'colaboradores')); return snap.docs.map(d=>({...d.data(),id:d.id})); }catch(e){ throw new Error('No se pudo leer el expediente del personal: '+(e.message||e)); } })();
-    const [colabs,tecs,usus,flu,aus,ind,herr,veh,via,com,guard,orgCfg,noPersonal]=await Promise.all([ colabsP, docs('ops_tecnicos'), docs('usuarios'), fl('fl_usuarios'),
+    const [colabs,tecs,usus,flu,aus,ind,herr,veh,via,com,guard,orgCfg,privados,noPersonal]=await Promise.all([ colabsP, docs('ops_tecnicos'), docs('usuarios'), fl('fl_usuarios'),
       c.from('rh_solicitudes_ausencia').select('*').order('fecha_inicio',{ascending:false}).limit(2000).then(r=>r.data||[]).catch(()=>[]),
       docs('rh_indicadores'),
       c.from('ops_herramientas').select('folio,descripcion,estado,tecnico_actual_id').not('tecnico_actual_id','is',null).limit(5000).then(r=>r.data||[]).catch(()=>[]),
       fl('flotilla_vehiculos'),
       c.from('ops_solicitudes_viaticos').select('id,folio,estatus,responsable_email,responsable_nombre,monto_entregado,deposito,total,cierre,fecha_limite_comprobacion,destino').in('estatus',['Pendiente','Pagada']).limit(2000).then(r=>r.data||[]).catch(()=>[]),
       c.from('ops_comisiones').select('tecnico_id,tecnico_nombre,tecnico_correo,monto,estatus,concepto,servicio_nombre,fecha_servicio').limit(5000).then(r=>r.data||[]).catch(()=>[]),
-      docs('ops_guardias_programadas'), docs('config_organigrama'), docs('rh_config').then(r=>((r.find(x=>x.doc_id==='cuentas')||{}).datos||{}).noPersonal||[]) ]);
+      docs('ops_guardias_programadas'), docs('config_organigrama'),
+      // Datos personales: viven en la tabla privada de RH. Quien no tiene acceso recibe una lista vacía.
+      (window.tcSbSesion?window.tcSbSesion().then(s=>s.from('rh_privados').select('colaborador_id,datos').limit(1000)).then(r=>r.data||[]):Promise.resolve([])).catch(()=>[]), docs('rh_config').then(r=>((r.find(x=>x.doc_id==='cuentas')||{}).datos||{}).noPersonal||[]) ]);
     // ── Plantilla = personas con expediente. Las cuentas de las demás áreas se ligan a su persona. ──
     const cor=x=>{ const t=String(x||'').toLowerCase().trim(); return t.includes('@')?t:''; };
+    const priv=new Map(privados.map(x=>[x.colaborador_id,x.datos||{}])); colabs.forEach(x=>Object.assign(x,priv.get(x.id)||{}));
     const P=[], porCor=new Map(), porNom=new Map(), porId=new Map();
     colabs.forEach(x=>{ if(!(x.nombre||'').trim()&&!x.correo) return; const p={colab:x,nombre:String(x.nombre||x.correo),cuentas:[],baja:String(x.estatus||'').toLowerCase()==='baja'}; P.push(p); porId.set(x.id,p);
       [cor(x.correo),cor(x.id)].filter(Boolean).forEach(c=>porCor.set(c,p)); if(x.nombre&&(!porNom.has(norm(x.nombre))||!p.baja)) porNom.set(norm(x.nombre),p); });
@@ -176,7 +179,7 @@ async function cargarTodo(forzar){
       return { key:C.id, colabId:C.id, colab:C, cuentas:p.cuentas, correos, nombre:titulo(C.nombre), correo:cor(C.correo)||correos.find(c=>/\.mx$|\.com$/.test(c))||'', correoExp:cor(C.correo),
         fuentes:['RH',...new Set(p.cuentas.map(c=>c.area))], tecIds:ops.map(c=>c.id), tecId:ops[0]?ops[0].id:null,
         puesto:C.puesto||'', departamento:C.departamento||'', plaza:C.plaza||'', telefono:C.telefono||una(ops,x=>x.telefono), numEmpleado:C.num_empleado||'', jefe:C.jefe||'', jefeId:C.jefeId||'',
-        rfc:C.rfc||'', curp, nss:C.nss||'', contrato:C.tipo_contrato||'', nacimiento:nacDeCURP(curp),
+        domicilio:C.domicilio||'', rfc:C.rfc||'', curp, nss:C.nss||'', contrato:C.tipo_contrato||'', nacimiento:nacDeCURP(curp),
         // La "fecha de ingreso" de Operaciones es el día en que se registró la cuenta, no el ingreso real: no se usa.
         ingreso:fISO(C.fechaIngreso||C.fecha_ingreso), fechaBaja:fISO(C.fechaBaja||C.fecha_baja), motivoBaja:C.motivoBaja||C.motivo_baja||C.bajaMotivo||'',
         foto:C.foto||C.fotoUrl||una(ops,x=>x.fotoPerfil), estatus:p.baja?'baja':'activo', accesoPortal:usu.some(c=>c.activa), rolPortal:usu[0]?usu[0].datos.rol||'':'', rolFlotilla:una(flo,x=>x.rol),
@@ -213,7 +216,8 @@ function enAreas(p){
   return {herr,veh,via,com,aus,guard};
 }
 function completitud(p){ const req=[['numEmpleado','Número de empleado'],['rfc','RFC'],['curp','CURP'],['nss','NSS'],['ingreso','Fecha de ingreso'],['telefono','Teléfono'],['departamento','Departamento'],['puesto','Puesto']];
-  const falta=req.filter(r=>!String(p[r[0]]||'').trim()).map(r=>r[1]); return {pct:Math.round((req.length-falta.length)/req.length*100),falta}; }
+  const oculto=!(window.tcRHExp&&window.tcRHExp.puede()); // a quien no puede ver los datos privados no se le marcan como faltantes
+  const falta=req.filter(r=>!String(p[r[0]]||'').trim()&&!(oculto&&['rfc','curp','nss'].includes(r[0]))).map(r=>r[1]); return {pct:Math.round((req.length-falta.length)/req.length*100),falta}; }
 
 // ═════════════ PINTAR ═════════════
 const GRUPOS=[ ['Día a día',[ ['tablero','Tablero','tablero'],['personal','Personal y expedientes','personas'],['permisos','Permisos y vacaciones','cal'],['incidencias','Incidencias y prenómina','lista'],['movimientos','Altas y bajas','flechas'] ]],
@@ -315,7 +319,7 @@ function personalHTML(){
   return '<div class="rhd2-bar"><span class="rhd2-btn" style="pointer-events:none">'+IC.buscar+'</span><input id="rhd2-q" class="rhd2-in" style="min-width:260px" placeholder="Buscar nombre, correo, puesto, número…" value="'+esc(S.q)+'" oninput="window.__rhdSet(\'q\',this.value)">'+
     '<select class="rhd2-in" onchange="window.__rhdSet(\'depto\',this.value)"><option value="">Todos los departamentos</option>'+deps.map(d=>'<option '+(S.depto===d?'selected':'')+'>'+esc(d)+'</option>').join('')+'</select>'+
     chip('activo','Activos',D.personas.filter(p=>p.estatus==='activo').length)+chip('completar','Por completar',nC)+chip('cuentas','Cuentas sin expediente',D.sueltas.filter(x=>!x.ignorada).length)+chip('baja','Bajas (histórico)',D.personas.filter(p=>p.estatus==='baja').length)+
-    '<span style="margin-left:auto"></span><button class="rhd2-btn" onclick="window.__rhdExportPlantilla()">'+IC.exp+' Exportar plantilla</button><button class="rhd2-btn pri" onclick="window.tcRHExp&&window.tcRHExp.alta()">+ Alta</button></div>'+
+    '<span style="margin-left:auto"></span>'+(window.tcRHExp&&window.tcRHExp.puede()?'<button class="rhd2-btn" onclick="window.tcRHExp.importarDirecciones()">Importar direcciones</button>':'')+'<button class="rhd2-btn" onclick="window.__rhdExportPlantilla()">'+IC.exp+' Exportar plantilla</button><button class="rhd2-btn pri" onclick="window.tcRHExp&&window.tcRHExp.alta()">+ Alta</button></div>'+
     (S.estatus==='cuentas'?(window.tcRHExp?window.tcRHExp.cuentasHTML(q):''):l.length?'<table class="rhd2-tbl"><tr><th>Nombre</th><th>Puesto y departamento</th><th>Dónde aparece</th><th>Tiene a su cargo</th><th>Expediente</th><th>Estatus</th></tr>'+
       l.map(p=>{ const a=enAreas(p), c=completitud(p);
         const tiene=[a.herr.length?a.herr.length+' herramienta(s)':'',a.veh.length?'ECO '+a.veh.map(v=>v.eco).join(', '):'',a.via.length?a.via.length+' viático(s) sin comprobar':'',a.com.length?a.com.length+' comisión(es)':''].filter(Boolean);
@@ -330,8 +334,8 @@ function personalHTML(){
 }
 window.__rhdPag=v=>{ S.pag=Math.max(0,S.pag+v); pintar(); };
 window.__rhdSet=(k,v)=>{ S[k]=v; S.pag=0; pintar(); if(k==='q'){ const i=document.getElementById('rhd2-q'); if(i){ i.focus(); i.setSelectionRange(i.value.length,i.value.length); } } };
-window.__rhdExportPlantilla=()=>csv('plantilla_personal',[['Nombre','Correo','N.º empleado','Puesto','Departamento','Plaza','Teléfono','RFC','CURP','NSS','Fecha de ingreso','Estatus','Fecha de baja','Motivo de baja','Jefe directo','Tipo de contrato','Fuentes','Herramientas a su cargo','Vehículo','Viáticos sin comprobar']]
-  .concat(D.personas.map(p=>{ const a=enAreas(p); return [p.nombre,p.correo,p.numEmpleado,p.puesto,p.departamento,p.plaza,p.telefono,p.rfc,p.curp,p.nss,p.ingreso,p.estatus,p.fechaBaja,p.motivoBaja,p.jefe,p.contrato,p.fuentes.join(' / '),a.herr.length,a.veh.map(v=>'ECO '+v.eco).join(' '),a.via.length]; })));
+window.__rhdExportPlantilla=()=>csv('plantilla_personal',[['Nombre','Correo','N.º empleado','Puesto','Departamento','Plaza','Teléfono','Domicilio','RFC','CURP','NSS','Fecha de ingreso','Estatus','Fecha de baja','Motivo de baja','Jefe directo','Tipo de contrato','Fuentes','Herramientas a su cargo','Vehículo','Viáticos sin comprobar']]
+  .concat(D.personas.map(p=>{ const a=enAreas(p); return [p.nombre,p.correo,p.numEmpleado,p.puesto,p.departamento,p.plaza,p.telefono,p.domicilio,p.rfc,p.curp,p.nss,p.ingreso,p.estatus,p.fechaBaja,p.motivoBaja,p.jefe,p.contrato,p.fuentes.join(' / '),a.herr.length,a.veh.map(v=>'ECO '+v.eco).join(' '),a.via.length]; })));
 
 // ── Abrir a una persona = abrir su expediente (rh-expediente.js) ──
 window.__rhdPersona=function(key,tab){ modal(''); S.id=key; S.tab=tab||'datos'; window.__rhdIr('expediente'); };
@@ -450,7 +454,7 @@ function asegurarContenedor(){ let el=cont(); const r360=document.getElementById
   el=document.createElement('div'); el.id='rhd2-app'; r360.parentNode.insertBefore(el,r360);
   const casa=document.createElement('div'); casa.id='rhd2-casa'; casa.style.display='none'; el.parentNode.insertBefore(casa,el.nextSibling); return el; }
 let _expP=null;
-function cargarExp(){ if(window.tcRHExp) return Promise.resolve(); if(_expP) return _expP; _expP=new Promise((ok,ko)=>{ const s=document.createElement('script'); s.src='rh-expediente.js?v=1'; s.onload=ok; s.onerror=()=>{ _expP=null; ko(new Error('No se pudo cargar rh-expediente.js. Revisa que esté subido junto a rh-departamento.js.')); }; document.head.appendChild(s); }); return _expP; }
+function cargarExp(){ if(window.tcRHExp) return Promise.resolve(); if(_expP) return _expP; _expP=new Promise((ok,ko)=>{ const s=document.createElement('script'); s.src='rh-expediente.js?v=2'; s.onload=ok; s.onerror=()=>{ _expP=null; ko(new Error('No se pudo cargar rh-expediente.js. Revisa que esté subido junto a rh-departamento.js.')); }; document.head.appendChild(s); }); return _expP; }
 window.tcRHDepto={
   api:{ D,S,IC,sb,esc,norm,hoy,iso,sumar,fc,fISO,MES,titulo,iniciales,empatar,palabras,pill,modal,toast,csv,din,enAreas,completitud,yoCorreo,sv,pintar:()=>pintar(),recargar:async()=>{ await cargarTodo(true); pintar(); },montarPermisos },
   mostrar: async function(){ const el=asegurarContenedor(); if(!el) return; el.style.display='block'; if(window.__rhdSeccInicial){ S.secc=window.__rhdSeccInicial; window.__rhdSeccInicial=null; } pintar();
