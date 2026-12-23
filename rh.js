@@ -1996,7 +1996,8 @@ function rhAbrirRevisionOCR(id, campos, imagenes){
             const c = rhColabs.find(x=>x.id===id);
             if(c) Object.assign(c, datos);
             modal.remove();
-            rhRenderRoot();
+            window.dispatchEvent(new CustomEvent('tc-rh-cambio', { detail: { id, datos } })); // lo escucha rh-expediente.js
+            if(!window.tcRHExp) rhRenderRoot();
             if(typeof window.mostrarPush==='function') window.mostrarPush('Documento aplicado','El perfil se actualizó con los datos detectados','📄');
         } catch(err){
             alert('Error al guardar: '+err.message);
@@ -2372,7 +2373,7 @@ console.log('[rh.js] ✅ Módulo RH 360° (colaboradores) listo');
         if (window.tcRHDepto) return Promise.resolve();
         if (_p) return _p;
         _p = new Promise((ok, ko) => {
-            const s = document.createElement('script'); s.src = 'rh-departamento.js?v=1';
+            const s = document.createElement('script'); s.src = 'rh-departamento.js?v=2';
             s.onload = () => ok(); s.onerror = () => { _p = null; ko(new Error('No se pudo cargar rh-departamento.js')); };
             document.head.appendChild(s);
         });
