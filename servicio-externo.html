@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#1D2E73">
+<title>Registrar servicio · Tecnocontrol</title>
+<style>
+  :root { --azul:#1D2E73; --gris:#5B6B82; --borde:#CBD5E1; }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif; background:#F1F5FB; color:#0A1628; font-size:17px; line-height:1.4; }
+  header { background:var(--azul); color:#fff; padding:16px 18px; }
+  header div { max-width:560px; margin:0 auto; }
+  header b { display:block; font-size:19px; } header span { font-size:15px; opacity:.88; }
+  main { max-width:560px; margin:0 auto; padding:14px 14px 40px; }
+  .t { background:#fff; border:1px solid #E2E8F0; border-radius:14px; padding:16px; margin-bottom:12px; }
+  .q { display:flex; gap:10px; align-items:center; font-weight:700; font-size:18px; margin:0 0 10px; }
+  .q i { flex:none; width:28px; height:28px; border-radius:50%; background:var(--azul); color:#fff; font-style:normal; font-size:15px; display:grid; place-items:center; }
+  .ay { color:var(--gris); font-size:15px; margin:-4px 0 10px; }
+  input, textarea { width:100%; border:1.5px solid var(--borde); border-radius:11px; padding:13px; font:inherit; background:#fff; color:inherit; }
+  textarea { min-height:104px; resize:vertical; }
+  input:focus, textarea:focus { outline:3px solid #C7D2FE; border-color:var(--azul); }
+  .c { display:block; font-weight:600; font-size:15px; margin:0 0 5px; } .c + input { margin-bottom:14px; }
+  .lista button { display:block; width:100%; text-align:left; border:0; border-bottom:1px solid #E2E8F0; background:#F8FAFC; padding:13px; font:inherit; color:inherit; cursor:pointer; }
+  .lista { border-radius:11px; overflow:hidden; margin-top:6px; } .lista small { display:block; color:var(--gris); font-size:14px; }
+  .foto { position:relative; display:flex; align-items:center; justify-content:center; gap:10px; min-height:56px; padding:10px; border:2px dashed var(--azul); border-radius:12px; color:var(--azul); font-weight:700; cursor:pointer; text-align:center; }
+  .foto:focus-within { outline:3px solid #C7D2FE; }
+  .foto input { position:absolute; width:1px; height:1px; opacity:0; padding:0; border:0; }
+  .foto.sec { border:1.5px solid var(--borde); font-size:16px; }
+  .minis { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; } .minis:not(:empty) { margin-bottom:10px; }
+  .minis div { position:relative; } .minis img { width:100%; aspect-ratio:1; object-fit:cover; border-radius:10px; display:block; background:#E2E8F0; }
+  .minis button { position:absolute; top:2px; right:2px; width:44px; height:44px; border:0; background:none; padding:8px; cursor:pointer; }
+  .minis button span { display:grid; place-items:center; width:28px; height:28px; border-radius:50%; background:rgba(10,22,40,.78); color:#fff; }
+  .env { width:100%; border:0; border-radius:13px; background:var(--azul); color:#fff; font:inherit; font-weight:800; font-size:19px; padding:17px; cursor:pointer; }
+  .env:disabled { opacity:.65; }
+  .err { background:#FEF2F2; border:1px solid #FECACA; color:#991B1B; border-radius:11px; padding:12px 14px; margin-bottom:12px; font-weight:600; font-size:16px; }
+  .fin { text-align:center; padding:34px 18px; } .fin h1 { font-size:23px; margin:0 0 8px; } .fin p { margin:0 0 18px; color:var(--gris); }
+  .fin p.fol { font-size:28px; font-weight:800; color:var(--azul); margin:0 0 6px; }
+</style>
+</head>
+<body>
+<header><div><b>TECNOCONTROL</b><span id="quien">Registrar servicio</span></div></header>
+<main>
+  <div class="t fin" id="msj" role="status"><p style="margin:0">Cargando…</p></div>
+  <form id="f" hidden novalidate>
+    <section class="t">
+      <label class="q" for="est"><i>1</i>¿En qué estación fue?</label>
+      <input id="est" autocomplete="off" maxlength="160" placeholder="Escribe el nombre de la estación">
+      <div class="lista" id="lista"></div>
+    </section>
+    <section class="t">
+      <label class="q" for="tra"><i>2</i>¿Qué trabajo hiciste?</label>
+      <textarea id="tra" maxlength="2000" placeholder="Ejemplo: destapé el baño de clientes y cambié la llave"></textarea>
+    </section>
+    <section class="t">
+      <p class="q"><i>3</i>Fotos del trabajo</p>
+      <p class="ay">Mínimo una. Que se vea cómo quedó.</p>
+      <div class="minis" id="mFoto"></div>
+      <label class="foto"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/></svg>Agregar fotos<input type="file" id="iFoto" accept="image/*" multiple></label>
+    </section>
+    <section class="t">
+      <p class="q"><i>4</i>Últimos datos</p>
+      <label class="c" for="fec">¿Qué día fue?</label>
+      <input type="date" id="fec">
+      <label class="c" for="fol">Número de folio o reporte (si te lo dieron)</label>
+      <input id="fol" maxlength="40" autocomplete="off" autocapitalize="characters" placeholder="Ejemplo: MC0543636">
+      <p class="c">Hoja firmada o sellada (si la tienes)</p>
+      <div class="minis" id="mHoja"></div>
+      <label class="foto sec">Agregar foto de la hoja<input type="file" id="iHoja" accept="image/*" multiple></label>
+    </section>
+    <div class="err" id="err" role="alert" hidden></div>
+    <button class="env" id="env">Enviar servicio</button>
+  </form>
+</main>
+<script>
+(function () {
+  'use strict';
+  var SB = 'https://vlbyjoqessxcmkejcujp.supabase.co', KEY = 'sb_publishable_18A7j06AwZqdw3gmqUDJHQ_Twu0t2a8';
+  var H = { apikey: KEY, Authorization: 'Bearer ' + KEY };
+  var $ = function (i) { return document.getElementById(i); };
+  var qs = new URLSearchParams(location.search), token = (qs.get('l') || '').trim();
+  var envio = null, estId = null, fotos = { foto: [], hoja: [] }, serie = 0, cargando = 0, MAX = { foto: 12, hoja: 4 };
+  var capturo = '';
+  // El portal abre esta misma página con &of=1 y deja aquí el nombre de quien captura
+  if (qs.get('of') === '1') { try { capturo = localStorage.getItem('ext_capturo') || ''; } catch (e) {} }
+  var BORR = 'ext_borrador_' + token.slice(0, 12);
+
+  function rpc(fn, datos) {
+    return fetch(SB + '/rest/v1/rpc/' + fn, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, H), body: JSON.stringify(datos) })
+      .then(function (r) { if (!r.ok) throw new Error('servidor ' + r.status); return r.json(); });
+  }
+  function hoy() { var d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); }
+  function mensaje(titulo, texto, boton, accion) {
+    $('f').hidden = true; var m = $('msj'); m.hidden = false; m.textContent = '';
+    var h = document.createElement('h1'); h.textContent = titulo; m.appendChild(h);
+    var p = document.createElement('p'); p.textContent = texto; m.appendChild(p);
+    if (boton) { var b = document.createElement('button'); b.className = 'env'; b.textContent = boton; b.onclick = accion; m.appendChild(b); }
+    scrollTo(0, 0); return m;
+  }
+  function error(t, campo) { $('err').textContent = t; $('err').hidden = !t; if (campo) { campo.focus(); campo.scrollIntoView({ block: 'center' }); } }
+  var MOT = {
+    liga: ['Esta liga ya no sirve', 'Pide a Tecnocontrol que te mande una nueva.'],
+    limite: ['Demasiados intentos hoy', 'Intenta mañana o llama a Tecnocontrol.']
+  };
+
+  function abrir() {
+    if (!/^[0-9a-f]{64}$/.test(token)) return mensaje(MOT.liga[0], MOT.liga[1]);
+    rpc('ext_liga_abrir', { p_token: token }).then(function (r) {
+      if (!r.ok) { var m = MOT[r.motivo] || MOT.liga; return mensaje(m[0], m[1]); }
+      envio = r.envio; $('quien').textContent = r.proveedor; $('msj').hidden = true; $('f').hidden = false;
+    }).catch(function () { mensaje('No hay conexión', 'Revisa tu internet e intenta otra vez.', 'Intentar otra vez', function () { location.reload(); }); });
+  }
+
+  /* Borrador: si se cierra la página no se pierde lo escrito (las fotos sí se vuelven a elegir) */
+  function guardarBorrador() { try { localStorage.setItem(BORR, JSON.stringify({ e: $('est').value, i: estId, t: $('tra').value, f: $('fol').value })); } catch (e) {} }
+  $('fec').value = hoy(); $('fec').max = hoy();
+  try { var b = JSON.parse(localStorage.getItem(BORR) || 'null'); if (b) { $('est').value = b.e || ''; estId = b.i || null; $('tra').value = b.t || ''; $('fol').value = b.f || ''; } } catch (e) {}
+
+  /* Estación */
+  var reloj, turno = 0;
+  $('est').addEventListener('input', function () {
+    estId = null; clearTimeout(reloj); var q = this.value.trim(), n = ++turno;
+    if (q.length < 3) { $('lista').textContent = ''; return; }
+    reloj = setTimeout(function () {
+      rpc('ext_buscar_estacion', { p_token: token, p_q: q }).then(function (l) {
+        if (n !== turno) return; var c = $('lista'); c.textContent = '';
+        l.forEach(function (x) {
+          var b = document.createElement('button'); b.type = 'button'; b.textContent = x.nombre;
+          if (x.ciudad) { var s = document.createElement('small'); s.textContent = x.ciudad; b.appendChild(s); }
+          b.onclick = function () { turno++; $('est').value = x.nombre; estId = x.id; c.textContent = ''; guardarBorrador(); };
+          c.appendChild(b);
+        });
+      }).catch(function () {});   // sin señal: se queda el nombre escrito a mano
+    }, 300);
+  });
+  $('f').addEventListener('input', guardarBorrador);
+
+  /* Fotos: se achican en el teléfono para que suban rápido */
+  function achicar(file) {
+    return new Promise(function (ok) {
+      var u = URL.createObjectURL(file), i = new Image();
+      i.onload = function () {
+        var k = Math.min(1, 1800 / Math.max(i.naturalWidth, i.naturalHeight)), c = document.createElement('canvas');
+        c.width = Math.round(i.naturalWidth * k); c.height = Math.round(i.naturalHeight * k);
+        c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); URL.revokeObjectURL(u);
+        c.toBlob(function (b) { ok(b); }, 'image/jpeg', 0.82);
+      };
+      i.onerror = function () { URL.revokeObjectURL(u); ok(null); };
+      i.src = u;
+    });
+  }
+  function pintar(t) {
+    var c = $(t === 'foto' ? 'mFoto' : 'mHoja'); c.textContent = '';
+    fotos[t].forEach(function (x) {
+      var d = document.createElement('div'), im = document.createElement('img'), b = document.createElement('button');
+      im.src = x.url; im.alt = t === 'foto' ? 'Foto del trabajo' : 'Hoja de servicio'; b.type = 'button'; b.setAttribute('aria-label', 'Quitar foto');
+      b.innerHTML = '<span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></span>';
+      b.onclick = function () { fotos[t].splice(fotos[t].indexOf(x), 1); URL.revokeObjectURL(x.url); pintar(t); };
+      if (x.subida) b.hidden = true;
+      d.appendChild(im); d.appendChild(b); c.appendChild(d);
+    });
+  }
+  function elegir(t, inp) {
+    var l = Array.prototype.slice.call(inp.files || []); inp.value = ''; error('');
+    var cabe = MAX[t] - fotos[t].length; if (l.length > cabe) error('Puedes poner hasta ' + MAX[t] + ' fotos aquí.');
+    l = l.slice(0, Math.max(0, cabe)); cargando++;
+    l.reduce(function (p, f) {
+      return p.then(function () { return achicar(f); }).then(function (b) {
+        if (!b) return error('Una foto no se pudo abrir. Prueba con otra o tómala de nuevo.');
+        fotos[t].push({ blob: b, url: URL.createObjectURL(b), n: String(++serie).padStart(2, '0') }); pintar(t);
+      });
+    }, Promise.resolve()).then(function () { cargando--; });
+  }
+  $('iFoto').onchange = function () { elegir('foto', this); };
+  $('iHoja').onchange = function () { elegir('hoja', this); };
+
+  function subir(t, x) {
+    if (x.subida) return Promise.resolve();
+    return fetch(SB + '/storage/v1/object/ops-externos/externos/liga/' + envio + '/' + t + '_' + x.n + '.jpg', { method: 'POST', headers: Object.assign({ 'Content-Type': 'image/jpeg' }, H), body: x.blob })
+      .then(function (r) {
+        if (r.ok) { x.subida = true; return; }
+        // Si ya había llegado y solo se perdió la respuesta, cuenta como subida
+        return r.text().then(function (s) { if (/Duplicate|already exists/i.test(s)) { x.subida = true; return; } throw new Error('foto ' + r.status); });
+      });
+  }
+
+  $('f').onsubmit = function (ev) {
+    ev.preventDefault(); error('');
+    var est = $('est').value.trim(), tra = $('tra').value.trim();
+    if (!est) return error('Falta decir en qué estación fue.', $('est'));
+    if (tra.length < 5) return error('Cuéntanos qué trabajo hiciste.', $('tra'));
+    if (cargando) return error('Espera un momento, se están preparando las fotos.');
+    if (!fotos.foto.length) return error('Falta al menos una foto del trabajo.');
+    if ($('fec').value > hoy()) return error('El día no puede ser después de hoy.', $('fec'));
+    var bt = $('env'), todas = fotos.foto.map(function (x) { return ['foto', x]; }).concat(fotos.hoja.map(function (x) { return ['hoja', x]; })), k = 0;
+    bt.disabled = true;
+    todas.reduce(function (p, a) { return p.then(function () { bt.textContent = 'Subiendo foto ' + (++k) + ' de ' + todas.length + '…'; return subir(a[0], a[1]); }); }, Promise.resolve())
+      .then(function () {
+        bt.textContent = 'Guardando…';
+        return rpc('ext_liga_enviar', { p_token: token, p_envio: envio, p: { estacion: est, estacion_id: estId, trabajo: tra, fecha: $('fec').value, folio_cliente: $('fol').value.trim(), capturo: capturo } });
+      }).then(function (r) {
+        if (!r.ok) {
+          if (r.motivo === 'liga') return mensaje(MOT.liga[0], MOT.liga[1]);
+          if (r.motivo === 'vencido') return mensaje('La página estuvo abierta mucho tiempo', 'Ábrela otra vez. Lo que escribiste sigue guardado; solo vuelve a poner las fotos.', 'Abrir otra vez', function () { location.reload(); });
+          throw new Error(r.motivo);
+        }
+        try { localStorage.removeItem(BORR); } catch (e) {}
+        var m = mensaje('Listo, ya lo recibimos', 'Guarda este folio y ponlo en tu factura.', 'Registrar otro servicio', function () { location.reload(); });
+        var f = document.createElement('p'); f.className = 'fol'; f.textContent = r.folio; m.insertBefore(f, m.children[1]);
+      }).catch(function () {
+        pintar('foto'); pintar('hoja');
+        error('No se pudo enviar. Revisa tu internet y toca Enviar otra vez; no se va a repetir.');
+      }).then(function () { bt.disabled = false; bt.textContent = 'Enviar servicio'; });
+  };
+  abrir();
+})();
+</script>
+</body>
+</html>
