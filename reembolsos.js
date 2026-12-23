@@ -13,6 +13,8 @@
 //    sobrante "Destinado a cuenta" y pasa a "Saldado" cuando Pagos lo deposita.
 //  · No aplica si Contabilidad marcó el sobrante como "No aplica" o "Saldado" a mano, o cerró la
 //    comprobación con "No se reembolsa el excedente".
+//  · 23-dic-2026: en la ventana del sobrante Contabilidad elige «Sí se reembolsa» o «Sobrante sin reembolso»
+//    (tarifas.sobrante.reembolso = 'si' | 'no'). Con 'no' se cancela el reembolso que siga por depositar.
 //  · Solo viáticos depositados desde DESDE (los anteriores siguen en Contabilidad → Sobrantes).
 //  Requiere correr reembolsos_auto.sql una vez en Supabase.
 //  Lo usa pagos.js: tcReembolsosAbrir, tcReembolsosHTML, tcReembolsosPendientes,
@@ -75,7 +77,7 @@ function calcular(s, comps, autos) {
   const excReal = r2(acept - dep);
   const exc = (tope !== null && tope < excReal) ? tope : excReal, falta = r2(exc - pagado);
   const so = (s.tarifas || {}).sobrante || null;
-  const bloq = (so && !so.auto && ['No aplica', 'Saldado'].includes(so.estatus)) || (s.cierre && s.cierre.resultado === 'sin_reembolso');
+  const bloq = !!((so && so.reembolso === 'no') || (so && !so.auto && ['No aplica', 'Saldado'].includes(so.estatus)) || (s.cierre && s.cierre.resultado === 'sin_reembolso' && !(so && so.reembolso === 'si')));
   const porCat = {}; ok.forEach(x => { const k = CATS[x.categoria] || 'Otros'; porCat[k] = r2((porCat[k] || 0) + (Number(x.total) || 0)); });
   return { dep, acept, exc, excReal, tope, pagado, falta, porRevisar, abierto, mias, so, bloq, porCat };
 }
@@ -108,6 +110,7 @@ async function marcarSobrante(s, k, estatus, ref) {
   if (so.auto && so.estatus === estatus && r2(so.monto) === k.exc && so.referencia === ref) return;
   const c = await sb(); const r = await c.from('ops_solicitudes_viaticos').select('tarifas').eq('id', s.id).single(); if (r.error) throw r.error;
   const t = JSON.parse(JSON.stringify(r.data.tarifas || {})); const p = t.sobrante || {}; const ahora = new Date().toISOString();
+  if (p.reembolso === 'no') { s.tarifas = t; return; } // Contabilidad ya decidió que no se reembolsa
   const hist = (p.historial || []).concat([{ por: 'Portal (automático)', en: ahora, cambios: [estatus === 'Saldado' ? 'Reembolso depositado por Pagos: ' + din(k.exc) : 'Reembolso automático en Pagos por ' + din(k.exc)] }]);
   t.sobrante = Object.assign({}, p, { monto: k.exc, acreedor: p.acreedor || persona(s), cuenta: CUENTA, estatus, referencia: ref, auto: true,
     capturado_en: p.capturado_en || ahora, capturado_por: p.capturado_por || 'Portal (automático)', actualizado_en: ahora, actualizado_por: 'Portal (automático)', historial: hist });
@@ -119,6 +122,16 @@ async function marcarSobrante(s, k, estatus, ref) {
 async function sincronizar(s, comps, autos) {
   if (!s || s.estatus !== 'Pagada' || s.monto_entregado == null || String(s.entregado_en || '').slice(0, 10) < DESDE) return null;
   const k = calcular(s, comps, autos);
+  if (k.bloq && k.abierto) {
+    // Contabilidad decidió que no se reembolsa: se cancela lo que Pagos aún no deposita.
+    const cb = await sb(), ab = k.abierto;
+    const u = await cb.from('ops_viaticos_extra').update({ estatus: 'Rechazada', respuesta: 'Contabilidad marcó que este sobrante no se reembolsa desde Pagos (' + fh(new Date().toISOString()) + ').' }).eq('id', ab.id).eq('estatus', 'Autorizada').select('id');
+    if (u.error) throw u.error;
+    if (!(u.data || []).length) throw new Error('El reembolso ya no estaba por depositar.');
+    ab.estatus = 'Rechazada';
+    await avisar('Se canceló el reembolso de ' + din(ab.monto) + ' a ' + persona(s) + ' (' + s.folio + '): Contabilidad marcó que no se reembolsa. No lo deposites.', s.id);
+    return null;
+  }
   if (k.porRevisar || k.bloq) return null;
   const c = await sb(); const ahora = new Date().toISOString(); const quien = persona(s);
   if (k.falta > 0.5) {
@@ -131,6 +144,10 @@ async function sincronizar(s, comps, autos) {
       await marcarSobrante(s, k, 'Destinado a cuenta', 'Reembolso automático en Pagos');
       return k.abierto;
     }
+    // Se vuelve a leer la decisión de Contabilidad por si cambió mientras esta pantalla estaba abierta.
+    const f = await c.from('ops_solicitudes_viaticos').select('tarifas,cierre').eq('id', s.id).single(); if (f.error) throw f.error;
+    s.tarifas = f.data.tarifas; s.cierre = f.data.cierre;
+    if (calcular(s, comps, autos).bloq) return null;
     const fila = { viatico_id: s.id, viatico_folio: s.folio || null, folio_servicio_id: s.folio_servicio || null, servicio_txt: s.destino || null, tecnico_nombre: quien, tecnico_correo: await correoDe(s),
       monto: k.falta, concepto: CONCEPTO, motivo: motivo(s, k), estatus: 'Autorizada', autorizo: 'Automático (portal)', autorizo_en: ahora,
       respuesta: 'Se autoriza solo: Contabilidad aceptó facturas por más de lo depositado.', auto: true };
@@ -197,7 +214,8 @@ window.tcReembolsoRevisar = async function (viaId) {
     await sincronizar(v.data, k.data || [], autos);
     const i = R.vias.findIndex(s => s.id === viaId); if (i >= 0) R.vias[i] = v.data; else if (String(v.data.entregado_en || '') >= DESDE) R.vias.unshift(v.data);
     R.comps[viaId] = k.data || []; R.autos = R.autos.filter(x => x.viatico_id !== viaId).concat(autos); pintar();
-  } catch (e) { console.warn('[reembolsos] revisar', e); }
+    return true;
+  } catch (e) { console.warn('[reembolsos] revisar', e); return false; }
 };
 window.tcReembolsosPendientes = () => R.autos.filter(x => x.estatus === 'Autorizada').length;
 window.tcReembolsosHTML = () => html();
