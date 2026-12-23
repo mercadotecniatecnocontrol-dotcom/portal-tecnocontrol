@@ -8866,6 +8866,46 @@ async function fmLigarMismoFolio(f,id,P,quien,ahora){
   }
   return n;
 }
+// ── Candado: una hoja de O.S. = un solo cierre (23-dic-2026, Glen) ──
+// El aviso de arriba solo ve servicios ABIERTOS. Esto busca lo que el técnico YA CERRÓ (45 días): si es la misma
+// O.S. en la misma estación, no se crea otro cierre; las evidencias nuevas se agregan al que ya existe.
+// El mismo número en OTRA estación sí se permite. Dos servicios programados por Operaciones no se juntan.
+function fmOsClave(v){
+  const s=String(v||'').toUpperCase().replace(/[^A-Z0-9]/g,'').replace(/^(OS|CHH|FOLIO|NO)+(?=\d)/,'').replace(/^0+/,'');
+  return /\d{3,}/.test(s)?s:'';
+}
+async function fmBuscarOsCerrada(f,osNum){
+  const clave=fmOsClave(osNum); if(!clave||!f)return null;
+  const correo=opsSvMiCorreo(), desde=new Date(Date.now()-45*86400000).toISOString(), mapa=new Map();
+  const qs=[opsDb().collection(OPS_COL_FOLIOS).where('tecnicoResponsableCorreo','==',correo).get()];
+  if(_opsServTecId)qs.push(opsDb().collection(OPS_COL_FOLIOS).where('tecnicosAsignadosIds','array-contains',_opsServTecId).get());
+  (await fmConTiempo(Promise.all(qs),25000)).forEach(function(sn){sn.docs.forEach(function(d){mapa.set(d.id,Object.assign({},d.data(),{id:d.id}));});});
+  const nom=fmEstClave(f.estacion);
+  return Array.from(mapa.values()).filter(function(g){
+    if(g.id===f.id||!g.fechaSolucion||String(g.fechaSolucion)<desde||g.cancelado===true||g.esTareaExtra||g.ligadoAServicio)return false;
+    if(!f.noProgramado&&!g.noProgramado)return false;
+    if(fmOsClave(g.osTecnico||g.folioOS)!==clave)return false;
+    return fmMismaEstacion(f,g)||(!!nom&&nom===fmEstClave(g.estacion));
+  }).sort(function(a,b){return String(a.fechaSolucion).localeCompare(String(b.fechaSolucion));})[0]||null;
+}
+// El registro que sobraba: si lo dio de alta el técnico se cancela como duplicado; si lo programó Operaciones
+// queda cerrado y ligado al cierre bueno.
+async function fmCerrarSobrante(P,quien,ahora){
+  if(!P.destinoId||P.destinoId===P.id||P.hecho.sobrante)return;
+  const ref=opsDb().collection(OPS_COL_FOLIOS).doc(P.id), sn=await fmConTiempo(ref.get(),25000);
+  const g=Object.assign({id:P.id},(sn&&sn.data&&sn.data())||{});
+  if(!g.fechaSolucion&&g.cancelado!==true){
+    const liga={id:P.destinoId,os:P.osNum||null,por:quien,en:ahora};
+    if(g.noProgramado){
+      await fmConTiempo(ref.update({cancelado:true,motivoCancelacion:'Duplicado: la O.S. '+P.osNum+' de esta estación ya estaba cerrada. Las evidencias se agregaron a ese cierre.',duplicadoDe:liga,iniciadoEn:null,pausaActiva:null}),30000);
+    }else{
+      await fmConTiempo(ref.update({fechaSolucion:ahora,fechaAtencion:g.iniciadoEn||ahora,completadoEn:ahora,completadoPor:quien,finalizadoDesde:'ligado_misma_os_app',ligadoAServicio:liga,osTecnico:P.osNum||null,iniciadoEn:null,pausaActiva:null,pendienteReasignar:null}),30000);
+      try{await fmOpsCerrarCuadrilla(g,P.id,quien,ahora);}catch(e){console.warn('[OPS cuadrilla]',e);}
+      try{await fmComisionesAlTerminar(P.id,g,quien);}catch(e){console.warn('[comisiones]',e);}
+    }
+  }
+  P.hecho.sobrante=true; if(P.enCola){try{await fmColaGuardar(P);}catch(e){}}
+}
 function fmOpsNoProgBtnHTML(){
   if(!window.tcOpsCompat||!_opsServTecId)return '';
   const cola=_fmColaN?'<div style="background:#FFF7ED;border:1.5px solid #FDBA74;border-radius:12px;padding:11px 13px;margin-bottom:12px;font-size:12.5px;color:#9A3412;line-height:1.45"><b>'+_fmColaN+' cierre(s) guardado(s) en tu teléfono</b>, esperando señal para subirse. No borres la app ni sus datos.<button onclick="fmColaProcesar(true)" style="display:block;width:100%;margin-top:8px;padding:9px;border:none;border-radius:8px;background:#EA580C;color:#fff;font-family:inherit;font-size:12.5px;font-weight:800">Subir ahora</button></div>':'';
@@ -9191,7 +9231,18 @@ window.fmOpsServGuardarTermino=async function(id){
     extra={auxiliar:aux||null,auxiliares:auxLista.length?auxLista:null,auxiliarOtro:auxOtro||null,material:matChh||((mat==='si'||mat==='no')?{usado:mat==='si',almacen:almNom,detalle:matDet||null}:null),firmante:firmante||null,firma:hayFirma?firmaExportar('fm-term-firma'):null};
   }
   if(faltan.length&&!confirm('Le falta esto al cierre:\n\n• '+faltan.join('\n• ')+'\n\n¿Cerrar de todos modos? Operaciones verá lo que faltó y te lo puede pedir después.'))return;
-  const P={id:id,res:res,motivo:mb?mb.getAttribute('data-m'):null,txt:txt,osNum:osNum,esPol:esPol,extra:extra,idFolio:idFolio,idExc:idExc,osChh:osChh||null,
+  // 23-dic-2026: ¿esta O.S. ya la cerró en esta estación? Si falla la búsqueda, se vuelve a revisar al subir.
+  let destinoId=null, osRevisada=false;
+  if(res==='finalizado'&&navigator.onLine&&fmOsClave(osNum)){
+    const tBtn=btn?btn.textContent:''; if(btn){btn.disabled=true;btn.textContent='Revisando la O.S.…';}
+    let ya=null; try{ya=await fmBuscarOsCerrada(f,osNum);osRevisada=true;}catch(e){console.warn('[O.S. repetida]',e);}
+    if(btn){btn.disabled=false;btn.textContent=tBtn;}
+    if(ya){
+      if(!confirm('La O.S. '+osNum+' de '+(ya.estacion||'esta estación')+' ya está cerrada desde el '+opsSvFecha(ya.fechaSolucion)+'.\n\nNo se puede registrar dos veces.\n\n• ACEPTAR: agregar estas fotos y datos a ese cierre.\n• CANCELAR: corregir el número de O.S.')){err('La O.S. '+osNum+' ya está cerrada en esta estación. Revisa el número en tu hoja.');document.getElementById('fm-term-os')?.focus();return;}
+      destinoId=ya.id;
+    }
+  }
+  const P={destinoId:destinoId,osRevisada:osRevisada,id:id,res:res,motivo:mb?mb.getAttribute('data-m'):null,txt:txt,osNum:osNum,esPol:esPol,extra:extra,idFolio:idFolio,idExc:idExc,osChh:osChh||null,
     ev:{orden_servicio:(ev.orden_servicio||[]).slice(),foto:(ev.foto||[]).slice()},faltantes:faltan.slice(),materialFaltante:res==='no_finalizado'?(window.__fmMf||[]).slice():[],fotoMf:res==='no_finalizado'?((document.getElementById('fm-mf-foto')||{}).files||[])[0]||null:null,
     video:window.__fmTermVideo?{blob:window.__fmTermVideo.blob,nombre:window.__fmTermVideo.nombre,mime:window.__fmTermVideo.mime}:null,
     polizaApp:window.__fmTermPolizaApp||null,titulo:opsSvTitulo(f),capturadoEn:new Date().toISOString(),hecho:{},ub:null};
@@ -9213,6 +9264,7 @@ window.fmOpsServGuardarTermino=async function(id){
     limpiar();
     if(r.osChhAviso)toast('El servicio se guardó. '+r.osChhAviso,'err');
     else if(r.videoFallo)toast('El servicio se guardó, pero el video no se pudo subir. Avisa a Operaciones.','err');
+    else if(r.fusion)toast('Listo: tus evidencias se agregaron al cierre que ya existía. No se duplicó.','ok');
     else toast(res==='finalizado'?('Servicio finalizado con evidencias. Se avisó a Operaciones.'+(r.nCuadrilla?' También se cerró para tu compañero de cuadrilla.':'')):'Registrado. Se avisó a Operaciones.','ok');
   }catch(e){
     console.error('[OPS cerrar visita]',e);
@@ -9230,12 +9282,24 @@ function fmEsErrorRed(e){const m=String(e&&(e.message||e.code||e)||'');return !n
 function fmConTiempo(pr,ms){return Promise.race([pr,new Promise(function(_,ko){setTimeout(function(){ko(new Error('timeout'));},ms);})]);}
 async function fmCierreSubir(P,prog){
   prog=prog||function(){};
-  const id=P.id, res=P.res, extra=P.extra||{}, quien=opsSvMiNombre(), correo=opsSvMiCorreo(), ahora=P.capturadoEn;
+  const res=P.res, extra=P.extra||{}, quien=opsSvMiNombre(), correo=opsSvMiCorreo(), ahora=P.capturadoEn;
+  let id=P.destinoId||P.id;
   const marcar=async function(k){P.hecho[k]=true; if(P.enCola){try{await fmColaGuardar(P);}catch(e){}}};
   prog('Revisando el servicio…');
-  const snap=await fmConTiempo(opsDb().collection(OPS_COL_FOLIOS).doc(id).get(),25000);
-  const f=Object.assign({id:id},(snap&&snap.data&&snap.data())||{});
+  let snap=await fmConTiempo(opsDb().collection(OPS_COL_FOLIOS).doc(id).get(),25000);
+  let f=Object.assign({id:id},(snap&&snap.data&&snap.data())||{});
+  // Cierres guardados sin señal: la O.S. repetida se revisa aquí, antes de subir nada (una sola vez).
+  if(res==='finalizado'&&!P.destinoId&&!P.osRevisada&&!f.fechaSolucion&&!P.hecho.orden&&!P.hecho.foto&&fmOsClave(P.osNum)){
+    let ya=null; try{ya=await fmBuscarOsCerrada(f,P.osNum);P.osRevisada=true;}catch(e){if(fmEsErrorRed(e))throw e;console.warn('[O.S. repetida]',e);}
+    if(ya){
+      P.destinoId=id=ya.id; if(P.enCola){try{await fmColaGuardar(P);}catch(e){}}
+      snap=await fmConTiempo(opsDb().collection(OPS_COL_FOLIOS).doc(id).get(),25000);
+      f=Object.assign({id:id},(snap&&snap.data&&snap.data())||{});
+    }
+  }
+  const fusion=!!P.destinoId&&P.destinoId!==P.id;
   if((f.atenciones||[]).some(function(v){return v&&v.fin===ahora&&String(v.correo||'').toLowerCase()===correo;})){
+    if(fusion)await fmCerrarSobrante(P,quien,ahora);
     // El cierre ya estaba guardado; solo falta ligar la hoja CHH si se cortó la señal en ese paso.
     if(P.osChh&&!P.hecho.osChh&&window.flOsVincularCierre){
       const ni=opsSvNombreInfo(f), e=ni.e||{};
@@ -9273,7 +9337,11 @@ async function fmCierreSubir(P,prog){
   if(extra.auxiliares)cambios.tecnicosAuxiliares=extra.auxiliares;
   if(extra.auxiliarOtro)cambios.tecnicoAuxiliarOtro=extra.auxiliarOtro;
   if(extra.material)cambios.materialAlmacen=extra.material;
-  if(res==='finalizado'){
+  if(fusion){
+    // Se suma al cierre que ya existe: conserva su fecha, quién lo cerró y su revisión.
+    if(cambios.cierreFaltantes)delete cambios.cierreFaltantes;
+    else{cambios.cierreFaltantes=null;cambios.evidenciaCompleta=true;}
+  }else if(res==='finalizado'){
     cambios.fechaSolucion=ahora; cambios.completadoPor=quien; cambios.finalizadoDesde=P.enCola?'app_flotilla_sin_senal':'app_flotilla'; cambios.evidenciaCompleta=!(P.faltantes&&P.faltantes.length);
     if(!f.primerArriboEn)cambios.primerArriboEn=f.iniciadoEn||ahora;
   }else if(res==='avance_dia'){
@@ -9308,6 +9376,12 @@ async function fmCierreSubir(P,prog){
       if(rv&&rv.aviso)osChhAviso=rv.aviso;
       await marcar('osChh');
     }catch(oe){console.warn('[O.S. CHH ligar]',oe);if(fmEsErrorRed(oe))throw oe;osChhAviso='No se pudo ligar la hoja '+P.osChh.serie+' '+P.osChh.numero+' con el servicio. Avisa a Operaciones.';}
+  }
+  if(fusion){
+    await fmCerrarSobrante(P,quien,ahora);
+    try{await opsSvComentario(id,'[Evidencias agregadas] '+quien+' volvió a capturar la O.S. '+P.osNum+'. No se creó otro cierre: se agregaron '+nDoc+' documento(s) y '+nFoto+' foto(s) a este.'+(P.txt?' '+P.txt:''),'finalizado');}catch(e){}
+    try{await opsSvAvisarAdmins('ops_tecnico_finalizado',quien+' agregó evidencias a la O.S. '+P.osNum+' de '+opsSvTitulo(f)+', que ya estaba cerrada (no se duplicó).',id);}catch(e){}
+    return {nCuadrilla:0,videoFallo:videoFallo,osChhAviso:osChhAviso,fusion:true};
   }
   let nCuadrilla=0;
   if(res==='finalizado'){try{nCuadrilla=await fmOpsCerrarCuadrilla(f,id,quien,ahora);}catch(ce){console.warn('[OPS cuadrilla]',ce);}}
