@@ -1984,6 +1984,12 @@ function rhAbrirRevisionOCR(id, campos, imagenes){
         try {
             const fs = await (window.tcFSPuente ? window.tcFSPuente() : import('https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js'));
             datos.actualizadoEn = new Date().toISOString();
+            if(window.tcRHExp){
+                // 23-dic-2026: los datos personales y la imagen van a la zona privada de RH (rh_privados y carpeta rh-expedientes), no a la tabla abierta.
+                const { actualizadoEn, ...soloDatos } = datos; void actualizadoEn;
+                await window.tcRHExp.actualizar(id, soloDatos, 'Lectura de documento');
+                await window.tcRHExp.guardarEscaneo(id, imagenes);
+            } else {
             await fs.updateDoc(fs.doc(db,'colaboradores',id), datos);
             // El documento en sí se guarda aparte, en subcolección (una entrada
             // por página), para no pelear con el límite de 1MB por documento.
@@ -1992,6 +1998,7 @@ function rhAbrirRevisionOCR(id, campos, imagenes){
                     imagen: imagenes[i], pagina: i+1, totalPaginas: imagenes.length,
                     camposDetectados: Object.keys(campos), subidoEn: new Date().toISOString(),
                 });
+            }
             }
             const c = rhColabs.find(x=>x.id===id);
             if(c) Object.assign(c, datos);
@@ -2373,7 +2380,7 @@ console.log('[rh.js] ✅ Módulo RH 360° (colaboradores) listo');
         if (window.tcRHDepto) return Promise.resolve();
         if (_p) return _p;
         _p = new Promise((ok, ko) => {
-            const s = document.createElement('script'); s.src = 'rh-departamento.js?v=2';
+            const s = document.createElement('script'); s.src = 'rh-departamento.js?v=3';
             s.onload = () => ok(); s.onerror = () => { _p = null; ko(new Error('No se pudo cargar rh-departamento.js')); };
             document.head.appendChild(s);
         });
