@@ -5374,12 +5374,20 @@ window.revCerrarRevision=function(){
   fmVista('util');
 };
 
-window.revFiltrarAlmacen=function(v){ revState.busqueda=v||''; renderUtil(); };
+// 23-dic-2026: el buscador ya NO redibuja la pantalla en cada letra (el campo perdía el cursor y solo dejaba
+// escribir una). Ahora solo muestra u oculta las tarjetas que ya están en la lista.
+function revNorm(t){ return String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim(); }
+window.revFiltrarAlmacen=function(v){
+  revState.busqueda=v||'';
+  const palabras=revNorm(v).split(/\s+/).filter(Boolean); let n=0;
+  document.querySelectorAll('#rev-alm-list [data-n]').forEach(el=>{ const ok=palabras.every(p=>el.getAttribute('data-n').includes(p)); el.style.display=ok?'flex':'none'; if(ok)n++; });
+  const vacio=document.getElementById('rev-alm-vacio'); if(vacio)vacio.style.display=(!n&&revState.almacenes.length)?'block':'none';
+};
 
 window.revElegirAlmacen=async function(almacenId){
   const a=revState.almacenes.find(x=>x.id===almacenId);
   if(!a)return;
-  revState.almacenId=a.id; revState.almacenNombre=a.nombre||a.id; revState.paso=2; revState.piezas=[];
+  revState.almacenId=a.id; revState.almacenNombre=a.nombre||a.id; revState.paso=2; revState.piezas=[]; revState.cargando=true;
   renderUtil();
   try{
     let q;
@@ -5394,65 +5402,87 @@ window.revElegirAlmacen=async function(almacenId){
     try{
       const snap2=await opsDb().collection(C.OPS_HERR).where('tecnicoActualId','==',null).get();
       revState.piezas=snap2.docs.map(d=>({id:d.id,...d.data()})).filter(h=>h.estado!=='baja'&&(a.tipo!=='ubicacion'||h.almacenId===a.id)&&(a.tipo!=='general'||!h.almacenId));
-    }catch(e2){console.error('[REV] respaldo también falló',e2);}
+    }catch(e2){console.error('[REV] respaldo también falló',e2);toast('No se pudieron cargar las piezas de este almacén.','err');}
   }
+  if(revState.almacenId!==a.id)return; // se salió o eligió otro almacén mientras cargaba
+  revState.cargando=false;
   renderUtil();
 };
 
 function revRenderPaso1(){
-  const term=(revState.busqueda||'').toLowerCase();
-  const lista=revState.almacenes.filter(a=>!term||(a.nombre||'').toLowerCase().includes(term));
-  setContent(`
-    <div class="fm-sec-hd"><div><div class="fm-sec-t">Revisar herramienta</div><div class="fm-sec-s">Elige el almacén a revisar</div></div></div>
-    <input placeholder="Buscar almacén..." value="${revState.busqueda||''}" oninput="revFiltrarAlmacen(this.value)"
-      style="width:100%;padding:11px 14px;border:1.5px solid #E2E8F0;border-radius:11px;font-size:13px;outline:none;box-sizing:border-box;margin-bottom:10px;color:#0A0F1E">
-    ${!revState.almacenes.length?`<div class="fm-card" style="padding:22px;text-align:center;color:#94A3B8;font-size:12.5px">Cargando almacenes...</div>`:
-      lista.map(a=>`
-      <div onclick="revElegirAlmacen('${a.id}')" class="fm-card" style="cursor:pointer;margin-bottom:8px;padding:13px 15px;display:flex;justify-content:space-between;align-items:center">
+  const lista=revState.almacenes;
+  const listaHTML=!lista.length?`<div class="fm-card" style="padding:22px;text-align:center;color:#94A3B8;font-size:12.5px">Cargando almacenes...</div>`:
+    lista.map(a=>`
+      <div data-n="${esc(revNorm(a.nombre||a.id))}" onclick="revElegirAlmacen('${a.id}')" class="fm-card" style="cursor:pointer;margin-bottom:8px;padding:13px 15px;display:flex;justify-content:space-between;align-items:center">
         <div>
-          <div style="font-size:13px;font-weight:800;color:#0A0F1E">${a.nombre||a.id}</div>
+          <div style="font-size:13px;font-weight:800;color:#0A0F1E">${esc(a.nombre||a.id)}</div>
           <div style="font-size:11px;color:#64748B;margin-top:1px">${a.tipo==='general'?'Almacén general':(a.tipo==='ubicacion'?'Ubicación física':'Almacén de técnico')}</div>
         </div>
         <span style="color:#94A3B8">${IC.check}</span>
-      </div>`).join('')}
+      </div>`).join('')+`<div id="rev-alm-vacio" class="fm-card" style="display:none;padding:22px;text-align:center;color:#94A3B8;font-size:12.5px">Ningún almacén coincide con tu búsqueda.</div>`;
+  // Si la pantalla ya está dibujada (terminó de cargar mientras escribías), solo se cambia la lista.
+  const ya=document.getElementById('rev-alm-list');
+  if(ya){ ya.innerHTML=listaHTML; revFiltrarAlmacen(revState.busqueda); return; }
+  setContent(`
+    <div class="fm-sec-hd"><div><div class="fm-sec-t">Revisar herramienta</div><div class="fm-sec-s">Elige el almacén a revisar</div></div></div>
+    <input id="rev-alm-buscar" autocomplete="off" placeholder="Buscar almacén o técnico..." value="${esc(revState.busqueda||'')}" oninput="revFiltrarAlmacen(this.value)"
+      style="width:100%;padding:11px 14px;border:1.5px solid #E2E8F0;border-radius:11px;font-size:16px;outline:none;box-sizing:border-box;margin-bottom:10px;color:#0A0F1E">
+    <div id="rev-alm-list">${listaHTML}</div>
     <div style="margin-top:6px"><button class="fm-btn ghost" onclick="revCerrarRevision()">Cancelar</button></div>
   `);
+  if(revState.busqueda)revFiltrarAlmacen(revState.busqueda);
 }
+
+// Tarjeta de una pieza en la revisión: foto grande + folio + descripción + almacén, como los productos del kiosco.
+function revTarjetaPieza(h){
+  const id=esc(h.id), foto=h.fotoBase64||'';
+  return `
+      <div style="border:1px solid #E2E8F0;border-radius:12px;padding:12px 14px;margin-bottom:8px;background:#fff" data-herr-id="${id}" data-folio="${esc(h.folio||'')}" data-desc="${esc(h.descripcion||'')}">
+        <div style="display:flex;gap:12px;align-items:center;margin-bottom:10px">
+          <div style="width:84px;height:84px;flex-shrink:0;border-radius:10px;border:1px solid #E2E8F0;background:#F1F5F9;overflow:hidden;display:flex;align-items:center;justify-content:center">
+            <img id="rev-thumb-${id}" src="${esc(foto)}" alt="" onclick="fmGaleria([this.src],0)" style="width:100%;height:100%;object-fit:contain;${foto?'':'display:none'}">
+            <span id="rev-nofoto-${id}" style="font-size:10px;font-weight:700;color:#94A3B8;text-align:center;${foto?'display:none':''}">Sin foto</span>
+          </div>
+          <div style="min-width:0;flex:1">
+            <div style="font-size:11px;font-weight:800;color:#1D2E73">${esc(h.folio||'—')}</div>
+            <div style="font-size:13px;font-weight:800;color:#0A0F1E;line-height:1.3;margin-top:1px">${esc(h.descripcion||'—')}</div>
+            ${h.marca||h.modelo?`<div style="font-size:11px;color:#64748B;margin-top:1px">${esc([h.marca,h.modelo].filter(Boolean).join(' · '))}</div>`:''}
+            <div style="display:inline-block;margin-top:5px;font-size:10.5px;font-weight:800;color:#1D2E73;background:#E9ECF5;border-radius:7px;padding:3px 8px">Almacén: ${esc(revState.almacenNombre)}</div>
+            ${h._porAceptar?`<div style="display:inline-block;margin-top:5px;font-size:10.5px;font-weight:800;color:#92400E;background:#FEF3C7;border-radius:7px;padding:3px 8px">Nueva · falta que la acepte</div>`:(h._nueva?`<div style="display:inline-block;margin-top:5px;font-size:10.5px;font-weight:800;color:#166534;background:#DCFCE7;border-radius:7px;padding:3px 8px">Nueva</div>`:'')}
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px" onchange="var c=document.getElementById('rev-cant-${id}');if(c)c.style.display=(event.target.value==='incompleto')?'flex':'none';">
+          <label style="text-align:center;font-size:10.5px;font-weight:700;padding:7px;border-radius:8px;background:#F0FDF4;color:#166534"><input type="radio" name="rev2-${id}" value="conforme" checked style="margin-right:4px">Conforme</label>
+          <label style="text-align:center;font-size:10.5px;font-weight:700;padding:7px;border-radius:8px;background:#FEF2F2;color:#B91C1C"><input type="radio" name="rev2-${id}" value="faltante" style="margin-right:4px">Faltante</label>
+          <label style="text-align:center;font-size:10.5px;font-weight:700;padding:7px;border-radius:8px;background:#FFFBEB;color:#B45309"><input type="radio" name="rev2-${id}" value="incompleto" style="margin-right:4px">Incompleto</label>
+          <label style="text-align:center;font-size:10.5px;font-weight:700;padding:7px;border-radius:8px;background:#FFF7ED;color:#C2410C"><input type="radio" name="rev2-${id}" value="danada" style="margin-right:4px">Dañada</label>
+        </div>
+        <div id="rev-cant-${id}" style="display:none;gap:6px;align-items:center;margin-bottom:8px;font-size:11px;font-weight:700;color:#B45309">
+          Trae <input type="number" inputmode="numeric" min="0" id="rev-encontrada-${id}" style="width:56px;border:1px solid #FCD34D;border-radius:7px;padding:5px 6px;font-size:12px">
+          de <input type="number" inputmode="numeric" min="1" id="rev-esperada-${id}" value="${esc(h.cantidadKit||h.piezasKit||'')}" style="width:56px;border:1px solid #FCD34D;border-radius:7px;padding:5px 6px;font-size:12px"> piezas
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+          <label style="display:flex;align-items:center;gap:5px;font-size:10.5px;font-weight:700;color:#1D2E73;background:#E9ECF5;padding:6px 10px;border-radius:7px">
+            ${IC.camera} ${foto?'Cambiar foto':'Tomar foto'}
+            <input type="file" accept="image/*" style="display:none" onchange="revSeleccionarFoto('${id}',this)">
+          </label>
+          <span id="rev-foto-estado-${id}" style="font-size:10px;color:#94A3B8"></span>
+        </div>
+        <input id="rev-obs-${id}" placeholder="Comentario de esta pieza (opcional)" style="width:100%;border:1px solid #E2E8F0;border-radius:8px;padding:7px 9px;font-size:11px;box-sizing:border-box">
+      </div>`;
+}
+// El alta es solo para quien revisa almacenes (no para la autorrevisión del técnico), igual que en el portal.
+function revPuedeDarAlta(){ return !revState.cargando&&revState.almacenes.length>0&&revPuedeRevisar(); }
 
 function revRenderPaso2(){
   setContent(`
     <div class="fm-sec-hd">
-      <div><div class="fm-sec-t">Revisar herramienta</div><div class="fm-sec-s">${revState.almacenNombre} — ${revState.piezas.length} pieza(s)</div></div>
+      <div><div class="fm-sec-t">Revisar herramienta</div><div class="fm-sec-s" id="rev-cuenta">${esc(revState.almacenNombre)} — ${revState.piezas.length} pieza(s)</div></div>
     </div>
-    ${!revState.piezas.length?`<div class="fm-card" style="padding:22px;text-align:center;color:#94A3B8;font-size:12.5px">Sin piezas en este almacén.</div>`:`
-    <div id="rev-lista">
-    ${revState.piezas.map(h=>`
-      <div style="border:1px solid #E2E8F0;border-radius:12px;padding:12px 14px;margin-bottom:8px;background:#fff" data-herr-id="${h.id}" data-folio="${(h.folio||'').replace(/"/g,'&quot;')}" data-desc="${(h.descripcion||'').replace(/"/g,'&quot;')}">
-        <div style="font-size:12.5px;font-weight:800;color:#0A0F1E;margin-bottom:2px">${h.folio||'—'}</div>
-        <div style="font-size:11.5px;color:#64748B;margin-bottom:8px">${h.descripcion||'—'}</div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px" onchange="var c=document.getElementById('rev-cant-${h.id}');if(c)c.style.display=(event.target.value==='incompleto')?'flex':'none';">
-          <label style="text-align:center;font-size:10.5px;font-weight:700;padding:7px;border-radius:8px;background:#F0FDF4;color:#166534"><input type="radio" name="rev2-${h.id}" value="conforme" checked style="margin-right:4px">Conforme</label>
-          <label style="text-align:center;font-size:10.5px;font-weight:700;padding:7px;border-radius:8px;background:#FEF2F2;color:#B91C1C"><input type="radio" name="rev2-${h.id}" value="faltante" style="margin-right:4px">Faltante</label>
-          <label style="text-align:center;font-size:10.5px;font-weight:700;padding:7px;border-radius:8px;background:#FFFBEB;color:#B45309"><input type="radio" name="rev2-${h.id}" value="incompleto" style="margin-right:4px">Incompleto</label>
-          <label style="text-align:center;font-size:10.5px;font-weight:700;padding:7px;border-radius:8px;background:#FFF7ED;color:#C2410C"><input type="radio" name="rev2-${h.id}" value="danada" style="margin-right:4px">Dañada</label>
-        </div>
-        <div id="rev-cant-${h.id}" style="display:none;gap:6px;align-items:center;margin-bottom:8px;font-size:11px;font-weight:700;color:#B45309">
-          Trae <input type="number" inputmode="numeric" min="0" id="rev-encontrada-${h.id}" style="width:56px;border:1px solid #FCD34D;border-radius:7px;padding:5px 6px;font-size:12px">
-          de <input type="number" inputmode="numeric" min="1" id="rev-esperada-${h.id}" value="${h.cantidadKit||h.piezasKit||''}" style="width:56px;border:1px solid #FCD34D;border-radius:7px;padding:5px 6px;font-size:12px"> piezas
-        </div>
-        <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
-          <label style="display:flex;align-items:center;gap:5px;font-size:10.5px;font-weight:700;color:#1D2E73;background:#E9ECF5;padding:6px 10px;border-radius:7px">
-            ${IC.camera} Foto
-            <input type="file" accept="image/*" style="display:none" onchange="revSeleccionarFoto('${h.id}',this)">
-          </label>
-          <img id="rev-thumb-${h.id}" style="display:none;width:32px;height:32px;object-fit:cover;border-radius:6px;border:1px solid #E2E8F0">
-          <span id="rev-foto-estado-${h.id}" style="font-size:10px;color:#94A3B8"></span>
-        </div>
-        <input id="rev-obs-${h.id}" placeholder="Comentario de esta pieza (opcional)" style="width:100%;border:1px solid #E2E8F0;border-radius:8px;padding:7px 9px;font-size:11px;box-sizing:border-box">
-      </div>`).join('')}
-    </div>
-    <textarea id="rev-obs-generales" placeholder="Observaciones generales (opcional)" rows="2" style="width:100%;border:1.5px solid #E2E8F0;border-radius:10px;padding:10px 12px;font-size:12.5px;box-sizing:border-box;margin-top:6px"></textarea>
-    `}
+    ${revPuedeDarAlta()?`<button onclick="revAltaAbrir()" style="width:100%;padding:12px;margin-bottom:10px;border:1.5px dashed #15803D;border-radius:12px;background:#F0FDF4;color:#166534;font-family:inherit;font-size:13px;font-weight:800;cursor:pointer">+ Dar de alta una pieza que no está en la lista</button>`:''}
+    <div id="rev-vacio" class="fm-card" style="${revState.piezas.length?'display:none;':''}padding:22px;text-align:center;color:#94A3B8;font-size:12.5px">${revState.cargando?'Cargando piezas...':'Sin piezas en este almacén.'}</div>
+    <div id="rev-lista">${revState.piezas.map(revTarjetaPieza).join('')}</div>
+    <textarea id="rev-obs-generales" placeholder="Observaciones generales (opcional)" rows="2" style="${revState.piezas.length?'':'display:none;'}width:100%;border:1.5px solid #E2E8F0;border-radius:10px;padding:10px 12px;font-size:12.5px;box-sizing:border-box;margin-top:6px"></textarea>
     <div style="display:flex;gap:8px;margin-top:12px">
       <button class="fm-btn ghost" style="flex:1" onclick="revCerrarRevision()">Cancelar</button>
       <button id="rev-btn-guardar" class="fm-btn primary" style="flex:1" onclick="revGuardar()" ${!revState.piezas.length?'disabled':''}>Guardar revisión</button>
@@ -5471,11 +5501,213 @@ window.revSeleccionarFoto=async function(herrId,inputEl){
     revFotos.set(herrId,comp);
     const thumb=document.getElementById(`rev-thumb-${herrId}`);
     if(thumb){thumb.src=comp;thumb.style.display='block';}
+    const sinFoto=document.getElementById(`rev-nofoto-${herrId}`); if(sinFoto)sinFoto.style.display='none';
     if(estadoEl)estadoEl.textContent='Foto lista';
   }catch(e){
     console.error('[REV] error al procesar foto',e);
     if(estadoEl)estadoEl.textContent='Error al procesar';
   }
+};
+
+// ══════════════════════════════════════════════════════════
+// ALTA DE PIEZA DURANTE LA REVISIÓN (23-dic-2026, Glen)
+// Mismas reglas que "Nueva pieza" del portal (opsCrearPiezaNueva en operaciones.js): serie de folios por
+// almacén, movimiento de alta, y si el almacén es de un técnico queda pendiente hasta que él la acepte y
+// firme en su app. La foto es obligatoria. No se redibuja la lista: lo ya marcado en la revisión se conserva.
+// ══════════════════════════════════════════════════════════
+let revAlta=null;
+const REV_SERIE_GENERAL='HT';
+function revPrefijoAlmacen(a){ // igual que opsPrefijoAlmacen del portal
+  if(!a||a.tipo!=='ubicacion')return REV_SERIE_GENERAL;
+  if(a.prefijoFolio)return String(a.prefijoFolio).toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,5)||REV_SERIE_GENERAL;
+  const palabras=String(a.nombre||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/\(.*?\)/g,' ').split(/[^A-Z0-9]+/)
+    .filter(w=>w&&!['Y','DE','DEL','LA','LAS','EL','LOS','E'].includes(w));
+  let pref=palabras.slice(0,3).map(w=>/^\d+$/.test(w)?w:w[0]).join('')||'AL';
+  if(pref==='HT')pref='HT'+(palabras[2]?palabras[2][0]:'1');
+  const otros=revState.almacenes.filter(x=>x.id!==a.id&&x.tipo==='ubicacion').map(x=>x.prefijoFolio).filter(Boolean);
+  let final=pref,n=2; while(otros.includes(final))final=pref+(n++);
+  return final;
+}
+async function revFolioOcupado(sb,folio){
+  for(const col of ['id','folio']){
+    const r=await sb.from('ops_herramientas').select('id').eq(col,folio).limit(1);
+    if(r.error)throw r.error;
+    if(r.data&&r.data.length)return true;
+  }
+  return false;
+}
+async function revSiguienteFolio(sb,a){
+  const pref=revPrefijoAlmacen(a), rx=new RegExp('^'+pref+'-(\\d+)$'); let minimo=0;
+  for(const col of ['id','folio']){
+    const r=await sb.from('ops_herramientas').select('id,folio').like(col,pref+'-%').order(col,{ascending:false}).limit(1000);
+    if(r.error)throw r.error;
+    (r.data||[]).forEach(f=>{ const m=rx.exec(f[col]||''); if(m)minimo=Math.max(minimo,Number(m[1])); });
+  }
+  for(let i=0;i<5;i++){
+    const r=await sb.rpc('ops_siguiente_contador_min',{nombre_contador:pref==='HT'?'herramientas':'herramientas_'+pref,minimo});
+    if(r.error)throw r.error;
+    const folio=pref+'-'+String(r.data).padStart(6,'0');
+    if(!(await revFolioOcupado(sb,folio)))return folio;
+  }
+  throw new Error('No se pudo generar un folio '+pref+' libre.');
+}
+// Almacenes con responsable exclusivo o con autorización: las mismas personas que en el portal.
+async function revAltaBloqueo(a){
+  const yo=(window.auth?.currentUser?.email||miPerfil?.email||'').toLowerCase().trim();
+  const cust=(Array.isArray(a.custodios)?a.custodios:[]).map(c=>String(c.email||'').toLowerCase().trim()).filter(Boolean);
+  if(cust.length)return cust.includes(yo)?'':'Solo '+a.custodios.map(c=>c.nombre||c.email).filter(Boolean).join(', ')+' puede dar de alta piezas en '+(a.nombre||'este almacén')+'.';
+  if(a.requiereAutorizacion){
+    let aut=[]; try{ const s=await opsDb().collection('ops_config_calibracion').doc('general').get(); aut=(s.exists&&s.data().autorizadores)||[]; }catch(e){}
+    if(!aut.some(x=>String((x&&x.email)||x||'').toLowerCase().trim()===yo))return (a.nombre||'Este almacén')+' requiere autorización. Pide a un autorizador que dé de alta la pieza desde el portal.';
+  }
+  return '';
+}
+window.revAltaAbrir=async function(){
+  if(!revPuedeDarAlta())return;
+  const a=revState.almacenes.find(x=>x.id===revState.almacenId); if(!a)return;
+  const bloqueo=await revAltaBloqueo(a); if(bloqueo){ toast(bloqueo,'err'); return; }
+  let tec=null;
+  if(a.tipo==='tecnico'){
+    try{ const s=await opsDb().collection(C.OPS_TEC).doc(a.tecnicoId||a.id).get(); if(s.exists)tec={id:s.id,...s.data()}; }catch(e){ toast('No se pudo leer la ficha del técnico. Revisa tu señal.','err'); return; }
+    if(!tec||!tec.correo){ toast((a.nombre||'Este técnico')+' no tiene correo en su ficha de Técnicos: no podría aceptar la pieza en su app. Captúralo primero en el portal.','err'); return; }
+  }
+  if(revState.almacenId!==a.id||revState.paso!==2)return;
+  revAlta={a,tec,foto:null,copia:null,res:[]};
+  const lbl='font-size:12px;font-weight:800;color:#334155', op=(l,sel)=>l.map(x=>`<option${x===sel?' selected':''}>${x}</option>`).join('');
+  fmHojaModal('fm-rev-alta','Dar de alta una pieza',
+    `<div style="font-size:12.5px;color:#1D2E73;background:#E9ECF5;border-radius:10px;padding:10px 12px;margin-bottom:12px">Se carga al almacén de: <b>${esc(a.nombre||a.id)}</b>${tec?'<br>El técnico debe aceptarla y firmarla en su app para que quede a su nombre.':''}</div>
+    <label style="${lbl}">¿Es igual a una que ya existe? (opcional)</label>
+    <input id="fm-ra-buscar" autocomplete="off" oninput="revAltaBuscar(this.value)" placeholder="Escribe el folio o el nombre" style="${FM_IN}">
+    <div id="fm-ra-res" style="margin-bottom:10px"></div>
+    <label style="${lbl}">Foto de la pieza *</label>
+    <label style="display:block;border:2px dashed #CBD5E1;border-radius:12px;padding:12px;text-align:center;cursor:pointer;font-size:12.5px;font-weight:700;color:#334155;margin:4px 0 10px">
+      <img id="fm-ra-img" alt="" style="display:none;width:100%;max-height:180px;object-fit:contain;border-radius:8px;margin-bottom:6px"><span id="fm-ra-flbl">Tomar o elegir foto</span>
+      <input type="file" accept="image/*" style="display:none" onchange="revAltaFoto(this)"></label>
+    <label style="${lbl}">Descripción *</label><input id="fm-ra-desc" style="${FM_IN}" placeholder="Ej. Llave Stillson 18 pulgadas">
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+      <div><label style="${lbl}">Marca</label><input id="fm-ra-marca" style="${FM_IN}"></div>
+      <div><label style="${lbl}">Modelo</label><input id="fm-ra-modelo" style="${FM_IN}"></div>
+      <div><label style="${lbl}">Categoría</label><input id="fm-ra-cat" style="${FM_IN}" placeholder="Ej. Eléctrica"></div>
+      <div><label style="${lbl}">N.° de serie</label><input id="fm-ra-serie" style="${FM_IN}"></div>
+      <div><label style="${lbl}">Condición</label><select id="fm-ra-cond" style="${FM_IN}"><option value="usada">Usada</option><option value="nueva">Nueva</option><option value="reacondicionada">Reacondicionada</option></select></div>
+      <div><label style="${lbl}">Plaza</label><select id="fm-ra-plaza" style="${FM_IN}">${op(['Chihuahua','Monterrey','Parral','Cd. Juárez'],'Chihuahua')}</select></div>
+    </div>
+    <label style="${lbl}">Departamento</label><select id="fm-ra-depto" style="${FM_IN}">${op(['Operaciones','Almacén','Flotilla','Ventas','Mantenimiento','Construcción / Desarrollos','Administración','Otro'],'Operaciones')}</select>
+    <label style="${lbl}">Folio que ya trae la pieza (opcional)</label><input id="fm-ra-folio" style="${FM_IN};text-transform:uppercase" placeholder="Vacío = automático ${esc(revPrefijoAlmacen(a))}-######">
+    ${tec?`<div style="${lbl};margin:6px 0 4px">Tu firma de entrega *</div>
+    <div style="border:1.5px solid #CBD5E1;border-radius:10px;background:#fff"><canvas id="fm-ra-firma" width="320" height="140" style="display:block;width:100%;height:140px;touch-action:none;border-radius:10px"></canvas></div>
+    <button type="button" onclick="limpiarFirma('fm-ra-firma')" style="background:none;border:none;color:#64748B;font-size:11.5px;font-weight:700;padding:4px 0;cursor:pointer;font-family:inherit">Borrar firma</button>`:''}
+    <div id="fm-ra-msg" style="font-size:12px;color:#B91C1C;font-weight:700;min-height:16px;margin-top:6px"></div>
+    <button id="fm-ra-btn" onclick="revAltaGuardar()" style="width:100%;padding:13px;border:none;border-radius:12px;background:#15803D;color:#fff;font-family:inherit;font-size:14px;font-weight:900;margin-top:4px">Dar de alta</button>`);
+  if(tec)setTimeout(()=>initFirmaCanvas('fm-ra-firma'),120);
+};
+// Resultados con foto y almacén, como los productos del kiosco. Busca en el servidor y trae pocos para no gastar datos.
+let _revAltaT=null,_revAltaN=0;
+window.revAltaBuscar=function(v){
+  clearTimeout(_revAltaT); const n=++_revAltaN, cont=()=>document.getElementById('fm-ra-res');
+  const q=String(v||'').replace(/[%_,()"\\*]/g,' ').trim().replace(/\s+/g,'%');
+  if(q.length<2){ if(cont())cont().innerHTML=''; return; }
+  _revAltaT=setTimeout(async()=>{
+    try{
+      const sb=await fmvSb();
+      const r=await sb.from('ops_herramientas').select('id,folio,descripcion,marca,foto_base64,almacen_id,tecnico_actual_id').neq('estado','baja').or(`descripcion.ilike.%${q}%,folio.ilike.%${q}%`).order('descripcion').limit(8);
+      if(r.error)throw r.error;
+      if(n!==_revAltaN||!cont()||!revAlta)return;
+      const nom=f=>{ const id=f.tecnico_actual_id||f.almacen_id||'general'; const al=revState.almacenes.find(x=>x.id===id||x.tecnicoId===id); return al?(al.nombre||al.id):(id==='general'?'Almacén General':'—'); };
+      revAlta.res=r.data||[];
+      cont().innerHTML=revAlta.res.length?`<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${revAlta.res.map((f,i)=>`
+        <div onclick="revAltaCopiar(${i})" style="cursor:pointer;border:1px solid #E2E8F0;border-radius:12px;overflow:hidden;background:#fff">
+          <div style="height:92px;background:#F1F5F9;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#94A3B8">${f.foto_base64?`<img src="${esc(f.foto_base64)}" alt="" style="width:100%;height:100%;object-fit:contain">`:'Sin foto'}</div>
+          <div style="padding:7px 9px"><div style="font-size:10px;font-weight:800;color:#1D2E73">${esc(f.folio||f.id)}</div>
+          <div style="font-size:11.5px;font-weight:700;color:#0A0F1E;line-height:1.25">${esc(f.descripcion||'')}</div>
+          <div style="font-size:10px;color:#64748B;margin-top:2px">Almacén: ${esc(nom(f))}</div></div></div>`).join('')}</div>`:'<div style="font-size:11.5px;color:#94A3B8">No hay una igual. Llena los datos abajo.</div>';
+    }catch(e){ console.warn('[REV alta] buscar',e); if(n===_revAltaN&&cont())cont().innerHTML='<div style="font-size:11.5px;color:#B91C1C">No se pudo buscar. Llena los datos abajo.</div>'; }
+  },350);
+};
+window.revAltaCopiar=async function(i){
+  const f=revAlta&&revAlta.res[i], A=revAlta; if(!f)return;
+  try{
+    const s=await opsDb().collection(C.OPS_HERR).doc(f.id).get(); if(!s.exists||revAlta!==A||!document.getElementById('fm-ra-desc'))return;
+    const h={id:s.id,...s.data()}, pon=(id,v)=>{const el=document.getElementById(id);if(el&&v)el.value=v;};
+    ['desc','marca','modelo','cat'].forEach(k=>{document.getElementById('fm-ra-'+k).value='';});
+    pon('fm-ra-desc',h.descripcion);pon('fm-ra-marca',h.marca);pon('fm-ra-modelo',h.modelo);pon('fm-ra-cat',h.categoria);
+    pon('fm-ra-cond',h.condicion);pon('fm-ra-plaza',h.plaza);pon('fm-ra-depto',h.departamento);
+    A.copia=h; if(h.fotoBase64)revAltaPonerFoto(h.fotoBase64);
+    document.getElementById('fm-ra-serie').value='';
+    document.getElementById('fm-ra-buscar').value='';
+    document.getElementById('fm-ra-res').innerHTML=`<div style="font-size:11.5px;font-weight:700;color:#166534">Datos copiados de ${esc(h.folio||h.id)}. Revisa la foto y el n.° de serie.</div>`;
+  }catch(e){ toast('No se pudieron copiar los datos: '+(e.message||e),'err'); }
+};
+function revAltaPonerFoto(src){
+  revAlta.foto=src; const img=document.getElementById('fm-ra-img'), l=document.getElementById('fm-ra-flbl');
+  if(img){img.src=src;img.style.display='block';} if(l)l.textContent='Foto lista · toca para cambiarla';
+}
+window.revAltaFoto=async function(input){
+  const f=input.files&&input.files[0], A=revAlta; if(!f||!A)return;
+  try{ const src=await herrComprimirFotoApp(f,700,0.6); if(revAlta===A)revAltaPonerFoto(src); }catch(e){ toast('No se pudo leer la foto','err'); }
+};
+window.revAltaGuardar=async function(){
+  const A=revAlta; if(!A||A.guardando)return;
+  const g=id=>((document.getElementById(id)||{}).value||'').trim(), msg=document.getElementById('fm-ra-msg'), btn=document.getElementById('fm-ra-btn');
+  const falta=t=>{ if(msg)msg.textContent=t; };
+  const descripcion=g('fm-ra-desc'), manual=g('fm-ra-folio').toUpperCase().replace(/\s+/g,'-').replace(/[^A-Z0-9\-]/g,'').slice(0,30);
+  if(!A.foto){falta('Toma la foto de la pieza.');return;}
+  if(!descripcion){falta('Escribe la descripción.');return;}
+  if(A.tec&&!firmaTieneTrazo('fm-ra-firma')){falta('Firma de entrega para mandársela al técnico.');return;}
+  if(!navigator.onLine){falta('Sin conexión. Intenta cuando tengas señal.');return;}
+  const firma=A.tec?firmaExportar('fm-ra-firma'):null; // se toma antes de guardar, por si cierran la ventana
+  A.guardando=true; falta(''); if(btn){btn.disabled=true;btn.textContent='Guardando...';}
+  const correo=(window.auth?.currentUser?.email||miPerfil?.email||'').toLowerCase(), nombre=window.auth?.currentUser?.displayName||miPerfil?.nombre||correo, ahora=new Date().toISOString();
+  const ubic=A.a.tipo==='ubicacion'?A.a:null, c=A.copia||{};
+  let folio='', pieza=null;
+  try{
+    const sb=await fmvSb();
+    if(manual&&await revFolioOcupado(sb,manual))throw new Error('El folio '+manual+' ya lo tiene otra pieza.');
+    folio=manual||await revSiguienteFolio(sb,A.a);
+    pieza={ almacenId:ubic?ubic.id:null, folio, descripcion, marca:g('fm-ra-marca'), modelo:g('fm-ra-modelo'), categoria:g('fm-ra-cat'), numeroSerie:g('fm-ra-serie'),
+      departamento:g('fm-ra-depto')||null, plaza:g('fm-ra-plaza')||'Chihuahua', condicion:g('fm-ra-cond')||null, uso:c.uso||null, peso:c.peso??null, pesoUnidad:c.pesoUnidad||null, medida:c.medida||null,
+      fotoBase64:A.foto, estado:'disponible', ubicacionActual:A.tec?'Por entregar a '+(A.tec.nombre||'técnico')+' (falta que la acepte en Flotilla)':(ubic?ubic.nombre:'Almacén central'),
+      tecnicoActualId:null, fechaAsignacion:null, firmaEntrega:null, firmaRecepcion:null, folioLegado:null, observaciones:null, fechaAlta:ahora.slice(0,10),
+      origenRequisicionId:null, origenRequisicionFolio:null, requiereAutorizacion:!!c.requiereAutorizacion, externalId:null, sourceSystem:'manual', lastSync:null, syncStatus:'no_sincronizado' };
+    if(c.tutorialUrl)pieza.tutorialUrl=c.tutorialUrl;
+    if(c.manual)pieza.manual=c.manual;
+    if((c.facturas||[]).length)pieza.facturas=c.facturas.map(f=>({...f,copiadaDe:c.folio||c.id}));
+    await opsDb().collection(C.OPS_HERR).doc(folio).set(pieza);
+  }catch(e){
+    console.error('[REV alta]',e); A.guardando=false; falta('No se pudo dar de alta: '+(e.message||e));
+    if(btn){btn.disabled=false;btn.textContent='Dar de alta';}
+    return;
+  }
+  // La pieza ya existe: si algo de lo siguiente falla se avisa, pero no se vuelve a crear.
+  const fallas=[];
+  try{
+    await opsDb().collection(C.OPS_MOV).add({ herramientaId:folio, tipo:'alta', tecnicoAnteriorId:null, tecnicoNuevoId:null, almacenOrigenId:'general', almacenDestinoId:'general',
+      ubicacionAnterior:null, ubicacionNueva:ubic?ubic.nombre:'Almacén central', motivo:null, observaciones:'Alta desde Flotilla móvil al revisar el almacén de '+(A.a.nombre||A.a.id), usuarioEmail:correo, usuarioNombre:nombre, fecha:ahora });
+  }catch(e){ console.error('[REV alta] movimiento',e); fallas.push('no se guardó su movimiento de alta en el historial'); }
+  if(A.tec){
+    const para=String(A.tec.correo).toLowerCase().trim();
+    try{
+      const ref=await opsDb().collection(C.OPS_TRASP).add({ herramientaId:folio, folio, descripcion, entregaTecnicoId:null, entregaEmail:correo, entregaNombre:nombre,
+        receptorTecnicoId:A.tec.id, receptorEmail:para, receptorNombre:A.tec.nombre||'', almacenOrigenId:'general', almacenDestinoId:A.tec.id,
+        comentario:'Alta de pieza al revisar su herramienta', evidenciaBase64:null, estatus:'Pendiente recepción', creadoEn:ahora, venceEn:null, origen:'flotilla_movil',
+        firmaEntrega:{ img:firma, nombre, en:ahora, email:correo, via:'app' } });
+      db.collection('flotilla_notificaciones').add({ tipo:'herramienta_traspaso_iniciada', traspasoId:ref.id, para, leido:false, creadaEn:ahora,
+        mensaje:`${nombre} te está entregando la herramienta ${folio} (${descripcion}). Acéptala y fírmala en Flotilla → Por aceptar.` }).catch(()=>{});
+    }catch(e){ console.error('[REV alta] traspaso',e); fallas.push('no se le pudo enviar al técnico; asígnasela desde el portal'); }
+  }
+  document.getElementById('fm-rev-alta')?.remove(); revAlta=null;
+  // Se agrega a la revisión en curso sin tocar lo que ya está marcado.
+  if(revState.activo&&revState.paso===2&&revState.almacenId===A.a.id&&document.getElementById('rev-lista')){
+    const h={id:folio,...pieza,_nueva:true,_porAceptar:!!A.tec};
+    revState.piezas.push(h); revFotos.set(folio,A.foto);
+    document.getElementById('rev-lista').insertAdjacentHTML('afterbegin',revTarjetaPieza(h));
+    const ver=(id,d)=>{const el=document.getElementById(id);if(el)el.style.display=d;};
+    ver('rev-vacio','none'); ver('rev-obs-generales','block');
+    const bg=document.getElementById('rev-btn-guardar'); if(bg)bg.disabled=false;
+    const ct=document.getElementById('rev-cuenta'); if(ct)ct.textContent=revState.almacenNombre+' — '+revState.piezas.length+' pieza(s)';
+  }
+  if(fallas.length)toast('Se dio de alta '+folio+', pero '+fallas.join(' y ')+'.','err');
+  else toast(A.tec?folio+' dada de alta. Falta que '+(A.tec.nombre||'el técnico')+' la acepte.':folio+' dada de alta en '+(A.a.nombre||'el almacén'),'ok');
 };
 
 window.revGuardar=async function(){
