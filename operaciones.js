@@ -13114,6 +13114,8 @@
         const partes = qn.split(" ").filter(Boolean);
         const coincide = txt => { const t = opsNormalizaTexto(txt); return partes.every(p => t.includes(p)); };
         const folios = cacheFolios.filter(f => !f.cancelado && !f.esTareaExtra && f.tipoAlta !== "gestoria" && opsRevFechaCierre(f))
+            // 23-dic-2026: el servicio que se cerró ligado a otro no sale en otra fila (al buscarlo sí aparece).
+            .filter(f => { if (q || !f.ligadoAServicio) return true; const b = cacheFolios.find(x => x.id === f.ligadoAServicio.id); return !(b && !b.cancelado && opsRevFechaCierre(b)); })
             .filter(f => { if (q) return true; const d = opsRevFechaCierre(f).slice(0, 10); return d >= s.desde && d <= s.hasta; })
             .map(f => ({ k: "f", id: f.id, f, cierre: opsRevFechaCierre(f), os: opsRevOS(f), estacion: f.estacion || "", cliente: opsRevCliente(f),
                 poliza: opsRevEsPoliza(f), estatus: (f.revisionCierre && f.revisionCierre.estatus) || "por_revisar",
