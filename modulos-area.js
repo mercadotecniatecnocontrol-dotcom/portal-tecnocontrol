@@ -223,7 +223,7 @@
       '.tcm-err{background:#FEF2F2;border:1px solid #FECACA;color:#991B1B;border-radius:10px;padding:12px 14px;font-size:12.5px}.tcm-err b{display:block;margin-bottom:3px}',
       '.tcm-note{background:#FFF7ED;border:1px solid #FED7AA;color:#9A3412;border-radius:10px;padding:10px 13px;font-size:12.5px;margin-bottom:12px}',
       '.tcm-sk{height:42px;border-radius:8px;margin-bottom:6px;background:linear-gradient(90deg,#F1F5F9 25%,#E2E8F0 37%,#F1F5F9 63%);background-size:400% 100%;animation:tcmSk 1.3s ease infinite}@keyframes tcmSk{0%{background-position:100% 50%}100%{background-position:0 50%}}',
-      '.tcm-ov{position:fixed;inset:0;background:rgba(10,22,40,.55);z-index:5000;display:flex;align-items:flex-start;justify-content:center;padding:4vh 12px;overflow:auto}',
+      '.tcm-ov{position:fixed;inset:0;background:rgba(10,22,40,.55);z-index:100000;display:flex;align-items:flex-start;justify-content:center;padding:4vh 12px;overflow:auto}',
       '.tcm-md{background:#fff;border-radius:16px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.25);display:flex;flex-direction:column;max-height:92vh}',
       '.tcm-mh{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid #E2E8F0}.tcm-mh b{font-size:15px}',
       '.tcm-mb{padding:16px 18px;overflow:auto}.tcm-mf{display:flex;gap:8px;justify-content:flex-end;padding:12px 18px;border-top:1px solid #E2E8F0;flex-wrap:wrap}',
@@ -253,6 +253,8 @@
     if (area !== 'Recursos Humanos') return false;
     try { return typeof window.puedeVerRH === 'function' && !!window.puedeVerRH(usuario().correo); } catch (e) { return false; }
   }
+  // 23-dic-2026: en Operaciones los módulos van en el menú de su pantalla completa (ops-menu-modulos.js).
+  function enOps(area) { return area === 'Operaciones' && !!window.opsMenuModulos && typeof window.opsAbrirHerramientas === 'function'; }
   window.tcModulosDe = function (area) { return REG.filter(function (m) { return (m.areas || []).indexOf(area) >= 0; }); };
   // Pinta un módulo dentro del contenedor que le den. contador(id, n) actualiza su numerito.
   window.tcModuloMontar = function (id, el, area, contador) {
@@ -268,7 +270,7 @@
     window.__tcModAreaActual = area; window.__tcModCont = idCont;
     var box = document.getElementById(idCont); if (!box) return;
     var lista = REG.filter(function (m) { return (m.areas || []).indexOf(area) >= 0; });
-    if (!lista.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
+    if (!lista.length || enOps(area)) { box.style.display = 'none'; box.innerHTML = ''; return; }
     // 23-dic-2026: en Recursos Humanos los módulos son botones del panel del departamento (rh-departamento.js), no pestañas arriba.
     if (enPanel(area)) { box.style.display = 'none'; box.innerHTML = ''; window.dispatchEvent(new CustomEvent('tc-modulos-panel', { detail: { area: area } })); return; }
     css();
@@ -292,6 +294,7 @@
   /* Abrir una pestaña concreta del área actual (o de otra área) */
   window.tcModAbrir = function (id, area) {
     var a = area || window.__tcModAreaActual;
+    if (enOps(a)) { window.opsMenuModulos.abrir(id); return; }
     if (area && area !== window.__tcModAreaActual && typeof window.verArea === 'function') { ACT[area] = id; if (enPanel(area)) window.__rhdSeccInicial = 'mod:' + id; window.verArea(area); return; }
     if (enPanel(a) && window.__rhdIr) { window.__rhdIr('mod:' + id); return; }
     ACT[a] = id; window.tcModulosArea(a, window.__tcModCont || 'vista-modulos-extra');
