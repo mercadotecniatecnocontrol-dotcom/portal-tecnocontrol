@@ -248,11 +248,29 @@
     if (window.__tcModAreaActual) window.tcModulosArea(window.__tcModAreaActual, window.__tcModCont);
   };
 
+  // ¿El departamento pinta sus módulos en su propio panel? (solo para quien puede ver ese panel)
+  function enPanel(area) {
+    if (area !== 'Recursos Humanos') return false;
+    try { return typeof window.puedeVerRH === 'function' && !!window.puedeVerRH(usuario().correo); } catch (e) { return false; }
+  }
+  window.tcModulosDe = function (area) { return REG.filter(function (m) { return (m.areas || []).indexOf(area) >= 0; }); };
+  // Pinta un módulo dentro del contenedor que le den. contador(id, n) actualiza su numerito.
+  window.tcModuloMontar = function (id, el, area, contador) {
+    var mod = REG.find(function (m) { return m.id === id; }); if (!mod || !el) return;
+    css(); el.innerHTML = skeleton(5);
+    roles().then(function () {
+      if (!document.body.contains(el)) return;
+      try { mod.abrir(el, { area: area, usuario: usuario(), contador: contador || function () {} }); } catch (e) { console.error('[modulos] ' + mod.id, e); el.innerHTML = errorHTML(e); }
+    });
+  };
+
   window.tcModulosArea = function (area, idCont) {
     window.__tcModAreaActual = area; window.__tcModCont = idCont;
     var box = document.getElementById(idCont); if (!box) return;
     var lista = REG.filter(function (m) { return (m.areas || []).indexOf(area) >= 0; });
     if (!lista.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
+    // 23-dic-2026: en Recursos Humanos los módulos son botones del panel del departamento (rh-departamento.js), no pestañas arriba.
+    if (enPanel(area)) { box.style.display = 'none'; box.innerHTML = ''; window.dispatchEvent(new CustomEvent('tc-modulos-panel', { detail: { area: area } })); return; }
     css();
     box.style.display = 'block';
     var act = ACT[area] && lista.some(function (m) { return m.id === ACT[area]; }) ? ACT[area] : lista[0].id;
@@ -274,7 +292,8 @@
   /* Abrir una pestaña concreta del área actual (o de otra área) */
   window.tcModAbrir = function (id, area) {
     var a = area || window.__tcModAreaActual;
-    if (area && area !== window.__tcModAreaActual && typeof window.verArea === 'function') { ACT[area] = id; window.verArea(area); return; }
+    if (area && area !== window.__tcModAreaActual && typeof window.verArea === 'function') { ACT[area] = id; if (enPanel(area)) window.__rhdSeccInicial = 'mod:' + id; window.verArea(area); return; }
+    if (enPanel(a) && window.__rhdIr) { window.__rhdIr('mod:' + id); return; }
     ACT[a] = id; window.tcModulosArea(a, window.__tcModCont || 'vista-modulos-extra');
     var b = document.getElementById(window.__tcModCont || 'vista-modulos-extra'); if (b) b.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
