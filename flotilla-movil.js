@@ -8774,6 +8774,98 @@ window.fmCerradosAbrir=async function(){
 // El técnico lo da de alta aquí mismo (como en Connecteam), llena el cierre completo y
 // Operaciones lo ve en "Revisión de cierres" con la etiqueta NO PROGRAMADO.
 let _fmNP=null, _fmNPCat=null;
+// ── Evitar servicios duplicados (23-dic-2026, Glen) ──
+// Muchos técnicos subían como «no programado» algo que sí estaba programado: el original se quedaba abierto y
+// salía dos veces. Al elegir la estación se muestran sus servicios abiertos; si es uno de esos, se cierra ESE.
+function fmFoliosDeTexto(t){
+  const s=String(t||'').toUpperCase(), out=[];
+  const resto=s.replace(/MC[\s-]*(\d{5,8})/g,function(_,n){out.push('MC'+n.replace(/^0+/,'').padStart(7,'0'));return ' ';});
+  (resto.match(/(^|[^A-Z0-9])\d{6}(?![A-Z0-9])/g)||[]).forEach(function(x){out.push(x.replace(/\D/g,''));});
+  return out.filter(function(x,i){return out.indexOf(x)===i;});
+}
+function fmEstClave(t){return String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/petro\s*(seven|siete|7)|oxxo\s*gas|estacion|servicio|cuu/g,'').replace(/[^a-z0-9]/g,'');}
+function fmMismaEstacion(a,b){
+  if(a.estacionCatalogoId&&b.estacionCatalogoId&&String(a.estacionCatalogoId)===String(b.estacionCatalogoId))return true;
+  if(a.estacionPermiso&&b.estacionPermiso&&opsSvNorm(a.estacionPermiso)===opsSvNorm(b.estacionPermiso))return true;
+  const x=fmEstClave(a.estacion), y=fmEstClave(b.estacion);
+  return x.length>3&&y.length>3&&(x.indexOf(y)>=0||y.indexOf(x)>=0);
+}
+function fmHojaResuelta(f){return /^(RESUELTO|NO CORRESPONDE)$/i.test(String(f.hojaEstatus||'').trim());}
+function fmNPAbiertosEn(e){
+  if(!e||!_opsFoliosMapa)return [];
+  const hoy=Date.now(), ref={estacionCatalogoId:e.id,estacionPermiso:e.permiso,estacion:''};
+  return Array.from(_opsFoliosMapa.values()).filter(function(f){
+    if(f.fechaSolucion||f.cancelado===true||f.esTareaExtra||fmHojaResuelta(f)||_fmColaIds.has(f.id))return false;
+    if(f.tipoFolio==='inspeccion'||f.tipoFolio==='laboratorio'||f.conceptoGeneral==='Guardia'||f.conceptoGeneral==='Atención a folios')return false;
+    if(!fmMismaEstacion(f,ref))return false;
+    const d=(new Date(f.fechaProgramada||f.fechaSolicitud||f.creadoEn||0).getTime()-hoy)/86400000;
+    return d>=-45&&d<=7;
+  }).sort(function(a,b){
+    const ma=opsSvEsMio(a,opsSvMiCorreo())?0:1, mb=opsSvEsMio(b,opsSvMiCorreo())?0:1;
+    return ma-mb||String(b.fechaProgramada||b.fechaSolicitud||'').localeCompare(String(a.fechaProgramada||a.fechaSolicitud||''));
+  }).slice(0,8);
+}
+function fmNPDupHTML(n){
+  if(!n.dups||!n.dups.length)return '';
+  if(n.dupOtro)return '<div style="font-size:12px;color:#166534;background:#F0FDF4;border:1px solid #BBF7D0;border-radius:10px;padding:9px 11px;margin-bottom:12px">Marcaste que es otro trabajo. <button type="button" onclick="fmNPDupOtro(false)" style="border:none;background:none;color:#1D2E73;font-family:inherit;font-weight:800;text-decoration:underline">Ver los abiertos</button></div>';
+  return '<div style="border:2px solid #EA580C;background:#FFF7ED;border-radius:12px;padding:11px;margin-bottom:12px"><div style="font-size:13.5px;font-weight:900;color:#9A3412">Esta estación ya tiene '+(n.dups.length===1?'un servicio abierto':n.dups.length+' servicios abiertos')+'</div><div style="font-size:12px;color:#7C2D12;margin:3px 0 9px">¿Vas a hacer uno de estos? Toca «Es este» para no registrarlo dos veces.</div>'+
+    n.dups.map(function(f){
+      const que=(f.serviciosProgramados||[]).length||f.categoriaServicio?opsSvTipo(f):'', det=String(f.queSeFueAHacer||f.tareaFolio||f.comentarios||'').replace(/\s+/g,' ').slice(0,110);
+      const quien=(f.tecnicosAsignadosNombres||[]).filter(Boolean).join(', ')||f.tecnicoResponsableNombre||'Sin técnico';
+      return '<div style="background:#fff;border:1px solid #FED7AA;border-radius:10px;padding:9px 11px;margin-bottom:7px"><div style="font-weight:800;color:#0A1628;font-size:13px">'+opsSvEsc(que||det||'Servicio')+'</div>'+(que&&det?'<div style="font-size:11.5px;color:#475569">'+opsSvEsc(det)+'</div>':'')+
+        '<div style="font-size:11px;color:#64748B;margin:2px 0 7px">'+opsSvEsc([f.folioClienteId?'Folio '+f.folioClienteId:'',opsSvFecha(f.fechaProgramada||f.fechaSolicitud),quien].filter(Boolean).join(' · '))+'</div>'+
+        '<button type="button" onclick="fmNPEsEste(\''+opsSvEsc(f.id)+'\',this)" style="width:100%;padding:10px;border:none;border-radius:9px;background:#EA580C;color:#fff;font-family:inherit;font-size:13px;font-weight:800">Es este</button></div>';
+    }).join('')+
+    '<button type="button" onclick="fmNPDupOtro(true)" style="width:100%;padding:10px;border:1.5px solid #CBD5E1;border-radius:9px;background:#fff;color:#334155;font-family:inherit;font-size:13px;font-weight:800">No, es otro trabajo</button></div>';
+}
+function fmNPRepintar(){const m=document.getElementById('fm-np-motivo');const v=m?m.value:'';fmNPPintar();const m2=document.getElementById('fm-np-motivo');if(m2)m2.value=v;}
+window.fmNPDupOtro=function(si){if(!_fmNP)return;_fmNP.dupOtro=!!si;fmNPRepintar();};
+window.fmNPEsEste=async function(id,btn){
+  const f=_opsFoliosMapa&&_opsFoliosMapa.get(id); if(!f)return;
+  if(f.fechaSolucion||f.cancelado===true){alert('Ese servicio ya se cerró o se canceló. Elige otro o toca «No, es otro trabajo».');if(_fmNP){_fmNP.dups=fmNPAbiertosEn(_fmNP.est);fmNPRepintar();}return;}
+  if(btn){btn.disabled=true;btn.textContent='Abriendo…';}
+  try{
+    const ahora=new Date().toISOString(), quien=opsSvMiNombre(), correo=opsSvMiCorreo(), mio=opsSvEsMio(f,correo), c={};
+    if(!f.iniciadoEn){c.iniciadoEn=ahora;c.iniciadoPor=quien;c.iniciadoDesde='app_flotilla';}
+    if(!f.primerArriboEn)c.primerArriboEn=ahora;
+    if(f.pendienteReasignar)c.pendienteReasignar=null;
+    if(!mio){
+      c.tecnicosAsignadosIds=(f.tecnicosAsignadosIds||[]).concat([_opsServTecId]);
+      c.tecnicosAsignadosNombres=(f.tecnicosAsignadosNombres||[]).concat([quien]);
+      if(!f.tecnicoResponsableId){c.tecnicoResponsableId=_opsServTecId;c.tecnicoResponsableNombre=quien;c.tecnicoResponsableCorreo=correo;}
+      c.seSumoDesdeApp=(f.seSumoDesdeApp||[]).concat([{id:_opsServTecId,nombre:quien,en:ahora}]);
+    }
+    if(Object.keys(c).length)await opsDb().collection(OPS_COL_FOLIOS).doc(id).update(c);
+    const g=Object.assign({},f,c); _opsFoliosMapa.set(id,g);
+    misOpsServ=misOpsServ.filter(function(x){return x.id!==id;}).concat([g]);
+    if(!mio){
+      try{await opsSvComentario(id,quien+' lo tomó desde «Servicio no programado» de la app: ya estaba abierto y no se registró dos veces.','asignacion');}catch(x){}
+      try{await opsSvAvisarAdmins('ops_tecnico_inicio',quien+' tomó el servicio abierto de '+opsSvTitulo(f)+' (no estaba asignado a él).',id);}catch(x){}
+    }
+    document.getElementById('fm-np')?.remove(); _fmNP=null;
+    fmOpsServTerminar(id);
+  }catch(x){console.error('[es este]',x);if(btn){btn.disabled=false;btn.textContent='Es este';}alert('No se pudo abrir ese servicio. Revisa tu señal e intenta de nuevo.');}
+};
+// Al terminar con un folio de cliente que ya existía abierto en otro registro de la MISMA estación, se cierra también ese.
+async function fmLigarMismoFolio(f,id,P,quien,ahora){
+  if(!_opsFoliosMapa)return 0;
+  const ids=fmFoliosDeTexto([P.idFolio,f.folioClienteId].filter(Boolean).join(' ')); if(!ids.length)return 0;
+  let n=0; const os=P.osNum||f.osTecnico||f.folioOS||null;
+  for(const g of Array.from(_opsFoliosMapa.values())){
+    if(g.id===id||g.fechaSolucion||g.cancelado===true||g.tipoFolio==='inspeccion')continue;
+    const iguales=fmFoliosDeTexto([g.folioClienteId,g.folioClienteCapturado].filter(Boolean).join(' ')).filter(function(x){return ids.indexOf(x)>=0;});
+    if(!iguales.length)continue;
+    if(!fmMismaEstacion(f,g)){try{await opsSvAvisarAdmins('ops_revisar_folio','Revisar folio '+iguales[0]+': '+quien+' lo cerró en '+(f.estacion||'')+', pero está abierto en '+(g.estacion||'')+'. No se cerró solo.',g.id);}catch(x){} continue;}
+    const at=f.iniciadoEn&&(!g.fechaSolicitud||new Date(f.iniciadoEn)>=new Date(g.fechaSolicitud))?f.iniciadoEn:ahora;
+    const c={fechaSolucion:ahora,fechaAtencion:at,completadoEn:ahora,completadoPor:quien,finalizadoDesde:'ligado_mismo_folio_app',ligadoAServicio:{id:id,os:os,por:quien,en:ahora},iniciadoEn:null,pausaActiva:null,pendienteReasignar:null};
+    if(!g.osTecnico&&os)c.osTecnico=os;
+    if(!(g.tecnicosAsignadosIds||[]).length&&_opsServTecId){c.tecnicosAsignadosIds=[_opsServTecId];c.tecnicosAsignadosNombres=[quien];}
+    if(!g.tecnicoResponsableId&&_opsServTecId){c.tecnicoResponsableId=_opsServTecId;c.tecnicoResponsableNombre=quien;}
+    await opsDb().collection(OPS_COL_FOLIOS).doc(g.id).update(c); n++;
+    try{await opsSvComentario(g.id,'Cerrado junto con el servicio que terminó '+quien+(os?' (O.S. '+os+')':'')+': es el mismo folio '+iguales.join(', ')+'.','finalizado');}catch(x){}
+  }
+  return n;
+}
 function fmOpsNoProgBtnHTML(){
   if(!window.tcOpsCompat||!_opsServTecId)return '';
   const cola=_fmColaN?'<div style="background:#FFF7ED;border:1.5px solid #FDBA74;border-radius:12px;padding:11px 13px;margin-bottom:12px;font-size:12.5px;color:#9A3412;line-height:1.45"><b>'+_fmColaN+' cierre(s) guardado(s) en tu teléfono</b>, esperando señal para subirse. No borres la app ni sus datos.<button onclick="fmColaProcesar(true)" style="display:block;width:100%;margin-top:8px;padding:9px;border:none;border-radius:8px;background:#EA580C;color:#fff;font-family:inherit;font-size:12.5px;font-weight:800">Subir ahora</button></div>':'';
@@ -8811,6 +8903,7 @@ window.fmOpsNoProgAbrir=async function(){
 function fmNPPintar(){
   const ov=document.getElementById('fm-np'); if(!ov||!_fmNP)return;
   const n=_fmNP, e=n.est;
+  const dupHTML=fmNPDupHTML(n);
   const chip=function(t){const on=n.tipo===t;return '<button type="button" onclick="fmNPTipo(\''+t+'\')" style="padding:9px 12px;border-radius:20px;border:1.5px solid '+(on?'#1D2E73':'#CBD5E1')+';background:'+(on?'#EEF2FF':'#fff')+';font-family:inherit;font-size:12px;font-weight:800;color:#1D2E73">'+t+'</button>';};
   ov.innerHTML='<div style="background:#fff;border-radius:16px 16px 0 0;width:100%;max-width:520px;padding:16px 16px calc(env(safe-area-inset-bottom,0px) + 22px);max-height:92vh;overflow-y:auto">'+
     '<div style="font-size:15px;font-weight:900;color:#0A1628">Servicio no programado</div>'+
@@ -8820,6 +8913,7 @@ function fmNPPintar(){
     (e?'<div style="display:flex;gap:8px;align-items:center;background:#EEF2FF;border-radius:10px;padding:9px 11px;margin-bottom:12px"><div style="flex:1"><div style="font-weight:800;color:#1D2E73">'+opsSvEsc(e.nombre_comercial||e.razon_social)+'</div><div style="font-size:11px;color:#475569">'+opsSvEsc([e.permiso,e.razon_social,e.municipio].filter(Boolean).join(' · '))+'</div></div><button type="button" onclick="fmNPCambiar()" style="border:none;background:#fff;border-radius:8px;padding:6px 10px;font-weight:700;color:#475569">Cambiar</button></div>'
      :(n.libre?'<input id="fm-np-libre" type="text" placeholder="Nombre de la estación o del lugar" style="'+FM_TERM_INP+'"><input id="fm-np-libre-mun" type="text" placeholder="Ciudad o municipio" style="'+FM_TERM_INP+'"><div style="font-size:11px;color:#92400E;margin:-6px 0 12px">Operaciones la dará de alta en el catálogo con los datos completos.</div>'
       :'<input type="text" autocomplete="off" placeholder="Busca por nombre, razón social, PL o ciudad" oninput="fmNPBuscar(this.value)" style="'+FM_TERM_INP+';margin-bottom:4px"><div id="fm-np-res" style="border:1px solid #E2E8F0;border-radius:10px;max-height:240px;overflow-y:auto;margin-bottom:12px"></div>'))+
+    dupHTML+
     fmTermTit('C','¿Qué se fue a hacer?',true)+
     '<input id="fm-np-motivo" type="text" placeholder="Ej. No despacha el dispensario 3 / alarma de sensor" style="'+FM_TERM_INP+'">'+
     '<div id="fm-np-msg" style="font-size:12.5px;color:#B91C1C;font-weight:700;min-height:16px;margin-bottom:6px"></div>'+
@@ -8829,7 +8923,7 @@ function fmNPPintar(){
     '</div></div>';
 }
 window.fmNPTipo=function(t){const m=document.getElementById('fm-np-motivo');const v=m?m.value:'';_fmNP.tipo=t;fmNPPintar();const m2=document.getElementById('fm-np-motivo');if(m2)m2.value=v;};
-window.fmNPCambiar=function(){_fmNP.est=null;_fmNP.libre=false;fmNPPintar();};
+window.fmNPCambiar=function(){_fmNP.est=null;_fmNP.libre=false;_fmNP.dups=null;_fmNP.dupOtro=false;fmNPPintar();};
 window.fmNPBuscar=function(q){
   const box=document.getElementById('fm-np-res'); if(!box)return;
   const nq=fmPolNorm(q).replace(/\s+/g,'');
@@ -8839,7 +8933,7 @@ window.fmNPBuscar=function(q){
   box.innerHTML=res.map(function(e){return '<div onclick="fmNPElegir(\''+opsSvEsc(e.id)+'\')" style="padding:9px 11px;border-bottom:1px solid #F1F5F9;cursor:pointer"><div style="font-weight:800;color:#1D2E73;font-size:13px">'+opsSvEsc(e.nombre_comercial||e.razon_social)+'</div><div style="font-size:11px;color:#64748B">'+opsSvEsc([e.permiso||'sin PL',e.municipio].filter(Boolean).join(' · '))+'</div></div>';}).join('')+
     '<div onclick="fmNPLibre()" style="padding:10px 11px;cursor:pointer;font-weight:800;color:#B45309;background:#FFFBEB;font-size:12.5px">No está en la lista</div>';
 };
-window.fmNPElegir=function(id){const m=document.getElementById('fm-np-motivo');const v=m?m.value:'';_fmNP.est=(_fmNPCat||[]).find(function(e){return e.id===id;})||null;fmNPPintar();const m2=document.getElementById('fm-np-motivo');if(m2)m2.value=v;};
+window.fmNPElegir=function(id){const m=document.getElementById('fm-np-motivo');const v=m?m.value:'';_fmNP.est=(_fmNPCat||[]).find(function(e){return e.id===id;})||null;_fmNP.dupOtro=false;_fmNP.dups=fmNPAbiertosEn(_fmNP.est);fmNPPintar();const m2=document.getElementById('fm-np-motivo');if(m2)m2.value=v;};
 window.fmNPLibre=function(){_fmNP.libre=true;_fmNP.est=null;fmNPPintar();};
 window.fmNPCrear=async function(){
   const n=_fmNP, msg=document.getElementById('fm-np-msg'), btn=document.getElementById('fm-np-btn');
@@ -8848,6 +8942,7 @@ window.fmNPCrear=async function(){
   const libre=(document.getElementById('fm-np-libre')?.value||'').trim(), libreMun=(document.getElementById('fm-np-libre-mun')?.value||'').trim();
   if(!n.tipo){err('Falta el punto A: tipo de servicio.');return;}
   if(!n.est&&!(n.libre&&libre)){err('Falta el punto B: estación de servicio.');return;}
+  if(n.dups&&n.dups.length&&!n.dupOtro){err('Esta estación ya tiene servicios abiertos: toca «Es este» en el que corresponda o «No, es otro trabajo».');return;}
   if(motivo.length<4){err('Falta el punto C: qué se fue a hacer.');return;}
   if(btn){btn.disabled=true;btn.textContent='Creando…';}
   try{
@@ -8866,6 +8961,7 @@ window.fmNPCrear=async function(){
       tecnicoResponsableId:_opsServTecId, tecnicoResponsableNombre:quien, tecnicoResponsableCorreo:correo, responsable:quien,
       tecnicosAsignadosIds:[_opsServTecId], tecnicosAsignadosNombres:[quien],
       noProgramado:true, origen:'app_no_programado', creadoPor:quien, creadoEn:ahora.toISOString(),
+      otroTrabajoQue:n.dupOtro&&n.dups&&n.dups.length?n.dups.map(function(x){return x.id;}):null,
       revisionCierre:{estatus:'por_revisar'}
     };
     const ref=await opsDb().collection(OPS_COL_FOLIOS).add(datos);
@@ -9215,6 +9311,7 @@ async function fmCierreSubir(P,prog){
   }
   let nCuadrilla=0;
   if(res==='finalizado'){try{nCuadrilla=await fmOpsCerrarCuadrilla(f,id,quien,ahora);}catch(ce){console.warn('[OPS cuadrilla]',ce);}}
+  if(res==='finalizado'){try{await fmLigarMismoFolio(f,id,P,quien,ahora);}catch(ce){console.warn('[mismo folio]',ce);}}
   if(res==='finalizado'){try{await fmComisionesAlTerminar(id,f,quien);}catch(ce){console.warn('[comisiones]',ce);}}
   if(res==='no_finalizado'&&/falla mayor/i.test(String(visita.motivo||''))){try{await fmDerivadoPorCierre(f,id,P);}catch(ce){console.warn('[trabajo derivado]',ce);}}
   const etiqueta=res==='avance_dia'?'[Avance del día]':res==='finalizado'?'[Finalizado]':res==='no_finalizado'?'[Atendido sin finalizar] '+visita.motivo+' ·':'[No se realizó] '+visita.motivo+' ·';

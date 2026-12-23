@@ -10405,7 +10405,7 @@
         const numInspeccion = calcTodos.filter(x => x.f.tipoFolio === "inspeccion").length;
         const numServicio = calcTodos.length - numInspeccion;
         const calcTipo = calcTodos.filter(x => filtroFolioTipo === "inspeccion" ? x.f.tipoFolio === "inspeccion" : x.f.tipoFolio !== "inspeccion");
-        const nGrupo = g => calcTipo.filter(x => opsGrupoClienteFolio(x.f) === g && !x.f.fechaSolucion && !x.f.cancelado).length;
+        const nGrupo = g => calcTipo.filter(x => opsGrupoClienteFolio(x.f) === g && !x.f.fechaSolucion && !x.f.cancelado && !opsFolioHojaIgnorado(x.f)).length;
         const calc = filtroFolioGrupo === "todos" ? calcTipo : calcTipo.filter(x => opsGrupoClienteFolio(x.f) === filtroFolioGrupo);
         const GR = OPS_GRUPOS_FOLIO[filtroFolioGrupo];
         const kpis = [
@@ -10555,7 +10555,7 @@
     function opsFolMesaCompactaHTML() {
         const hoy = opsHoyLocal(), t = opsTurnoFolios(hoy), gestion = opsPuedeGestionar();
         const deCliente = f => opsEsFolioCliente(f) && opsGrupoClienteFolio(f) !== "oxxo";
-        const abiertos = cacheFolios.filter(f => deCliente(f) && !f.fechaSolucion && !f.cancelado);
+        const abiertos = cacheFolios.filter(f => deCliente(f) && !f.fechaSolucion && !f.cancelado && !opsFolioHojaIgnorado(f)); // 23-dic-2026: los RESUELTO ya no cuentan como vencidos
         const salieron = cacheFolios.filter(f => deCliente(f) && String(f.fechaSolicitud || "").slice(0, 10) === hoy).length;
         const vencen = abiertos.filter(f => f.vencimiento && String(f.vencimiento).slice(0, 10) <= hoy).length;
         const sinTec = abiertos.filter(opsFolioSinTecnico).length;
@@ -15595,12 +15595,17 @@
         const k = /^MC/.test(s) ? "MC" + s.replace(/\D/g, "").padStart(7, "0") : s.replace(/\D/g, "");
         return k && k.replace(/\D/g, "").length >= 5 ? k : null;
     }
+    // Un cierre puede traer dos folios juntos ("159511 Y 159539"): cada uno cuenta por separado.
+    function opsLgLlaves(v) {
+        const l = String(v || "").toUpperCase().match(/MC[\s-]*\d{5,8}|\d{5,}/g) || [];
+        return l.length > 1 ? l.map(opsLgLlave).filter(Boolean) : [opsLgLlave(v)].filter(Boolean);
+    }
     function opsLgDupFilas() {
         if (!opsCtsLote || opsCtsLote.modo !== "abiertos") return [];
         const idx = new Map();
         cacheFolios.forEach(d => {
             if (!d.fechaSolucion || d.cancelado) return;
-            [...new Set([d.folioClienteId, d.folioClienteCapturado].map(opsLgLlave).filter(Boolean))].forEach(k => { if (!idx.has(k)) idx.set(k, []); idx.get(k).push(d); });
+            [...new Set([d.folioClienteId, d.folioClienteCapturado].flatMap(opsLgLlaves))].forEach(k => { if (!idx.has(k)) idx.set(k, []); idx.get(k).push(d); });
         });
         const filas = [];
         cacheFolios.filter(opsLgAbierto).forEach(f => {
@@ -23274,6 +23279,21 @@
     }
 
     // ── Resumen previo a guardar ──
+    // 23-dic-2026 (Glen): servicios abiertos parecidos en la misma estación, para no programar dos veces lo mismo.
+    function opsAsYaAbiertos(s, receta) {
+        const ests = (s.multiEst ? s.estaciones.map(x => x.est) : [s.est]).filter(Boolean); if (!ests.length) return [];
+        const dia = String(s.fecha || "").slice(0, 10), insp = s.tipo === "inspeccion", normas = insp ? opsAsNormasVisita() : [];
+        const nombres = (receta ? [receta.nombre] : (s.servicios || []).map(x => x && x.nombre)).filter(Boolean).map(x => opsAsNorm(x).trim());
+        return cacheFolios.filter(f => {
+            if (f.fechaSolucion || f.cancelado || opsFolioHojaIgnorado(f) || opsFolioEsAbierto(f) || f.source === OPS_DEMO_SOURCE) return false;
+            if ((f.tipoFolio === "inspeccion") !== insp) return false;
+            if (!ests.some(e => String(e.id) === String(f.estacionCatalogoId || "") || (e.permiso && f.estacionPermiso && opsAsNorm(e.permiso).trim() === opsAsNorm(f.estacionPermiso).trim()))) return false;
+            const d = String(f.fechaProgramada || f.fechaSolicitud || "").slice(0, 10); if (!dia || !d || Math.abs(opsDiasEntre(d, dia)) > 30) return false;
+            if (insp) return !f.normaInspeccion || normas.includes(f.normaInspeccion);
+            const suyos = (f.serviciosProgramados || []).map(x => x && x.nombre).concat([f.categoriaServicio]).filter(Boolean).map(x => opsAsNorm(x).trim());
+            return d === dia || nombres.some(n => suyos.includes(n));
+        }).slice(0, 5);
+    }
     function opsAsRevision() {
         const s = opsAS; if (!s) return;
         document.getElementById("opsas-revision")?.remove();
@@ -23283,6 +23303,7 @@
         const durH = opsAsHoras(s.dur, s.durU), trasH = opsAsHoras(s.tras, s.trasU);
         const rango = opsAsRangoNuevo();
         const avisos = [];
+        opsAsYaAbiertos(s, receta).forEach(f => avisos.push({ c: "#DC2626", t: `Posible duplicado: ${f.estacion || "esta estación"} ya tiene abierto «${(f.serviciosProgramados || []).map(x => x.nombre).filter(Boolean).join(" + ") || f.categoriaServicio || f.normaInspeccion || String(f.queSeFueAHacer || f.comentarios || "servicio").slice(0, 60)}» del ${opsFmtFechaCorta(f.fechaProgramada || f.fechaSolicitud)}${opsTecnicoDelFolio(f) ? " con " + opsTecnicoDelFolio(f) : ""}. Si es el mismo trabajo, cancela y agrega al técnico en ese servicio.` }));
         if (!tecs.length) avisos.push({ c: "#B45309", t: "No hay técnicos asignados: nadie recibirá el aviso en la app de Flotilla." });
         tecs.forEach(t => {
             const ch = opsAsAgendaTec(t.id).filter(a => a.choca);
