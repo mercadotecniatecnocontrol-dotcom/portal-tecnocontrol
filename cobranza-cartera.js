@@ -8,8 +8,7 @@
    2. Gestión de cobranza: bitácora por cliente de llamadas, mensajes,
       visitas, promesas de pago y atenciones, con agenda de próximo contacto
       y control de promesas cumplidas/incumplidas. Tabla: cob_gestiones.
-   3. Comisiones: apartado en espera del archivo base de Cristi para definir
-      el cálculo; aquí se sube y queda el recordatorio. Tabla: cob_comisiones_base.
+   3. Comisiones: desde el 23-dic-2026 viven en cobranza-comisiones.js.
    ══════════════════════════════════════════════════════════════════════ */
 (function () {
   'use strict';
@@ -855,39 +854,11 @@
       };
     }
 
-    /* ───────── 3. COMISIONES (en espera del archivo de Cristi) ───────── */
-    var CM = { lista: null, err: null };
-    function cargarCom() {
-      return M.sb().then(function (c) { return c.from('cob_comisiones_base').select('*').order('creado_en', { ascending: false }); })
-        .then(function (r) { if (r.error) throw r.error; CM.lista = r.data || []; CM.err = null; }).catch(function (e) { CM.err = e; CM.lista = []; });
-    }
-    function pintarCom(el, ctx) {
-      if (CM.err) { el.innerHTML = M.errorHTML(CM.err); return; }
-      var L = CM.lista || [];
-      el.innerHTML = '<div class="tcm-hd"><div><h3>Comisiones de cobranza</h3><p>El cálculo se arma con el archivo base que usa Cristi hoy. En cuanto esté aquí, Sistemas define las reglas y este apartado calculará y llevará el control de cada comisión (Paloma autoriza → Pagos, igual que las demás comisiones).</p></div>' +
-        '<div class="tcm-acc"><button type="button" class="tcm-b" data-roles>' + svg(IC.user) + 'Responsable</button><button type="button" class="tcm-b" data-rec>Recordar a ' + esc(M.nombresRol('comisiones_base')) + '</button></div></div>' +
-        (L.length ? '' : '<div class="tcm-note"><b>Pendiente:</b> falta recibir el archivo base de comisiones de Cristi. Súbelo aquí (Excel tal como lo usa hoy) con una nota de cómo se calcula.</div>') +
-        '<div class="tcm-grid" style="align-items:end"><label class="tcm-lb">Archivo base (Excel)<input type="file" id="cm-arch" class="tcm-in" style="padding:5px" accept=".xlsx,.xls,.csv,.pdf"></label><label class="tcm-lb">¿Cómo se calcula? (en palabras)<input class="tcm-in" id="cm-nota" placeholder="Ej. 2% sobre lo cobrado a 60 días, por vendedor"></label><div style="margin-bottom:8px"><button type="button" class="tcm-b pri" data-sub>' + svg(IC.subir) + 'Subir archivo</button></div></div>' +
-        (L.length ? '<div class="tcm-tw"><table class="tcm-tb"><thead><tr><th>Fecha</th><th>Archivo</th><th>Nota</th><th>Subió</th></tr></thead><tbody>' + L.map(function (x) { return '<tr><td>' + M.fechaHora(x.creado_en) + '</td><td>' + M.adjuntosHTML([x.archivo]) + '</td><td>' + esc(x.nota || '') + '</td><td>' + esc(x.subido_nombre || x.subido_por || '') + '</td></tr>'; }).join('') + '</tbody></table></div>' : '');
-      el.querySelector('[data-roles]').onclick = function () { M.editarRoles([['comisiones_base', 'Quién entrega el archivo base de comisiones (Cristi)']], function () { pintarCom(el, ctx); }); };
-      el.querySelector('[data-rec]').onclick = function () { M.notificarRol('comisiones_base', 'Recordatorio: falta subir el archivo base de comisiones de cobranza en Cobranza → Comisiones.', { tipo: 'recordatorio_comisiones', modulo: 'Cobranza' }).then(function (n) { alert(n ? 'Recordatorio enviado.' : 'Primero define al responsable con el botón “Responsable”.'); }); };
-      el.querySelector('[data-sub]').onclick = function () {
-        var f = el.querySelector('#cm-arch').files[0]; if (!f) { alert('Elige el archivo.'); return; }
-        var b = this; b.disabled = true; var u = M.usuario();
-        M.subir(f, 'comisiones').then(function (a) { return M.sb().then(function (c) { return c.from('cob_comisiones_base').insert({ archivo: a, nota: el.querySelector('#cm-nota').value.trim() || null, subido_por: u.correo, subido_nombre: u.nombre }); }); })
-          .then(function (r) { if (r.error) throw r.error; if (window.tcNotificar) M.notificarRol('admin_finanzas', 'Ya está el archivo base de comisiones de cobranza.', { modulo: 'Cobranza' }); return cargarCom(); })
-          .then(function () { pintarCom(el, ctx); }).catch(function (e) { b.disabled = false; alert('No se subió: ' + (e.message || e)); });
-      };
-    }
-
     window.tcRegistrarModulo({ id: 'cob-cartera', titulo: 'Quién nos debe', orden: 10, icono: 'M3 3v18h18M7 14l4-4 4 4 5-5', ayuda: 'Paso 1: los clientes que deben dinero, del más urgente al menos urgente', areas: ['Cobranza', 'Contraloría', 'Ingresos', 'Administración'],
       abrir: function (el, ctx) { el.innerHTML = M.skeleton(5); cargarCartera().then(function () { pintarCartera(el, ctx); }); } });
     window.tcRegistrarModulo({ id: 'cob-gest', titulo: 'Llamadas y promesas', orden: 11, icono: 'M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z', ayuda: 'Paso 2: a quién toca llamar hoy y qué prometió pagar cada cliente', areas: ['Cobranza', 'Administración'],
       abrir: function (el, ctx) { el.innerHTML = M.skeleton(5); cargarGest().then(function () { pintarGest(el, ctx); revisarAvisos(); }); },
       contar: function () { return cargarGest().then(revisarAvisos).then(function () { var hoy = M.hoy(), u = {}; (G.lista || []).forEach(function (x) { var k = M.norm(x.cliente_nombre); if (!u[k]) u[k] = x; }); return Object.keys(u).filter(function (k) { return u[k].proximo_contacto && u[k].proximo_contacto <= hoy; }).length + (G.lista || []).filter(promVencida).length; }); } });
-    window.tcRegistrarModulo({ id: 'cob-com', titulo: 'Comisiones', orden: 30, icono: 'M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6', ayuda: 'Archivo base y cálculo de comisiones de cobranza', areas: ['Cobranza', 'Administración'],
-      abrir: function (el, ctx) { el.innerHTML = M.skeleton(3); cargarCom().then(function () { pintarCom(el, ctx); }); },
-      contar: function () { return cargarCom().then(function () { return (CM.lista || []).length ? 0 : 1; }); } });
     // 21-dic-2026: las vistas que antes salían arriba con su propia botonera (cobranza.js) ahora son pestañas de esta misma barra.
     function vistaVieja(v) { return function (el) { if (!el.id) el.id = 'cob-v-' + v; if (window.abrirCobranzaVista) window.abrirCobranzaVista(el.id, v); else el.innerHTML = M.vacio('No cargó el módulo', 'Recarga la página con Ctrl+Shift+R.'); }; }
     window.tcRegistrarModulo({ id: 'cob-pedidos', titulo: 'Pedidos y evidencias', orden: 12, icono: 'M3 7h18M5 7l1 13h12l1-13M9 7V4h6v3', ayuda: 'Paso 3: comprobantes de cada pedido (remisión, salida, entrega) por si el cliente los pide', areas: ['Cobranza'], abrir: vistaVieja('pedidos') });
