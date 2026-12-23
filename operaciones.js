@@ -2606,7 +2606,7 @@
     function opsRenderShell() {
         const rol = opsRolActual();
         const rolLabel = { administrador: "Administrador", almacen: "Almacén", consulta: "Consulta" }[rol];
-        const items = ["calendario:Calendario", "resfolios:Resumen de folios", "plandia:Plan del día", "vehiculos:Vehículos", "resumen:Resumen", "dashboard:Herramientas", "guardias:Guardias", "tecnicos:Técnicos", "servicios:Servicios",
+        const items = ["calendario:Calendario", "plandia:Plan del día", "vehiculos:Vehículos", "resumen:Resumen", "dashboard:Herramientas", "guardias:Guardias", "tecnicos:Técnicos", "servicios:Servicios",
             "folios:Folios", "revision:Revisión de cierres", "ordenes:Órdenes de servicio CHH", "derivados:Trabajos derivados", "extras:Extraordinarios semanales", "tableros:Tableros semanales", "comparativa:ServiceNow / Fractal", "connecteam:Pólizas Connecteam", "pendientes:Pendientes y causas", "herrsol:Pedidos de herramienta", "material:Material de servicios", "reportesapp:Pólizas y reportes (app)", "estaciones:Estaciones por plaza", "gestionados:Gestionados y cancelados", "clientes:Clientes",
             ...(opsPuedeHacer("autorizar_material") ? ["solicitudes:Solicitudes"] : []),
             "vencimientos:Vencimientos", "normativa:Normativa dispensarios", "garantias:Garantías", "viaticos:Viáticos", ...(opsComVer() ? ["comisiones:Comisiones"] : []), ...(opsRemVer() ? ["remisionados:Servicios remisionados"] : []), "externos:Externos", "permisos:Permisos", "alertas:Alertas", "movimientos:Movimientos"]
@@ -2645,6 +2645,8 @@
     }
 
     window.opsCambiarTab = function (tab) {
+        // 23-dic-2026 (Glen): el Resumen de folios vive dentro de Folios.
+        if (tab === "resfolios" || tab === "folios") { opsFolSub = tab === "resfolios" ? "resumen" : "todos"; tab = "folios"; }
         if (tab === "accesos" && !(opsAccEsAdminPortal() || opsPuedeHacer("admin_operaciones"))) tab = "calendario";
         if (tab !== "accesos" && tab !== "normativa" && !(tab === "remisionados" ? opsRemVer() : opsAccPuedeVer(tab === "plandia" || tab === "resfolios" || tab === "ordenes" ? "folios" : tab))) {
             const primera = OPS_ACC_SECCIONES.map(x => x[0]).find(s => opsAccPuedeVer(s) && document.getElementById("ops-tab-" + s));
@@ -2686,7 +2688,6 @@
         else if (tab === "estaciones") opsRenderEstacionesPlaza();
         else if (tab === "vehiculos") window.tcCalVehiculos("ops-tab-content");
         else if (tab === "plandia") { if (window.opsPlanDia) window.opsPlanDia.render("ops-tab-content"); }
-        else if (tab === "resfolios") { if (window.opsResumenFolios) window.opsResumenFolios.render("ops-tab-content"); }
         else if (tab === "ordenes") { if (window.opsOrdenesServicio) window.opsOrdenesServicio.render("ops-tab-content"); }
         else if (tab === "externos") opsRenderExternos();
         else if (tab === "permisos") opsRenderPermisos();
@@ -10380,9 +10381,22 @@
         }
     };
 
+    // Folios tiene dos vistas en el mismo apartado: todos los folios y el resumen del día (ops-resumen-folios.js).
+    let opsFolSub = "todos"; // todos | resumen
+    function opsFolSubTabsHTML() {
+        const b = (v, txt, tip) => { const on = opsFolSub === v; return `<button title="${tip}" onclick="opsFolSubtab('${v}')" style="border:none;border-bottom:3px solid ${on ? "#E7402B" : "transparent"};background:none;color:${on ? "#1D2E73" : "#64748b"};padding:9px 16px;cursor:pointer;font-size:14px;font-weight:800;font-family:inherit;">${txt}</button>`; };
+        return `<div style="display:flex;gap:4px;border-bottom:1px solid #e2e8f0;margin-bottom:14px;">${b("todos", "Todos los folios", "Buscar, asignar y cerrar folios")}${b("resumen", "Resumen del día", "Lo que vence hoy, para compartir por WhatsApp o descargar como imagen")}</div>`;
+    }
+    window.opsFolSubtab = function (v) { window.opsCambiarTab(v === "resumen" ? "resfolios" : "folios"); };
     function opsRenderFolios() {
         const el = document.getElementById("ops-tab-content");
         if (!el) return;
+        if (opsFolSub === "resumen" && window.opsResumenFolios) {
+            if (document.getElementById("ops-folios-resumen")) return; // el resumen se actualiza solo cada minuto
+            el.innerHTML = opsFolSubTabsHTML() + '<div id="ops-folios-resumen"></div>';
+            window.opsResumenFolios.render("ops-folios-resumen");
+            return;
+        }
         const gestion = opsPuedeHacer("gestionar_herramientas");
 
         // Dic-2026: ya no se trabaja con OXXO GAS — sus folios no se muestran hasta nuevo aviso.
@@ -10414,7 +10428,7 @@
 
         const tabGrupo = (g, txt, color, n) => { const on = filtroFolioGrupo === g; return `<button onclick="opsFiltrarFolioGrupo('${g}')" style="border:2px solid ${color};background:${on ? color : "#fff"};color:${on ? "#fff" : color};padding:9px 16px;border-radius:10px;cursor:pointer;font-size:13px;font-weight:800;display:inline-flex;align-items:center;gap:8px;">${txt}${n != null ? `<span style="background:${on ? "rgba(255,255,255,.25)" : color};color:#fff;border-radius:20px;padding:1px 8px;font-size:11px;">${n}</span>` : ""}</button>`; };
         const enRiesgo = opsNecServiciosEnRiesgo();
-        el.innerHTML = `
+        el.innerHTML = `${window.opsResumenFolios ? opsFolSubTabsHTML() : ""}
             ${enRiesgo.length ? `<div style="background:#fef2f2;border:1.5px solid #fca5a5;border-radius:12px;padding:10px 14px;margin-bottom:12px;">
                 <div style="font-size:13px;font-weight:900;color:#b91c1c;margin-bottom:4px;">${enRiesgo.length} servicio(s) de los próximos 7 días con material que no llegará a tiempo</div>
                 ${enRiesgo.map(({ f, peds }) => `<div onclick="opsAbrirPanelFolio('${f.id}')" style="font-size:12px;color:#7f1d1d;cursor:pointer;padding:2px 0;"><b>${opsEsc(opsFmtFechaCorta(f.fechaProgramada))}</b> · ${opsEsc(f.estacion || "")} — ${peds.map(x => opsEsc(x.p.folio + ": " + x.e.t)).join(" · ")}</div>`).join("")}

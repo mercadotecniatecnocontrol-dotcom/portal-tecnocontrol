@@ -1,7 +1,7 @@
 /* ════════════════════════════════════════════════════════════════════
    ops-resumen-folios.js — Resumen de folios (18-dic-2026)
    ────────────────────────────────────────────────────────────────────
-   Pestaña «Resumen de folios» de Operaciones. Reemplaza la captura de la
+   Vista «Resumen del día» dentro de Folios (Operaciones). Reemplaza la captura de la
    hoja de Google que se mandaba por WhatsApp. Acomoda los folios de los
    clientes (Petro Seven y OXXO GAS / Fracttal) en grupos de colores que
    cualquiera entiende:
@@ -281,15 +281,21 @@
     });
     var nombre = 'Resumen folios ' + ahora.toISOString().slice(0, 10) + '.png';
     cv.toBlob(function (b) {
-      if (!b) return;
-      var file = null; try { file = new File([b], nombre, { type: 'image/png' }); } catch (e) {}
-      if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
-        navigator.share({ files: [file], title: 'Resumen de folios' }).catch(function () {});
+      if (!b) { alert('No se pudo generar la imagen. Intenta de nuevo.'); return; }
+      // 23-dic-2026: en computadora siempre se descarga (en Mac abría el menú de compartir y no bajaba nada).
+      // En celular se abre compartir; si no se puede, también se descarga.
+      var movil = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent), file = null;
+      try { file = new File([b], nombre, { type: 'image/png' }); } catch (e) {}
+      if (movil && file && navigator.canShare && navigator.canShare({ files: [file] })) {
+        navigator.share({ files: [file], title: 'Resumen de folios' }).catch(function (e) { if (!e || e.name !== 'AbortError') bajar(b, nombre); });
         return;
       }
-      var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = nombre; document.body.appendChild(a); a.click();
-      setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+      bajar(b, nombre);
     }, 'image/png');
+  }
+  function bajar(b, nombre) {
+      var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = nombre; document.body.appendChild(a); a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 10000);
   }
 
   // ── «Quedó algo pendiente» ──
