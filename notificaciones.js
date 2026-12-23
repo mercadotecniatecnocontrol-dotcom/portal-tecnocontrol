@@ -106,8 +106,13 @@
     document.body.appendChild(b);
     pintarBadge();
   }
-  function sinLeer() { return lista.filter(function (n) { return !n.leida; }).length; }
-  function pintarBadge() { var b = document.getElementById('tcn-badge'); if (!b) return; var n = sinLeer(); b.textContent = n > 99 ? '99+' : n; b.style.display = n ? 'flex' : 'none'; }
+  // 23-dic-2026 (Glen): en el portal, los avisos de Operaciones viven en la campana del encabezado de Operaciones;
+  // la campana general muestra los demás departamentos. operaciones.js lo activa (la app y las TV siguen igual).
+  function esOps(n) { return !!window.TC_NOTIF_OPS_APARTE && n.modulo === 'Operaciones'; }
+  function opsAbierto() { var o = document.getElementById('ops-herramientas-overlay'); return !!o && o.style.display === 'block'; }
+  function sinLeer(ops) { return lista.filter(function (n) { return !n.leida && esOps(n) === !!ops; }).length; }
+  function pintarBadge() { var b = document.getElementById('tcn-badge'); if (!b) { pintarBadgeOps(); return; } var n = sinLeer(); b.textContent = n > 99 ? '99+' : n; b.style.display = n ? 'flex' : 'none'; pintarBadgeOps(); }
+  function pintarBadgeOps() { var b = document.getElementById('ops-notif-badge'); if (!b || !window.TC_NOTIF_OPS_APARTE) return; var n = sinLeer(true); b.textContent = n > 99 ? '99+' : n; b.style.display = n ? 'flex' : 'none'; }
 
   // ── Tarjeta en la esquina (se junta por grupo) ──
   function tarjeta(n) {
@@ -134,7 +139,7 @@
       var a = ev.target && ev.target.getAttribute && ev.target.getAttribute('data-a');
       if (a === 'ok') { ev.stopPropagation(); quitarTarjeta(g); return; }
       quitarTarjeta(g);
-      if (mismas > 1) abrirPanel(n.grupo); else abrir(n.id);
+      if (mismas > 1) abrirPanel(esOps(n) ? 'Operaciones' : n.grupo); else abrir(n.id);
     };
     // Normal y pendiente se ocultan solas a los 15 s (quedan en la campanita); urgente se queda.
     clearTimeout(t._tm);
@@ -143,23 +148,28 @@
   function quitarTarjeta(g) { var t = tarjetas[g]; if (t) { clearTimeout(t._tm); clearTimeout(t._rep); t.remove(); delete tarjetas[g]; } }
 
   // ── Panel de la campanita (agrupado por módulo) ──
+  var panelOps = false; // true = panel de la campana de Operaciones
   function abrirPanel(soloGrupo) {
     panelAbierto = true; css();
+    panelOps = !!window.TC_NOTIF_OPS_APARTE && soloGrupo === 'Operaciones';
     Object.keys(tarjetas).forEach(quitarTarjeta); // con la campanita abierta no quedan tarjetas encimadas
     var p = document.getElementById('tcn-panel'); if (!p) { p = document.createElement('div'); p.id = 'tcn-panel'; document.body.appendChild(p); }
-    pintarPanel(soloGrupo);
+    // El de Operaciones se abre bajo su campana, por encima del módulo (que tapa a la campana general)
+    p.style.cssText = panelOps ? 'top:62px;bottom:auto;right:14px;z-index:100040;max-height:calc(100vh - 80px)' : '';
+    pintarPanel(panelOps ? '' : soloGrupo);
   }
   function cerrarPanel() { panelAbierto = false; var p = document.getElementById('tcn-panel'); if (p) p.remove(); }
   function pintarPanel(soloGrupo) {
     var p = document.getElementById('tcn-panel'); if (!p) return;
     var grupos = {}, orden = [];
-    lista.forEach(function (n) { var k = n.modulo || 'Portal'; if (!grupos[k]) { grupos[k] = []; orden.push(k); } grupos[k].push(n); });
+    var visibles = lista.filter(function (n) { return esOps(n) === panelOps; });
+    visibles.forEach(function (n) { var k = n.modulo || 'Portal'; if (!grupos[k]) { grupos[k] = []; orden.push(k); } grupos[k].push(n); });
     var html = '<div style="display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-bottom:1px solid #e2e8f0">' +
-      '<div><div style="font-size:15px;font-weight:800;color:#1e293b">Notificaciones</div><div style="font-size:11.5px;color:#64748b">' + sinLeer() + ' sin leer · clic en una para ir a lo que avisa</div></div>' +
+      '<div><div style="font-size:15px;font-weight:800;color:#1e293b">' + (panelOps ? 'Notificaciones de Operaciones' : 'Notificaciones') + '</div><div style="font-size:11.5px;color:#64748b">' + sinLeer(panelOps) + ' sin leer · clic en una para ir a lo que avisa</div></div>' +
       '<div style="display:flex;gap:6px"><button id="tcn-leidas" style="border:1px solid #cbd5e1;background:#fff;border-radius:7px;padding:5px 9px;font-size:11.5px;cursor:pointer;font-family:inherit">Marcar todo como leído</button>' +
       '<button id="tcn-cerrar" aria-label="Cerrar" style="border:none;background:#f1f5f9;border-radius:7px;width:28px;cursor:pointer;font-size:15px">×</button></div></div>' +
       '<div style="overflow-y:auto;flex:1">';
-    if (!lista.length) html += '<div style="padding:30px;text-align:center;color:#94a3b8;font-size:13px">No tienes notificaciones.</div>';
+    if (!visibles.length) html += '<div style="padding:30px;text-align:center;color:#94a3b8;font-size:13px">No tienes notificaciones.</div>';
     orden.forEach(function (k) {
       var items = grupos[k], nuevas = items.filter(function (n) { return !n.leida; }).length;
       var abierto = !soloGrupo || items.some(function (n) { return n.grupo === soloGrupo; });
@@ -178,7 +188,7 @@
     html += '</div>';
     p.innerHTML = html;
     p.querySelector('#tcn-cerrar').onclick = cerrarPanel;
-    p.querySelector('#tcn-leidas').onclick = function () { lista.forEach(function (n) { n.leida = true; }); guardar(); pintarBadge(); pintarPanel(); };
+    p.querySelector('#tcn-leidas').onclick = function () { lista.forEach(function (n) { if (esOps(n) === panelOps) n.leida = true; }); guardar(); pintarBadge(); pintarPanel(); };
     Array.prototype.forEach.call(p.querySelectorAll('.tcn-item'), function (el) { el.onclick = function () { abrir(el.getAttribute('data-id')); }; });
   }
 
@@ -194,6 +204,10 @@
     n.leida = true; guardar(); pintarBadge(); cerrarPanel();
     var ir = n.ir || (n.modulo ? { tipo: 'modulo', area: n.modulo } : null);
     if (!ir) return;
+    // Avisos que solo decían "ir a Operaciones": abren la pestaña que corresponde dentro del módulo
+    if (ir.tipo === 'modulo' && ir.area === 'Operaciones' && window.TC_NOTIF_OPS_APARTE && typeof window.opsIrATab === 'function') {
+      window.opsIrATab(/solicitud/i.test(n.titulo) ? 'solicitudes' : /folio/i.test(n.titulo) ? 'folios' : 'calendario'); return;
+    }
     if (ir.tipo === 'tarea') {
       var t = (window.localDB || []).filter(function (x) { return x.id === ir.id; })[0];
       irArea(ir.area || (t && t.area));
@@ -241,8 +255,9 @@
     n.grupo = o.grupo || n.modulo;
     if (lista.some(function (x) { return x.id === n.id; })) return;
     lista.unshift(n); lista = lista.slice(0, MAX); guardar(); pintarBadge();
-    if (panelAbierto) pintarPanel(); else tarjeta(n);
-    if (!o.silencio) { (SONIDO[n.nivel] || SONIDO.normal)(); hablar(o, n); }
+    var fuera = esOps(n) && !opsAbierto(); // de Operaciones y con el módulo cerrado: se guarda en su campana, sin tarjeta ni sonido
+    if (panelAbierto && esOps(n) === panelOps) pintarPanel(); else if (!fuera) tarjeta(n);
+    if (!o.silencio && !fuera) { (SONIDO[n.nivel] || SONIDO.normal)(); hablar(o, n); }
     return n.id;
   }
   // Voz del aviso: espera un momento; si otro módulo ya lo dijo en voz (Operaciones, Almacén…), no se repite.
@@ -315,7 +330,7 @@
     if (lista.length !== antes) { guardar(); pintarBadge(); if (panelAbierto) pintarPanel(); }
     return antes - lista.length;
   }
-  window.tcNotif = { agregar: agregar, aviso: aviso, abrir: abrir, abrirPanel: abrirPanel, cerrarPanel: cerrarPanel, quitar: quitar };
+  window.tcNotif = { agregar: agregar, aviso: aviso, abrir: abrir, abrirPanel: abrirPanel, cerrarPanel: cerrarPanel, quitar: quitar, sinLeer: sinLeer, panelAbierto: function () { return panelAbierto; }, pintarBadge: pintarBadge };
   function iniciar() { cargar(); campana(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
   // Cuando cambia el usuario (login), se cargan sus notificaciones

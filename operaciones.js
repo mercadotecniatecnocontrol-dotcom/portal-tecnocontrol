@@ -9662,24 +9662,89 @@
     // folio que sigue abierto. Se avisa UNA sola vez por folio por sesión (no cada
     // minuto) — igual de "imposible de ignorar" que la alarma de SLA, pero sin
     // sonido repetido para no confundir las dos alarmas entre sí. ──
+    // 23-dic-2026 (Glen): el aviso contaba cancelados, trabajos internos, servicios con archivos y otros que aún no
+    // tocaban (medía desde el alta). Ahora cuenta desde el último día programado (o la última evidencia/comentario).
+    // Devuelve null si el servicio no aplica para la alerta.
+    const OPS_RE_SIN_ALERTA_EVID = /interno|capacitaci|tarea extra|gestor|guardia|atenci/i;
+    function opsDiasSinEvidencia(f, ahora) {
+        if (f.fechaSolucion || f.cancelado || f.source === OPS_DEMO_SOURCE) return null;
+        if (OPS_RE_SIN_ALERTA_EVID.test(f.conceptoGeneral || "") || opsGdFolioEvid(f) > 0) return null;
+        const ini = String(f.fechaProgramada || "").slice(0, 10), fin = String(opsFolioFechaFin(f) || "").slice(0, 10);
+        const dia = fin > ini ? fin : ini;
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dia)) return null; // sin fecha: le falta programarse, no evidencia
+        const base = Math.max(new Date(dia + "T00:00:00").getTime(), new Date(f.ultimaEvidenciaEn || 0).getTime() || 0);
+        return ((ahora || Date.now()) - base) / 86400000;
+    }
+    // De esos folios, cuáles sí tienen archivos subidos (algunos no traen el contador de evidencias).
+    async function opsFoliosConArchivos(ids) {
+        const con = new Set(), sb = await opsSb();
+        for (let i = 0; i < ids.length; i += 20) {
+            for (let desde = 0; ; desde += 1000) {
+                const r = await sb.from("ops_docs").select("coleccion").in("coleccion", ids.slice(i, i + 20).map(id => COL_FOLIOS + "/" + id + "/evidencias")).order("ruta").range(desde, desde + 999);
+                if (r.error) throw r.error;
+                (r.data || []).forEach(d => con.add(d.coleccion.split("/")[1]));
+                if ((r.data || []).length < 1000) break;
+            }
+        }
+        return con;
+    }
+    async function opsListaSinEvidencia() {
+        const l = cacheFolios.filter(f => { const d = opsDiasSinEvidencia(f); return d !== null && d >= OPS_DIAS_ALERTA_EVIDENCIA; });
+        const con = await opsFoliosConArchivos(l.map(f => f.id));
+        return l.filter(f => !con.has(f.id)).sort((a, b) => String(a.estacion || "").localeCompare(String(b.estacion || ""), "es"));
+    }
+    // Lista que abre el aviso "Servicios sin evidencia": alfabética, con buscador y páginas; clic abre el servicio.
+    window.opsSinEvidenciaAbrir = async function () {
+        await opsAsegurarModuloAbierto();
+        let o = document.getElementById("ops-sinev"); if (o) o.remove();
+        o = document.createElement("div"); o.id = "ops-sinev";
+        o.style.cssText = "position:fixed;inset:0;z-index:100030;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;padding:18px;font-family:'Inter',sans-serif;";
+        o.innerHTML = `<div style="background:#fff;border-radius:14px;width:760px;max-width:100%;max-height:calc(100vh - 36px);display:flex;flex-direction:column;">
+            <div style="padding:14px 18px;border-bottom:1px solid #e2e8f0;display:flex;gap:10px;align-items:center;">
+                <div style="flex:1;"><div style="font-size:16px;font-weight:800;color:#1D2E73;">Servicios sin evidencia</div><div id="ops-sinev-n" style="font-size:12px;color:#64748b;">Cargando…</div></div>
+                <button id="ops-sinev-x" title="Cerrar" style="background:#f1f5f9;border:none;border-radius:8px;width:30px;height:30px;cursor:pointer;">${ICON.close}</button></div>
+            <div style="padding:10px 18px;"><input id="ops-sinev-q" placeholder="Buscar estación, técnico u O.S." style="width:100%;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:9px;padding:9px 11px;font-size:13px;"></div>
+            <div id="ops-sinev-l" style="overflow-y:auto;flex:1;padding:0 18px;"></div>
+            <div id="ops-sinev-p" style="padding:10px 18px;border-top:1px solid #e2e8f0;display:flex;gap:8px;align-items:center;justify-content:flex-end;font-size:12px;color:#64748b;"></div></div>`;
+        document.body.appendChild(o);
+        const q = s => o.querySelector(s), POR = 25; let lista = [], pag = 0;
+        const nom = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+        q("#ops-sinev-x").onclick = () => o.remove();
+        o.onclick = ev => { if (ev.target === o) o.remove(); };
+        const pintar = () => {
+            const b = nom(q("#ops-sinev-q").value.trim());
+            const l = b ? lista.filter(f => nom([f.estacion, f.tecnicoResponsableNombre, f.folioOS, f.estacionRazonSocial].join(" ")).includes(b)) : lista;
+            const pags = Math.max(1, Math.ceil(l.length / POR)); pag = Math.min(pag, pags - 1);
+            q("#ops-sinev-l").innerHTML = l.slice(pag * POR, (pag + 1) * POR).map(f => `<div data-id="${opsEsc(f.id)}" style="display:flex;gap:10px;padding:10px 4px;border-bottom:1px solid #f1f5f9;cursor:pointer;">
+                <div style="flex:1;min-width:0;"><div style="font-size:13px;font-weight:700;color:#1e293b;">${opsEsc(f.estacion || "Sin estación")}</div>
+                <div style="font-size:12px;color:#64748b;">${opsEsc(f.tecnicoResponsableNombre || "Sin técnico")}${f.folioOS ? " · O.S. " + opsEsc(f.folioOS) : ""} · Programado ${opsEsc(String(f.fechaProgramada || "").slice(0, 10).split("-").reverse().join("/"))}</div></div>
+                <span style="align-self:center;background:#fef3c7;color:#92400e;border-radius:8px;padding:3px 9px;font-size:11.5px;font-weight:700;white-space:nowrap;">${Math.floor(opsDiasSinEvidencia(f) || 0)} días</span></div>`).join("") || `<div style="padding:30px;text-align:center;color:#94a3b8;font-size:13px;">No hay servicios que mostrar.</div>`;
+            q("#ops-sinev-l").querySelectorAll("[data-id]").forEach(el => { el.onclick = () => { o.remove(); window.opsIrAProgramacion(el.dataset.id); }; });
+            const est = "border:1px solid #cbd5e1;background:#fff;border-radius:7px;padding:5px 11px;cursor:pointer;";
+            q("#ops-sinev-p").innerHTML = `<span>Página ${pag + 1} de ${pags}</span><button data-d="-1" style="${est}" ${pag ? "" : "disabled"}>Anterior</button><button data-d="1" style="${est}" ${pag < pags - 1 ? "" : "disabled"}>Siguiente</button>`;
+            q("#ops-sinev-p").querySelectorAll("button").forEach(x => { x.onclick = () => { pag += Number(x.dataset.d); pintar(); q("#ops-sinev-l").scrollTop = 0; }; });
+        };
+        q("#ops-sinev-q").oninput = () => { pag = 0; pintar(); };
+        try { lista = await opsListaSinEvidencia(); q("#ops-sinev-n").textContent = `${lista.length} servicio(s) abiertos con ${OPS_DIAS_ALERTA_EVIDENCIA} días o más desde su fecha programada`; pintar(); }
+        catch (e) { q("#ops-sinev-n").textContent = "No se pudo cargar la lista: " + (e.message || e); }
+    };
     let opsFoliosEvidenciaAlertados = new Set();
     function opsVigilarEvidenciasFolios() {
         if (opsAccLimitado()) return;
         const ahora = Date.now();
         for (const f of cacheFolios) {
-            if (f.fechaSolucion) continue; // folio cerrado, no aplica
-            if (f.source === OPS_DEMO_SOURCE) continue; // DEMO: sin avisos de acta administrativa
-            const base = f.ultimaEvidenciaEn || f.creadoEn || f.fechaSolicitud;
-            if (!base) continue;
-            const dias = (ahora - new Date(base).getTime()) / 86400000;
+            const dias = opsDiasSinEvidencia(f, ahora);
+            if (dias === null) { opsFoliosEvidenciaVistos.delete(f.id); continue; }
             const pasado = dias >= OPS_DIAS_ALERTA_EVIDENCIA;
             // 3-nov-2026: solo avisa al CRUZAR los 3 días con el portal abierto. Lo que ya venía atrasado
             // (al abrir o mientras cargan los folios) no genera un aviso por folio: va en un solo resumen al día.
             if (!opsFoliosEvidenciaVistos.has(f.id)) { opsFoliosEvidenciaVistos.set(f.id, pasado); if (pasado) continue; }
             if (pasado && !opsFoliosEvidenciaVistos.get(f.id) && !opsFoliosEvidenciaAlertados.has(f.id)) {
                 opsFoliosEvidenciaAlertados.add(f.id);
-                opsNotifAgregar({ titulo: "Servicio sin evidencia", color: "#E7402B", accion: "folio", folioId: f.id,
-                    texto: `${f.estacion}${f.folioOS ? " · O.S. " + f.folioOS : ""}: ${Math.floor(dias)} días sin evidencia. Se sugiere acta administrativa.` });
+                opsFoliosConArchivos([f.id]).then(con => { if (con.has(f.id)) return;
+                    opsNotifAgregar({ titulo: "Servicio sin evidencia", color: "#E7402B", accion: "folio", folioId: f.id,
+                        texto: `${f.estacion}${f.folioOS ? " · O.S. " + f.folioOS : ""}: ${Math.floor(dias)} días sin evidencia. Se sugiere acta administrativa.` });
+                }).catch(e => { opsFoliosEvidenciaAlertados.delete(f.id); opsFoliosEvidenciaVistos.set(f.id, false); console.warn("[Folios] evidencia:", e); });
             }
             opsFoliosEvidenciaVistos.set(f.id, pasado);
         }
@@ -9687,7 +9752,7 @@
     }
     let opsFoliosEvidenciaVistos = new Map();
     // Un solo aviso al día con cuántos servicios llevan 3 días o más sin evidencia (lleva al calendario).
-    function opsResumenSinEvidencia() {
+    async function opsResumenSinEvidencia() {
         if (!cacheFolios.length) return;
         // Limpieza única por persona (3-nov-2026): quita de la campanita la avalancha de avisos "sin evidencia" (uno por folio).
         try { const k = "ops_limpia_sin_evidencia_v1_" + opsUsuarioActual();
@@ -9695,13 +9760,17 @@
                 window.tcNotif.quitar(n => /días sin evidencia\. Se sugiere acta administrativa/.test(n.texto || "") && n.titulo !== "Servicio sin evidencia");
                 localStorage.setItem(k, "1"); } } catch (e) {}
         if (!opsPuedeGestionar()) return;
-        const clave = "ops_resumen_sin_evidencia_" + opsUsuarioActual() + "_" + opsHoyLocal();
+        const clave = "ops_resumen_sin_evidencia_v2_" + opsUsuarioActual() + "_" + opsHoyLocal();
         try { if (localStorage.getItem(clave)) return; } catch (e) { return; }
-        const n = [...opsFoliosEvidenciaVistos.values()].filter(Boolean).length;
         try { localStorage.setItem(clave, "1"); } catch (e) {}
+        let n = 0;
+        try { n = (await opsListaSinEvidencia()).length; }
+        catch (e) { try { localStorage.removeItem(clave); } catch (e2) {} console.warn("[Folios] resumen sin evidencia:", e); return; }
+        // Solo queda el resumen más reciente en la campana
+        try { window.tcNotif.quitar(x => x.titulo === "Servicios sin evidencia"); } catch (e) {}
         if (!n) return;
-        opsNotifAgregar({ titulo: "Servicios sin evidencia", color: "#b45309", accion: "calendario",
-            texto: `${n} servicio(s) abiertos llevan ${OPS_DIAS_ALERTA_EVIDENCIA} días o más sin evidencia. Revísalos en el calendario.` });
+        opsNotifAgregar({ titulo: "Servicios sin evidencia", color: "#b45309", accion: "calendario", fn: "opsSinEvidenciaAbrir",
+            texto: `${n} servicio(s) abiertos llevan ${OPS_DIAS_ALERTA_EVIDENCIA} días o más sin evidencia desde su fecha programada. Ábrelo para ver la lista.` });
     }
 
     // ═══════════════════ MESA DE FOLIOS (17-oct-2026, junta con Sandra/Paloma/Operaciones) ═══════════════════
@@ -31258,6 +31327,8 @@
     // todas de golpe. La alarma sonora de folios sigue igual.
     // ══════════════════════════════════════════════════════════════════
     const OPS_NOTIF_KEY = "ops_centro_notif_v1";
+    window.TC_NOTIF_OPS_APARTE = true; // notificaciones.js separa los avisos de Operaciones de la campana general
+    try { if (window.tcNotif && window.tcNotif.pintarBadge) window.tcNotif.pintarBadge(); } catch (e) {}
     let opsNotifs = (() => { try { return JSON.parse(sessionStorage.getItem(OPS_NOTIF_KEY) || "[]"); } catch (e) { return []; } })();
     let opsNotifAbierto = false, opsNotifToastT = null, opsNotifToastN = 0;
     function opsNotifGuardar() { try { sessionStorage.setItem(OPS_NOTIF_KEY, JSON.stringify(opsNotifs.slice(0, 80))); } catch (e) {} }
@@ -31270,11 +31341,12 @@
     }
     function opsNotifBotonHTML() {
         if (opsAccLimitado()) return "";
-        if (window.tcNotif) return ""; // una sola campanita para todo el portal (abajo a la derecha)
-        const n = opsNotifSinLeer();
+        // 23-dic-2026 (Glen): los avisos de Operaciones salen aquí, en su departamento, y ya no en la campana general.
+        const n = window.tcNotif && window.tcNotif.sinLeer ? window.tcNotif.sinLeer(true) : opsNotifSinLeer();
         return `<button id="ops-notif-btn" onclick="opsNotifToggle()" title="Notificaciones" style="position:relative;background:rgba(255,255,255,0.08);border:none;color:#fff;width:30px;height:30px;border-radius:9px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;margin-right:8px;">${ICON.bell}<span id="ops-notif-badge" style="position:absolute;top:-5px;right:-5px;background:#E7402B;color:#fff;font-size:10px;font-weight:800;min-width:17px;height:17px;border-radius:9px;display:${n ? "flex" : "none"};align-items:center;justify-content:center;padding:0 4px;box-sizing:border-box;">${n > 99 ? "99+" : n}</span></button>`;
     }
     function opsNotifPintarBoton() {
+        if (window.tcNotif && window.tcNotif.pintarBadge) { window.tcNotif.pintarBadge(); return; }
         const b = document.getElementById("ops-notif-badge"); if (!b) return;
         const n = opsNotifSinLeer(); b.textContent = n > 99 ? "99+" : n; b.style.display = n ? "flex" : "none";
     }
@@ -31287,7 +31359,7 @@
         // son los mismos para todo el portal; al darle clic lleva directo al servicio o a la pestaña.
         if (window.tcNotif) {
             const rojo = /e7402b|dc2626|b91c1c|ef4444/i.test(n.color || "");
-            const ir = n.accion === "folio" && n.folioId ? { tipo: "ops_folio", id: n.folioId }
+            const ir = n.fn ? { tipo: "fn", fn: n.fn } : n.accion === "folio" && n.folioId ? { tipo: "ops_folio", id: n.folioId }
                 : n.folioId ? { tipo: "ops_folio", id: n.folioId }
                 : n.accion ? { tipo: "ops_tab", tab: n.accion } : { tipo: "ops_tab", tab: "calendario" };
             window.tcNotif.agregar({ titulo: n.titulo || "Operaciones", texto: n.texto || "", modulo: "Operaciones", grupo: "Operaciones", scfi: !!n.scfi,
@@ -31315,7 +31387,11 @@
     window.opsNotifQuitarToast = function () { const t = document.getElementById("ops-notif-toast"); if (t) t.remove(); opsNotifToastN = 0; clearTimeout(opsNotifToastT); };
     window.opsNotifToggle = function (abrir) {
         // La campanita de Operaciones abre el centro de notificaciones del portal (mismo diseño), en Operaciones.
-        if (window.tcNotif) { window.tcNotif.abrirPanel("Operaciones"); return; }
+        if (window.tcNotif) {
+            const abierto = window.tcNotif.panelAbierto && window.tcNotif.panelAbierto();
+            if (abrir === false || (abrir !== true && abierto)) window.tcNotif.cerrarPanel(); else window.tcNotif.abrirPanel("Operaciones");
+            return;
+        }
         opsNotifAbierto = abrir === true ? true : !opsNotifAbierto;
         opsNotifQuitarToast();
         let p = document.getElementById("ops-notif-panel");
