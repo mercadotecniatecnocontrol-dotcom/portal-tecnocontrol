@@ -2380,7 +2380,7 @@ console.log('[rh.js] ✅ Módulo RH 360° (colaboradores) listo');
         if (window.tcRHDepto) return Promise.resolve();
         if (_p) return _p;
         _p = new Promise((ok, ko) => {
-            const s = document.createElement('script'); s.src = 'rh-departamento.js?v=3';
+            const s = document.createElement('script'); s.src = 'rh-departamento.js?v=4';
             s.onload = () => ok(); s.onerror = () => { _p = null; ko(new Error('No se pudo cargar rh-departamento.js')); };
             document.head.appendChild(s);
         });
