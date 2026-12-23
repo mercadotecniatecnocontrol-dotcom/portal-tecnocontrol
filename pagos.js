@@ -2498,6 +2498,9 @@ const TIPOS_COMP={cfdi:'Factura (XML)',factura_archivo:'Factura en foto o PDF',n
 const EST_COMP=['Por revisar','Aceptado','Rechazado'];
 const EST_SOB=['Por destinar','Destinado a cuenta','Saldado','No aplica'];
 const CAMPOS_COMP=[['tipo','Tipo'],['categoria','Concepto'],['total','Total'],['fecha_comprobante','Fecha'],['emisor_nombre','Emisor'],['emisor_rfc','RFC'],['concepto','Descripción'],['forma_pago','Forma de pago'],['uuid','UUID'],['estatus','Estatus'],['motivo_rechazo','Motivo de rechazo']];
+// 23-dic-2026: el sobrante puede ir «con reembolso» (lo deposita Pagos) o «sin reembolso» (se va a otra cuenta).
+const CTA_REEMB='Reembolso al técnico (Pagos)', REF_REEMB='Reembolso automático en Pagos', DESDE_REEMB='2026-12-01';
+const reembDe=(s,so)=>(so&&so.reembolso)||((s.cierre||{}).resultado==='sin_reembolso'?'no':(so&&so.auto?'si':''));
 const dsd=d=>d==='ops'?'ops':'conta';
 function sobranteDe(s,comps){ const dep=s.monto_entregado!=null?Number(s.monto_entregado):depositoDe(s); const acept=(comps||[]).filter(x=>x.estatus==='Aceptado').reduce((a,x)=>a+(Number(x.total)||0),0); return {dep:r2(dep),acept:r2(acept),exc:r2(acept-dep)}; }
 async function trasCambio(viaId,desde){ modal(''); if(window.tcReembolsoRevisar) window.tcReembolsoRevisar(viaId);
@@ -2590,44 +2593,62 @@ window.__vp2Sobrante=async function(viaId,desde){ desde=dsd(desde); if(!esConta(
   try{ const c=await sb(); const [r,k]=await Promise.all([c.from('ops_solicitudes_viaticos').select(COLS).eq('id',viaId).single(),c.from('ops_viaticos_comprobantes').select('id,estatus,total').eq('viatico_id',viaId)]);
     if(r.error) throw r.error; const s=r.data, so=(s.tarifas||{}).sobrante||null, x=sobranteDe(s,k.data||[]);
     const cuentas=[...new Set(C.lista.concat(C.todas||[]).map(z=>((z.tarifas||{}).sobrante||{}).cuenta).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'es'));
-    const est=so?so.estatus:'Por destinar';
+    const est=so?so.estatus:'Por destinar', rb=reembDe(s,so), autoOk=String(s.entregado_en||'').slice(0,10)>=DESDE_REEMB;
+    const cta0=rb==='no'&&so&&so.cuenta===CTA_REEMB?'':(so&&so.cuenta||(rb==='si'?CTA_REEMB:'')), ref0=rb==='no'&&so&&so.referencia===REF_REEMB?'':(so&&so.referencia||'');
+    const op=(v,t,d)=>'<label style="display:flex;gap:9px;align-items:flex-start;border:1px solid #d1d5db;border-radius:10px;padding:10px 12px;cursor:pointer"><input type="radio" name="vp2s-rb" value="'+v+'"'+(rb===v?' checked':'')+' onchange="window.__vp2SobranteTipo(this.value)" style="margin-top:3px"><span><b style="font-size:13px">'+t+'</b><br><span style="font-size:11.5px;color:#6b7280">'+d+'</span></span></label>';
     const box=(t,v,col)=>'<div class="vp2-f"><div class="vp2-k">'+t+'</div><div class="vp2-v" style="font-size:16px;font-weight:800;color:'+(col||'#111827')+'">'+v+'</div></div>';
     modal('<div style="display:flex;justify-content:space-between;gap:10px"><div><div style="font-size:18px;font-weight:800">Sobrante · '+esc(s.folio)+'</div><div style="font-size:12.5px;color:#6b7280">'+esc(s.responsable_nombre||s.integrantes||'')+' · '+esc(s.destino||'')+'</div></div><button class="vp2-ib" onclick="window.__vp2Cerrar()">'+IC.cerrar+'</button></div>'+
       '<div class="vp2-gr" style="grid-template-columns:1fr 1fr 1fr">'+box('Depositado',din(x.dep))+box('Comprobado aceptado',din(x.acept),'#15803d')+box('Sobrante calculado',din(Math.max(0,x.exc)),x.exc>0.5?'#0e7490':'#9ca3af')+'</div>'+
       (x.exc<=0.5&&!so?'<div style="font-size:12px;color:#a16207;background:#fef9c3;border-radius:10px;padding:8px 11px;margin-bottom:10px">Con lo aceptado no sobra nada. Puedes capturarlo de todos modos si sabes que existe.</div>':'')+
+      '<div class="vp2-lb" style="margin-bottom:5px">¿Qué se hace con el sobrante?</div><div class="vp2-gr" style="grid-template-columns:1fr 1fr;margin:0 0 12px">'+
+        op('si','Sí se reembolsa al técnico',autoOk?'Pagos se lo deposita. Aparece solo en Pagos → Reembolsos.':'Este viático se depositó antes del 1-dic-2026: no pasa solo a Pagos, avísales tú.')+
+        op('no','Sobrante sin reembolso','No se le deposita. Escribe a qué cuenta se manda.')+'</div>'+
       '<div class="vp2-gr" style="grid-template-columns:1fr 1fr;margin:0">'+
         '<label class="vp2-lb">Monto del sobrante $<input id="vp2s-monto" type="number" step="0.01" min="0" class="vp2-fi" value="'+r2(so?so.monto:Math.max(0,x.exc))+'"></label>'+
         '<label class="vp2-lb">Acreedor (a quién se le debe)<input id="vp2s-acr" class="vp2-fi" value="'+esc(so?so.acreedor||'':(s.responsable_nombre||''))+'"></label>'+
-        '<label class="vp2-lb">Cuenta de acreedor<input id="vp2s-cta" class="vp2-fi" list="vp2s-ctas" value="'+esc(so&&so.cuenta||'')+'" placeholder="Ej. 205-01-003 Acreedores diversos"><datalist id="vp2s-ctas">'+cuentas.map(z=>'<option value="'+esc(z)+'">').join('')+'</datalist></label>'+
+        '<label class="vp2-lb">Cuenta a la que se manda<input id="vp2s-cta" class="vp2-fi" list="vp2s-ctas" value="'+esc(cta0)+'" placeholder="Ej. 205-01-003 Acreedores diversos"><datalist id="vp2s-ctas">'+cuentas.map(z=>'<option value="'+esc(z)+'">').join('')+'</datalist></label>'+
         '<label class="vp2-lb">Estatus<select id="vp2s-est" class="vp2-fi">'+EST_SOB.map(e=>'<option'+(e===est?' selected':'')+'>'+e+'</option>').join('')+'</select></label>'+
       '</div>'+
-      '<label class="vp2-lb">Cómo se saldó (solo si ya se pagó: referencia, fecha, nómina…)<input id="vp2s-ref" class="vp2-fi" value="'+esc(so&&so.referencia||'')+'"></label>'+
+      '<label class="vp2-lb">Cómo se saldó (solo si ya se pagó: referencia, fecha, nómina…)<input id="vp2s-ref" class="vp2-fi" value="'+esc(ref0)+'"></label>'+
       '<label class="vp2-lb">Comentario (opcional)<textarea id="vp2s-com" class="vp2-fi" rows="2"></textarea></label>'+
-      '<div style="font-size:11.5px;color:#6b7280;margin:-4px 0 10px">Por destinar → falta asignarlo a una cuenta. Destinado a cuenta → ya está en la cuenta de acreedor, falta pagarlo. Saldado → ya se le pagó.</div>'+
+      '<div style="font-size:11.5px;color:#6b7280;margin:-4px 0 10px">Por destinar → falta asignarlo a una cuenta. Destinado a cuenta → ya tiene cuenta, falta cerrarlo. Saldado → ya quedó pagado o aplicado.</div>'+
       (so&&(so.historial||[]).length?'<div class="vp2-sec">Historial del sobrante</div>'+histHTML(so.historial,'#0e7490'):'')+
       '<div id="vp2s-err" style="font-size:12px;color:#b91c1c;font-weight:700;min-height:16px"></div>'+
       '<div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><button class="vp2-btn" onclick="'+(desde==='ops'?'window.__vp2Cerrar()':'window.__vp2Detalle('+s.id+',\'conta\')')+'">Cancelar</button><button id="vp2s-btn" class="vp2-btn pri" onclick="window.__vp2SobranteGuardar('+s.id+',\''+desde+'\')">Guardar sobrante</button></div>');
   }catch(e){ alert('No se pudo abrir: '+(e.message||e)); } };
+// Al cambiar de opción se quita o se pone la cuenta y la referencia que llena el portal; lo escrito a mano no se toca.
+window.__vp2SobranteTipo=function(v){ const c=document.getElementById('vp2s-cta'), f=document.getElementById('vp2s-ref'); if(!c||!f) return;
+  if(v==='no'){ if(c.value.trim()===CTA_REEMB) c.value=''; if(f.value.trim()===REF_REEMB) f.value=''; c.focus(); }
+  else if(!c.value.trim()) c.value=CTA_REEMB; };
 window.__vp2SobranteGuardar=async function(viaId,desde){ desde=dsd(desde); if(!esConta()) return; const g=k=>document.getElementById('vp2s-'+k), err=g('err'), btn=g('btn');
   const monto=r2(g('monto').value), acreedor=g('acr').value.trim(), cuenta=g('cta').value.trim(), est=g('est').value, ref=g('ref').value.trim(), com=g('com').value.trim();
+  const rbEl=document.querySelector('input[name="vp2s-rb"]:checked'), rb=rbEl?rbEl.value:'';
+  if(!rb){ err.textContent='Elige si el sobrante se reembolsa o no.'; return; }
   if(!(monto>0)){ err.textContent='Escribe el monto del sobrante.'; return; }
+  if(rb==='no'&&cuenta===CTA_REEMB){ err.textContent='Sin reembolso no puede ir a «'+CTA_REEMB+'». Escribe otra cuenta.'; return; }
   if(!acreedor){ err.textContent='Escribe a quién se le debe.'; return; }
-  if((est==='Destinado a cuenta'||est==='Saldado')&&!cuenta){ err.textContent='Escribe la cuenta de acreedor a la que se destina.'; return; }
+  if((est==='Destinado a cuenta'||est==='Saldado')&&!cuenta){ err.textContent='Escribe la cuenta a la que se manda.'; return; }
   if(est==='Saldado'&&!ref){ err.textContent='Escribe cómo se saldó (referencia, fecha o nómina).'; return; }
   btn.disabled=true; btn.textContent='Guardando…';
   try{ const u=yo(), quien=u.nombre||u.correo, ahora=new Date().toISOString();
+    if(rb==='no'){ const c=await sb(), e=await c.from('ops_viaticos_extra').select('estatus').eq('viatico_id',viaId).eq('auto',true); if(e.error) throw e.error;
+      const l=e.data||[]; if(l.some(z=>z.estatus==='Pagada')&&!l.some(z=>z.estatus==='Autorizada')) throw new Error('Pagos ya depositó este reembolso, ya no se puede marcar sin reembolso.'); }
     await tarifasMerge(viaId,t=>{ const p=t.sobrante||{}, cam=[];
+      if((p.reembolso||(p.auto?'si':''))!==rb) cam.push(rb==='si'?'Sí se reembolsa al técnico':'Sobrante sin reembolso');
       if(!t.sobrante) cam.push('Se capturó sobrante de '+din(monto));
       else { if(r2(p.monto)!==monto) cam.push('Monto: '+din(p.monto)+' → '+din(monto)); if((p.acreedor||'')!==acreedor) cam.push('Acreedor: '+(p.acreedor||'(vacío)')+' → '+acreedor);
         if((p.cuenta||'')!==cuenta) cam.push('Cuenta: '+(p.cuenta||'(vacía)')+' → '+(cuenta||'(vacía)')); if((p.referencia||'')!==ref) cam.push('Saldado con: '+(ref||'(vacío)')); }
       if((p.estatus||'')!==est) cam.push('Estatus: '+(p.estatus||'—')+' → '+est);
       if(!cam.length&&!com) throw new Error('No cambiaste nada.');
-      t.sobrante=Object.assign({},p,{monto,acreedor,cuenta:cuenta||null,estatus:est,referencia:ref||null,capturado_en:p.capturado_en||ahora,capturado_por:p.capturado_por||quien,
+      const manual=rb==='no'||((est==='Saldado'||est==='No aplica')&&p.estatus!==est);
+      t.sobrante=Object.assign({},p,{reembolso:rb,auto:manual?false:!!p.auto,monto,acreedor,cuenta:cuenta||null,estatus:est,referencia:ref||null,capturado_en:p.capturado_en||ahora,capturado_por:p.capturado_por||quien,
         destinado_en:est==='Destinado a cuenta'||est==='Saldado'?(p.destinado_en||ahora):null,saldado_en:est==='Saldado'?(p.saldado_en||ahora):null,actualizado_en:ahora,actualizado_por:quien,
         historial:(p.historial||[]).concat([{en:ahora,por:quien,correo:u.correo,cambios:cam.length?cam:['Comentario'],comentario:com||null}])}); });
+    // Crea o cancela el reembolso en Pagos según lo elegido. Se espera para poder avisar si falló.
+    if(window.tcReembolsoRevisar&&(await window.tcReembolsoRevisar(viaId))===false) alert('El sobrante sí se guardó, pero no se pudo actualizar Pagos → Reembolsos. Avísale a Pagos y vuelve a abrir el viático para reintentar.');
     toast('Sobrante guardado.');
     if(desde==='ops'){ await trasCambio(viaId,'ops'); return; }
-    modal(''); if(C.secc==='sobrantes') pintarConta(); else await window.__vp2Detalle(viaId,'conta');
+    modal(''); if(document.getElementById('vp-conta')) await cargarConta(); if(C.secc==='sobrantes') pintarConta(); else await window.__vp2Detalle(viaId,'conta');
   }catch(e){ err.textContent=e.message==='No cambiaste nada.'?e.message:'No se pudo guardar: '+(e.message||e); btn.disabled=false; btn.textContent='Guardar sobrante'; } };
 
 // ── Sección Sobrantes ──
@@ -2637,7 +2658,7 @@ function filasSobrantes(){ return C.lista.map(s=>{ const so=(s.tarifas||{}).sobr
 function sobPendientes(){ return filasSobrantes().filter(f=>f.k==='sincapturar'||f.k==='pordestinar').length; }
 function sobrantesHTML(){ const q=norm(C.q), F=C.sobF||'pendientes', todas=filasSobrantes();
   const grp=k=>todas.filter(f=>f.k===k), sum=a=>a.reduce((t,f)=>t+f.monto,0);
-  const pasa=f=>F==='todos'||(F==='pendientes'&&['sincapturar','pordestinar','destinado'].includes(f.k))||f.k===F;
+  const pasa=f=>F==='todos'||(F==='pendientes'&&['sincapturar','pordestinar','destinado'].includes(f.k))||(F==='sinreemb'&&reembDe(f.s,f.so)==='no')||f.k===F;
   const nom=f=>(f.so&&f.so.acreedor)||f.s.responsable_nombre||f.s.integrantes||'';
   const l=todas.filter(pasa).filter(f=>!q||norm([f.s.folio,nom(f),f.s.destino,f.so&&f.so.cuenta].join(' ')).includes(q)).sort((a,b)=>nom(a).localeCompare(nom(b),'es')||String(a.s.folio).localeCompare(String(b.s.folio)));
   const sc=grp('sincapturar'), pd=grp('pordestinar'), de=grp('destinado'), sa=grp('saldado');
@@ -2650,10 +2671,10 @@ function sobrantesHTML(){ const q=norm(C.q), F=C.sobF||'pendientes', todas=filas
   const porCta={}; de.forEach(f=>{ const k=f.so.cuenta||'Sin cuenta'; const o=porCta[k]||(porCta[k]={n:0,m:0}); o.n++; o.m+=f.monto; });
   const ctas=Object.keys(porCta).sort((a,b)=>a.localeCompare(b,'es'));
   if(ctas.length) h+='<div class="vp2-sec">Saldo por cuenta de acreedor</div><div class="vp2-chips">'+ctas.map(k=>'<button class="vp2-chip" onclick="window.__vp2C(\'q\',\''+esc(k).replace(/\\/g,'\\\\').replace(/&#39;/g,'\\&#39;')+'\')">'+esc(k)+' · '+din(porCta[k].m)+' ('+porCta[k].n+')</button>').join('')+'</div>';
-  const chip=(f,t)=>'<button class="vp2-chip'+(F===f?' on':'')+'" onclick="window.__vp2C(\'sobF\',\''+f+'\')">'+t+' ('+(f==='todos'?todas.length:f==='pendientes'?todas.filter(z=>['sincapturar','pordestinar','destinado'].includes(z.k)).length:grp(f).length)+')</button>';
+  const chip=(f,t)=>'<button class="vp2-chip'+(F===f?' on':'')+'" onclick="window.__vp2C(\'sobF\',\''+f+'\')">'+t+' ('+(f==='todos'?todas.length:f==='pendientes'?todas.filter(z=>['sincapturar','pordestinar','destinado'].includes(z.k)).length:f==='sinreemb'?todas.filter(z=>reembDe(z.s,z.so)==='no').length:grp(f).length)+')</button>';
   h+='<div class="vp2-bar"><span class="vp2-ib">'+IC.buscar+'</span><input id="vp2-cq" class="vp2-in" style="min-width:240px" placeholder="Buscar folio, acreedor, cuenta…" value="'+esc(C.q)+'" oninput="window.__vp2C(\'q\',this.value)">'+
     '<span style="margin-left:auto"></span><button class="vp2-btn" onclick="window.__vp2Recargar(\'c\')">↻ Actualizar</button><button class="vp2-btn" onclick="window.__vp2ExportSob()">'+IC.exp+' Exportar a Excel</button></div>'+
-    '<div class="vp2-chips">'+chip('pendientes','Pendientes')+chip('sincapturar','Sin capturar')+chip('pordestinar','Por destinar')+chip('destinado','Destinados')+chip('saldado','Saldados')+chip('noaplica','No aplica')+chip('todos','Todos')+'</div>';
+    '<div class="vp2-chips">'+chip('pendientes','Pendientes')+chip('sincapturar','Sin capturar')+chip('pordestinar','Por destinar')+chip('destinado','Destinados')+chip('saldado','Saldados')+chip('noaplica','No aplica')+chip('sinreemb','Sin reembolso')+chip('todos','Todos')+'</div>';
   if(!l.length) return h+'<div class="vp2-empty">'+(todas.length?'No hay sobrantes en este filtro.':'No hay sobrantes. Aparecen aquí cuando lo comprobado y aceptado pasa de lo depositado.')+'</div>';
   const N=C.sobN||50;
   h+='<div style="overflow-x:auto"><table class="vp2c-tbl" style="min-width:900px"><tr><th>Folio</th><th>Acreedor</th><th style="text-align:right">Depositado</th><th style="text-align:right">Comprobado</th><th style="text-align:right">Sobrante</th><th>Cuenta de acreedor</th><th>Estatus</th><th></th></tr>'+
@@ -2662,12 +2683,12 @@ function sobrantesHTML(){ const q=norm(C.q), F=C.sobF||'pendientes', todas=filas
         '<td><b>'+esc(nom(f))+'</b>'+(ult?'<div style="font-size:11px;color:#9ca3af">'+esc(ult.por||'')+' · '+fh(ult.en)+'</div>':'')+'</td>'+
         '<td style="text-align:right">'+din(f.x.dep)+'</td><td style="text-align:right;color:#15803d">'+din(f.x.acept)+'</td><td style="text-align:right;font-weight:800;color:#0e7490">'+din(f.monto)+'</td>'+
         '<td>'+esc(f.so&&f.so.cuenta||'—')+(f.so&&f.so.referencia?'<div style="font-size:11px;color:#15803d">'+esc(f.so.referencia)+'</div>':'')+'</td>'+
-        '<td>'+pill(e[0],e[1],e[2])+'</td>'+
+        '<td>'+pill(e[0],e[1],e[2])+({si:'<div style="font-size:11px;color:#1d4ed8;margin-top:3px">Se reembolsa</div>',no:'<div style="font-size:11px;color:#a16207;margin-top:3px">Sin reembolso</div>'}[reembDe(f.s,f.so)]||'')+'</td>'+
         '<td style="white-space:nowrap">'+(esConta()?'<button class="vp2-btn" style="height:30px;font-size:11.5px;border-color:#0e7490;color:#0e7490" onclick="window.__vp2Sobrante('+f.s.id+',\'conta\')">'+(f.so?'Actualizar':'Capturar')+'</button>':'')+'</td></tr>'; }).join('')+'</table></div>'+
     (l.length>N?'<div style="text-align:center;margin-top:10px"><button class="vp2-btn" onclick="window.__vp2C(\'sobN\','+(N+50)+')">Ver más ('+(l.length-N)+')</button></div>':'');
   return h; }
-window.__vp2ExportSob=function(){ csv('sobrantes_viaticos',[['Folio','Acreedor','Destino','Depositado','Comprobado aceptado','Sobrante','Cuenta de acreedor','Estatus','Cómo se saldó','Capturado','Actualizado por']]
-  .concat(filasSobrantes().map(f=>[f.s.folio,(f.so&&f.so.acreedor)||f.s.responsable_nombre||'',f.s.destino,f.x.dep,f.x.acept,f.monto,f.so&&f.so.cuenta||'',f.so?f.so.estatus:'Sin capturar',f.so&&f.so.referencia||'',f.so&&f.so.capturado_en?String(f.so.capturado_en).slice(0,10):'',f.so&&f.so.actualizado_por||'']))); };
+window.__vp2ExportSob=function(){ csv('sobrantes_viaticos',[['Folio','Acreedor','Destino','Depositado','Comprobado aceptado','Sobrante','¿Se reembolsa?','Cuenta de acreedor','Estatus','Cómo se saldó','Capturado','Actualizado por']]
+  .concat(filasSobrantes().map(f=>[f.s.folio,(f.so&&f.so.acreedor)||f.s.responsable_nombre||'',f.s.destino,f.x.dep,f.x.acept,f.monto,({si:'Sí',no:'No'}[reembDe(f.s,f.so)]||''),f.so&&f.so.cuenta||'',f.so?f.so.estatus:'Sin capturar',f.so&&f.so.referencia||'',f.so&&f.so.capturado_en?String(f.so.capturado_en).slice(0,10):'',f.so&&f.so.actualizado_por||'']))); };
 
 // ── Sección Seguimiento (vistas de Operaciones que faltaban en Contabilidad) ──
 async function cargarTodas(){ try{ const c=await sb(); const r=await c.from('ops_solicitudes_viaticos').select(COLS).order('creado_en',{ascending:false}).limit(1000); if(r.error) throw r.error; C.todas=r.data||[]; C.todasErr=null; }
