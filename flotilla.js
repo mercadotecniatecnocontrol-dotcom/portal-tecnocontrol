@@ -1503,6 +1503,23 @@ window.flCerrarModalVehiculo=function(){
 };
 
 // NAVEGACIÓN
+// ── Pantallas simples (30-dic-2026): flotilla-pantallas.js y flotilla-seguimiento.js registran aquí su versión
+// fácil en window.flPantallas. Si no existe, falla o la persona pide «Ver todo», se usa la pantalla de siempre.
+let _flCompleta='';
+function flPantalla(v){
+  const f=(window.flPantallas||{})[v];
+  if(!f||vistaAct!==v||_flCompleta===v)return false;
+  try{return f(flPantCtx)!==false;}catch(e){console.error('[FL pantalla]',v,e);return false;}
+}
+const flPantCtx={
+  get V(){return flV;},get S(){return flS;},get Com(){return flCom;},get Trans(){return flTrans;},get Chk(){return flChkSem;},
+  get Ubic(){return flUbicaciones;},get Tareas(){return typeof _flTareasAll==='undefined'?[]:_flTareasAll;},get esAdmin(){return hAdm();},
+  setContent:h=>setContent(h),enTaller:v=>flEnTaller(v),nombre:x=>flNombrePorCorreo(x),dias:f=>hD(f),servicio:v=>flServicioEstado(v),
+  duplicados:()=>flDetectarEcoDuplicados(),semana:()=>getSemanaISOPortal(),panelSemana:()=>hCfgSemPanel(),get completa(){return _flCompleta;},
+};
+window.flVerCompleta=function(v,tab){if(vistaAct!==v)flVista(v);_flCompleta=v;if(v==='admin'&&tab)admTab=tab;
+  if(v==='panel')rPanel();else if(v==='tareas')rTareasPanel();else if(v==='comis')rComis();else if(v==='chksemanal')rChkSemanal();
+  else if(v==='admin')rAdmin();else if(v==='calendario')rCalendarioVista();else if(v==='mapa')rMapaVista();else if(v==='ocupacion')rOcupacionVista();};
 window.flVista=function(v){
   // Cambiar de pestaña (Dashboard, Solicitudes, etc.) es una vista GENERAL,
   // no de un vehículo específico. Sin este reset, el panel derecho y el
@@ -1514,9 +1531,10 @@ window.flVista=function(v){
   const panorCol=document.getElementById('fl-panor-col'); if(panorCol){panorCol.style.display='none';panorCol.innerHTML='';}
   document.getElementById('fl-veh-backdrop')?.classList.remove('abierto'); document.body.style.overflow='';
   document.getElementById('fl-panor-ov')?.remove();
-  vistaAct=v;
+  vistaAct=v;_flCompleta='';
   document.querySelectorAll('.fl-tab-btn').forEach(b=>b.classList.remove('on'));
   document.getElementById('fl-tb-'+v)?.classList.add('on');
+  if(v!=='tareas'&&v!=='chksemanal'&&flPantalla(v))return;
   if(v==='panel')rPanel();
   else if(v==='sols')rSols();
   else if(v==='tareas')rTareasPanel();
@@ -1560,6 +1578,7 @@ let admTab='vehs';
 let admCumplMes=null;
 
 function rAdmin(){
+  if(flPantalla('admin'))return;
   if(!hAdm()){setContent(padded('<div class="fl-empty"><div class="fl-empty-ico"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg></div><h3>Acceso restringido</h3><p>Solo administradores pueden acceder a este panel.</p></div>'));return;}
   const act=flV.filter(v=>v.status==='activo'||!v.status).length;
   const tall=flV.filter(v=>v.status==='taller').length;
@@ -2919,6 +2938,7 @@ window.admReasignarEco=async function(){
 let flPanelMes='all'; // filtro de periodo para "Solicitudes y actividad" del dashboard
 
 function rPanel(){
+  if(flPantalla('panel'))return;
   const act=flV.filter(v=>v.status==='activo'||!v.status).length;
   const tall=flV.filter(v=>v.status==='taller').length;
   const com=flV.filter(v=>v.status==='comision').length;
@@ -5334,6 +5354,7 @@ window.flVerSol=async function(id){
 
 // ── COMISIONES ──
 function rComis(){
+  if(flPantalla('comis'))return;
   setContent(padded(`
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
       <div><div style="font-size:17px;font-weight:900;letter-spacing:-.4px">Utilitarios</div><div style="font-size:11px;color:#64748B;margin-top:2px">Vehículos prestados y uso general</div></div>
@@ -6874,6 +6895,7 @@ async function rChkSemanal(){
 }
 
 function rChkSemanalTabla(semSel){
+  if(flPantalla('chksemanal'))return;
   chkSemSelActual=semSel;
   const semanas=[...new Set(flChkSem.map(r=>r.semana))].sort().reverse();
   const idx=semanas.indexOf(semSel);
@@ -10126,6 +10148,7 @@ async function rTareasPanel() {
 }
 
 function _renderTareasPanel() {
+  if(flPantalla('tareas'))return;
   const f = _flTareasFiltro;
 
   // Aplicar filtros
